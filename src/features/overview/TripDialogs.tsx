@@ -1,3 +1,5 @@
+import { useWorkspace } from "@/components/layout/Workspace";
+import { coverSchema as safeCover } from "@/lib/validation/trip";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -41,6 +43,7 @@ function useSaveTrip(onClose: () => void) {
 
 export function TripDialog({ trip, onClose }: Props) {
   const { save, pending } = useSaveTrip(onClose);
+  const { demo } = useWorkspace();
   const { register, handleSubmit, formState: { errors } } = useForm<z.infer<typeof schema>>({
     resolver: zodResolver(schema), defaultValues: trip,
   });
@@ -52,7 +55,7 @@ export function TripDialog({ trip, onClose }: Props) {
             {...register(key, { valueAsNumber: type === "number" })} />
         </FormField>)}
       </div>
-      <p className="text-xs text-muted">Thay đổi ngày chuyến đi sẽ giữ nguyên ngày của các hoạt động và khoản chi hiện có.</p>
+      <p className="text-xs text-muted">{demo ? "Thay đổi ngày chuyến đi sẽ giữ nguyên ngày của các hoạt động và khoản chi hiện có." : "Lịch trình dịch theo ngày đi. Chỉ có thể cắt ngày cuối chưa có hoạt động."}</p>
       <FormActions onClose={onClose} pending={pending} />
     </form>
   </Modal>;
@@ -69,8 +72,9 @@ const coverSchema = z.object({ cover_image_url: cover });
 
 export function CoverDialog({ trip, onClose }: Props) {
   const { save, pending } = useSaveTrip(onClose);
+  const { demo } = useWorkspace();
   const { control, register, setValue, handleSubmit, formState: { errors } } = useForm({
-    resolver: zodResolver(coverSchema), defaultValues: { cover_image_url: trip.cover_image_url },
+    resolver: zodResolver(demo ? coverSchema : z.object({ cover_image_url: safeCover })), defaultValues: { cover_image_url: trip.cover_image_url },
   });
   const src = cover.safeParse(useWatch({ control, name: "cover_image_url" })).data;
   return <Modal open title="Đổi ảnh bìa" onClose={onClose}>

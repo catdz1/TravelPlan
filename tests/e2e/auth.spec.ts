@@ -41,7 +41,8 @@ test("khôi phục mật khẩu, liên kết thiếu token và bổ sung hồ s�
 });
 
 test("thanh điều hướng vừa màn hình và hiện tài khoản thật sau đăng nhập", async ({ page }) => {
-  await page.goto("/overview");
+  await page.route("**/api/trips", route => route.fulfill({ json: { trips: [], pendingInvitationsCount: 0 } }));
+  await page.goto("/demo/overview");
   const header = page.getByRole("banner");
   for (const width of [1280, 1440]) {
     await page.setViewportSize({ width, height: 900 });

@@ -4,15 +4,18 @@ import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { formatCurrency } from "@/lib/format";
-import { useUiStore } from "@/store/useUiStore";
+import { useCart } from "./useCart";
+import { Favorite } from "./Actions";
+import { useWorkspace } from "@/components/layout/Workspace";
 import type { Place, TravelState } from "@/types/travel";
 import { PlaceImage } from "../places/PlaceImage";
 
-export function PlaceCard({ place, data }: { place: Place; data: TravelState }) {
-  const selected = useUiStore(s => s.exploreCartIds.includes(place.id));
-  const toggle = useUiStore(s => s.togglePlace);
-  const days = data.days.filter(d => data.activities.some(a => a.day_id === d.id && a.place_id === place.id));
-  const url = "/places/" + place.id;
+export function PlaceCard({ place, data }: { place: Place; data?: TravelState }) {
+  const { placeUrl, demo, viewer } = useWorkspace();
+  const { ids, toggle } = useCart();
+  const selected = ids.includes(place.id);
+  const days = data?.days.filter(d => data.activities.some(a => a.day_id === d.id && a.place_id === place.id)) ?? [];
+  const url = placeUrl(demo ? place.id : place.slug ?? place.id);
   return <Card className="flex min-w-0 flex-col overflow-hidden">
     <Link href={url} className="relative block">
       <PlaceImage place={place} className="h-48" />
@@ -34,9 +37,10 @@ export function PlaceCard({ place, data }: { place: Place; data: TravelState }) 
         <Clock size={16} />{place.suggested_duration}
         <Ticket className="ml-auto" size={16} /><strong className="text-text">{place.ticket_price ? formatCurrency(place.ticket_price) : "Miễn phí"}</strong>
       </div>
-      <Button onClick={() => toggle(place.id)} aria-pressed={selected} className={selected ? "bg-mint-soft! text-mint!" : ""}>
+      {!demo && <Favorite id={place.id}/>}
+      {!viewer && <Button onClick={() => toggle(place.id)} aria-pressed={selected} className={selected ? "bg-mint-soft! text-mint!" : ""}>
         {selected ? <><Check size={17} />Đã thêm vào giỏ</> : <><Plus size={17} />Thêm vào lịch trình</>}
-      </Button>
+      </Button>}
     </div>
   </Card>;
 }

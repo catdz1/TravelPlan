@@ -8,7 +8,7 @@ import { Select } from "@/components/ui/Select";
 import { activityCategories, categoryTheme } from "@/lib/category-theme";
 import { useTripMutations } from "@/hooks/useTripMutations";
 import { useUiStore } from "@/store/useUiStore";
-import type { Day } from "@/types/travel";
+import type { Activity, Day } from "@/types/travel";
 
 const schema = z.object({
   title: z.string().trim().min(1, "Nhập tên hoạt động."),
@@ -19,15 +19,21 @@ const schema = z.object({
   note: z.string().trim(),
 });
 
-export function CustomActivity({ day, time, close }: { day: Day; time: string; close: () => void }) {
-  const { addActivityToDay } = useTripMutations();
+export function CustomActivity({ day, time, close, item }: { item?: Activity; day: Day; time: string; close: () => void }) {
+  const { addActivityToDay, updateActivity } = useTripMutations();
   const toast = useUiStore(s => s.toast);
   const { register, handleSubmit, formState: { errors } } = useForm<z.infer<typeof schema>>({
     resolver: zodResolver(schema),
-    defaultValues: { category: "transport", start_time: time, duration_minutes: 60, cost: 0, note: "" },
+    defaultValues: item ?? { category: "transport", start_time: time, duration_minutes: 60, cost: 0, note: "" },
   });
-  return <Modal open title={"Thêm hoạt động tự tạo · Ngày " + day.day_number} onClose={close}>
+  return <Modal open title={(item ? "Sửa hoạt động · Ngày " : "Thêm hoạt động tự tạo · Ngày ") + day.day_number} onClose={close}>
     <form noValidate className="space-y-4" onSubmit={handleSubmit(values => {
+      if (item) {
+        updateActivity.mutate({ id: item.id, patch: values }, {
+          onSuccess: () => { toast("Đã cập nhật hoạt động."); close(); },
+        });
+        return;
+      }
       addActivityToDay.mutate({ ...values, day_id: day.id, place_id: null }, {
         onSuccess: () => { toast("Đã thêm hoạt động tự tạo."); close(); },
       });
@@ -51,7 +57,7 @@ export function CustomActivity({ day, time, close }: { day: Day; time: string; c
         </FormField>
       </div>
       <FormField label="Ghi chú"><Input {...register("note")} /></FormField>
-      <FormActions onClose={close} pending={addActivityToDay.isPending} />
+      <FormActions onClose={close} pending={addActivityToDay.isPending || updateActivity.isPending} />
     </form>
   </Modal>;
 }

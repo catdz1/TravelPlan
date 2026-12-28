@@ -1,3 +1,4 @@
+import { useWorkspace } from "@/components/layout/Workspace";
 import Link from "next/link";
 import { useState } from "react";
 import { useDraggable } from "@dnd-kit/core";
@@ -13,6 +14,7 @@ import type { ExpenseCategory, Place } from "@/types/travel";
 const categories: ExpenseCategory[] = ["Tham quan", "Ăn uống", "Di chuyển", "Lưu trú", "Mua sắm"];
 
 function Suggestion({ place, add }: { place: Place; add: (place: Place) => void }) {
+  const { placeUrl } = useWorkspace();
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, isDragging } = useDraggable({
     id: place.id, data: { place, label: place.name },
   });
@@ -22,7 +24,7 @@ function Suggestion({ place, add }: { place: Place; add: (place: Place) => void 
       className="touch-none cursor-grab! text-muted hover:text-primary active:cursor-grabbing!"><GripVertical size={17} /></button>
     <PlaceImage place={place} className="size-12 shrink-0 rounded-lg" />
     <div className="min-w-0 flex-1 space-y-1">
-      <Link href={"/places/" + place.id} title={place.name} className="block truncate font-semibold hover:text-primary">{place.name}</Link>
+      <Link href={placeUrl(place.id)} title={place.name} className="block truncate font-semibold hover:text-primary">{place.name}</Link>
       <Badge className={theme.badge}>{theme.label}</Badge>
       <p className="text-xs text-muted">{formatDuration(place.suggested_duration_minutes)} · {place.ticket_price ? formatCurrency(place.ticket_price) : "Miễn phí"}</p>
     </div>

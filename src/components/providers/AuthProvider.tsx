@@ -44,7 +44,10 @@ function useSession() {
   async function update(route: string, body?: object) {
     await client.cancelQueries({ queryKey: key });
     await authPost(route, body);
-    if (route === "logout") client.setQueryData(key, { user: null });
+    if (route === "logout") {
+      client.setQueryData(key, { user: null });
+      for (const scope of ["workspace", "trips", "favorites"]) client.removeQueries({ queryKey: [scope] });
+    }
     else await client.invalidateQueries({ queryKey: key });
   }
   return {
