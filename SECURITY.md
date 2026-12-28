@@ -4,15 +4,15 @@ PR 1 chỉ tạo nền dữ liệu. Các yêu cầu dưới đây áp dụng khi
 
 ## Tài khoản và phiên
 
-- Băm mật khẩu bằng Argon2id với salt ngẫu nhiên riêng cho từng mật khẩu và thư viện được duy trì. Giới hạn số lần đăng nhập, đăng ký, yêu cầu đặt lại mật khẩu và làm mới phiên theo IP và tài khoản. Trả thông báo chung để tránh tiết lộ email đã đăng ký.
+- PR 2 dùng `crypto.scrypt` của Node.js với N=16384, r=8, p=1, salt ngẫu nhiên 16 byte và khóa 64 byte. So sánh bằng `timingSafeEqual`. Giới hạn tần suất theo IP và endpoint trong bộ nhớ. Trước khi triển khai nhiều instance, dùng Redis, cấu hình proxy ghi đè header IP và bổ sung giới hạn theo tài khoản. Đăng nhập sai và quên mật khẩu trả thông báo chung. Đăng ký email trùng trả 409.
 - JWT access có hạn 15 phút. Kiểm tra chữ ký, danh sách thuật toán được phép, issuer, audience và hạn dùng. Tách riêng hai secret ngẫu nhiên cho access và refresh. Thay các giá trị mẫu trước khi triển khai xác thực.
 - Refresh token có hạn 7 ngày. Chỉ lưu hash SHA-256 của token ngẫu nhiên có entropy cao. Khi đổi token, trong cùng giao dịch kiểm tra hạn, thu hồi bản cũ có điều kiện và ghi token kế tiếp cùng `familyId`, nối qua `replacedByTokenId`. Nếu phát hiện dùng lại token đã đổi, thu hồi cả họ token và yêu cầu đăng nhập lại. Đăng xuất phải thu hồi phiên trên server và xóa cookie.
-- Cookie phiên dùng `HttpOnly`, `SameSite=Lax`, `Path=/`, không đặt Domain rộng. Chỉ dùng `COOKIE_SECURE=false` với HTTP cục bộ. Production bắt buộc HTTPS và `Secure` với `COOKIE_SECURE=true`. Kiểm tra Origin và bảo vệ CSRF cho thao tác ghi dùng cookie. Không lưu token phiên vào localStorage.
+- Cookie dùng `HttpOnly`, `SameSite=Lax` và không đặt Domain rộng. `tp_access_token` dùng `Path=/`, `tp_refresh_token` dùng `Path=/api/auth`. Chỉ dùng `COOKIE_SECURE=false` với HTTP cục bộ. Production bắt buộc HTTPS và `Secure` với `COOKIE_SECURE=true`. Kiểm tra Origin và bảo vệ CSRF cho thao tác ghi dùng cookie. Không lưu token phiên vào localStorage.
 
 ## OAuth và liên kết tài khoản
 
 - Google dùng Authorization Code với PKCE S256 và `state`. Facebook dùng `state`. Gắn state ngẫu nhiên với phiên khởi tạo, kiểm tra hạn và chỉ dùng một lần. Giới hạn redirect URI theo cấu hình. Xác thực thông tin nhà cung cấp trên server và nhận diện qua cặp provider và providerAccountId.
-- Khi Facebook không trả email, chỉ cấp quyền hoàn tất hồ sơ tại `/complete-profile`, yêu cầu nhập và xác minh email trước khi tạo phiên đầy đủ.
+- Khi Facebook không trả email, cấp phiên giới hạn để hoàn tất hồ sơ tại `/complete-profile`, yêu cầu nhập và xác minh email trước khi tạo phiên đầy đủ.
 - Để tránh chiếm tài khoản đăng ký trước, không tự liên kết OAuth theo email trùng với tài khoản mật khẩu chưa xác minh. Yêu cầu chứng minh quyền sở hữu cả hai danh tính trước khi liên kết.
 
 ## Quyền truy cập dữ liệu

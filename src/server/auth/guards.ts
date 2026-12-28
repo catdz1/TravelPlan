@@ -1,0 +1,43 @@
+import { cookies } from "next/headers";
+import type { MemberRole } from "@/generated/prisma/client";
+import { getDb } from "../db";
+import { verifyToken } from "./jwt";
+
+export class AuthError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+
+export const safeUser = {
+  id: true, name: true, email: true, emailVerifiedAt: true, avatarUrl: true, systemRole: true,
+} as const;
+
+export async function getCurrentUser() {
+  const token = (await cookies()).get("tp_access_token")?.value;
+  if (!token) return null;
+  const claims = await verifyToken("access", token);
+  if (!claims) return null;
+  // Đăng xuất, phát hiện dùng lại và đặt lại mật khẩu có hiệu lực ngay với access token cũ.
+  return getDb().user.findFirst({
+    where: { id: claims.userId, refreshTokens: { some: {
+      familyId: claims.familyId, revokedAt: null, expiresAt: { gt: new Date() },
+    } } },
+    select: safeUser,
+  });
+}
+
+export async function requireAuth() {
+  const user = await getCurrentUser();
+  if (!user) throw new AuthError(401, "Vui lòng đăng nhập lại.");
+  return user;
+}
+
+export async function requireTripRole(tripId: string, allowedRoles: readonly MemberRole[]) {
+  const user = await requireAuth();
+  const member = await getDb().tripMember.findUnique({
+    where: { tripId_userId: { tripId, userId: user.id } },
+  });
+  if (!user.emailVerifiedAt || !member || !allowedRoles.includes(member.role)) {
+    throw new AuthError(403, "Bạn không có quyền thực hiện thao tác này.");
+  }
+  return { user, member };
+}

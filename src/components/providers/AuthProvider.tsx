@@ -1,0 +1,68 @@
+"use client";
+
+import { createContext, useContext, type ReactNode } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+
+type User = { id: string; name: string; email: string | null; emailVerifiedAt: string | null; avatarUrl: string };
+type Session = { user: User | null; providers?: ("GOOGLE" | "FACEBOOK")[] };
+const key = ["auth", "me"];
+
+export async function authPost(route: string, body: object = {}) {
+  const response = await fetch("/api/auth/" + route, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store",
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.message || "Yêu cầu không thành công.");
+  return data as { message?: string; user?: User };
+}
+
+async function readSession(signal?: AbortSignal) {
+  const response = await fetch("/api/auth/me", { cache: "no-store", signal });
+  if (!response.ok) throw new Error("Không đọc được phiên.");
+  return { session: await response.json() as Session, renew: response.headers.has("X-Session-Renew") };
+}
+
+async function loadSession(signal: AbortSignal) {
+  const current = await readSession(signal);
+  if (!current.renew) return current.session;
+  // Tab khác có thể vừa xoay token trong khi tab này đợi khóa.
+  async function renew() {
+    const latest = await readSession(signal);
+    if (!latest.renew) return latest.session;
+    await authPost("refresh");
+    return (await readSession(signal)).session;
+  }
+  return navigator.locks ? navigator.locks.request("travelplan-session", renew) : renew();
+}
+
+function useSession() {
+  const client = useQueryClient();
+  const { data, isPending } = useQuery({
+    queryKey: key, queryFn: ({ signal }) => loadSession(signal),
+    staleTime: 60000, refetchOnWindowFocus: true, refetchInterval: 60000, retry: false,
+  });
+  async function update(route: string, body?: object) {
+    await client.cancelQueries({ queryKey: key });
+    await authPost(route, body);
+    if (route === "logout") client.setQueryData(key, { user: null });
+    else await client.invalidateQueries({ queryKey: key });
+  }
+  return {
+    user: data?.user ?? null, providers: data?.providers ?? [], isPending,
+    login: (body: object) => update("login", body), register: (body: object) => update("register", body),
+    logout: () => update("logout"), refresh: () => update("refresh"),
+    reload: () => client.invalidateQueries({ queryKey: key }),
+  };
+}
+
+const Context = createContext<ReturnType<typeof useSession> | null>(null);
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const session = useSession();
+  return <Context.Provider value={session}>{children}</Context.Provider>;
+}
+
+export function useAuth() {
+  const session = useContext(Context);
+  if (!session) throw new Error("Thiếu AuthProvider.");
+  return session;
+}
