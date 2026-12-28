@@ -8,7 +8,7 @@ export const getExpenses = async () => loadState().expenses;
 function validate(s: TravelState, expense: Expense) {
   if (!Number.isSafeInteger(expense.amount) || expense.amount <= 0)
     throw new Error("Số tiền phải là số nguyên dương.");
-  splitCost(s.members, [expense]);
+  splitCost(s.members, [expense], s.settlements, s.trip.id);
   return expense;
 }
 
@@ -27,7 +27,7 @@ export const removeExpense = async (id: string) => updateState(s => {
 
 function mark(s: TravelState, { from_member_id, to_member_id, amount }: Transfer) {
   const transfer = { from_member_id, to_member_id, amount };
-  if (!splitCost(s.members, s.expenses).transactions.some(t => sameTransfer(t, transfer)))
+  if (!splitCost(s.members, s.expenses, s.settlements, s.trip.id).transactions.some(t => sameTransfer(t, transfer)))
     throw new Error("Giao dịch không khớp với công nợ hiện tại.");
   if (!s.settlements.some(t => sameTransfer(t, transfer))) {
     s.settlements.push({ ...transfer, id: crypto.randomUUID(), trip_id: s.trip.id, settled_at: new Date().toISOString() });

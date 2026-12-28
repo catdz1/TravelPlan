@@ -47,11 +47,12 @@ export function TopNavBar() {
   const path = usePathname();
   const params = useSearchParams();
   const { user } = useAuth();
-  const { data } = useTrips();
+  const shared = path === "/s" || path.startsWith("/s/");
+  const { data } = useTrips(!shared && !path.startsWith("/demo/") && params.get("mode") !== "demo");
   const count = data?.pendingInvitationsCount ?? 0;
   const search = useUiStore(s => s.globalSearchQuery);
   const setSearch = useUiStore(s => s.setSearch);
-  if (["/login", "/register", "/forgot-password", "/reset-password", "/verify-email", "/complete-profile"].includes(path)) return null;
+  if (shared || ["/login", "/register", "/forgot-password", "/reset-password", "/verify-email", "/complete-profile"].includes(path)) return null;
   const place = path.startsWith("/places/");
   const demo = path.startsWith("/demo/") || (place && params.get("mode") === "demo");
   const id = path.match(/^\/trips\/([^/]+)\//)?.[1] ?? (place ? params.get("tripId") : null);
@@ -71,21 +72,18 @@ export function TopNavBar() {
           placeholder="Tìm trong chuyến đi" aria-label="Tìm trong chuyến đi" className="w-44" />}
         {user ? <>
           {base ? <Link className="primary-link" href={base + "/share"} onClick={() => {
-            if (path === "/demo/share") window.dispatchEvent(new Event("travelplan:focus-url"));
+            if (path === base + "/share") window.dispatchEvent(new Event("travelplan:focus-url"));
           }}><Share2 size={16}/>Chia sẻ</Link> :
             <Link className="primary-link" href="/trips/new"><Plus size={16}/>Tạo chuyến đi</Link>}
-          <button className="relative" aria-label="Thông báo" popoverTarget="alerts"><Bell size={19}/>
+          <Link className="relative" aria-label="Thông báo" href="/invitations"><Bell size={19}/>
             {count > 0 && <span className="absolute -top-2 -right-2 rounded-full bg-amber-soft px-1 text-xs text-amber">{count}</span>}
-          </button>
+          </Link>
           {base && <button aria-label="Trợ giúp" popoverTarget="help"><CircleHelp size={19}/></button>}
           <AccountMenu />
         </> : <><Link className="secondary-link" href="/login">Đăng nhập</Link><Link className="primary-link" href="/register">Đăng ký</Link></>}
       </div>
     </div>
     {demo && <DemoBanner />}
-    <div popover="auto" id="alerts" className="top-16 right-20 left-auto rounded-xl border border-border bg-card p-4">
-      {count ? "Bạn có " + count + " lời mời. Xử lý lời mời sẽ mở ở PR 4." : "Bạn chưa có thông báo mới."}
-    </div>
     <div popover="auto" id="help" className="top-16 right-10 left-auto w-72 rounded-xl border border-border bg-card p-4">
       Chọn Khám phá để tìm địa điểm. Mở Lịch trình để xem từng ngày.
     </div>

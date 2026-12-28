@@ -3,6 +3,7 @@ import { CalendarDays, Download, FileText, Printer } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { SafeImage } from "@/components/ui/SafeImage";
+import { downloadExpenses } from "@/lib/export-csv";
 import { exportIcs } from "@/lib/export-ics";
 import { budgetKpi, sharePreview } from "@/lib/selectors";
 import { formatCurrency, formatDate, formatPercent, formatTime } from "@/lib/format";
@@ -26,6 +27,7 @@ export function ExportPanel({ data }: { data: TravelState }) {
   const actions = [
     [FileText, "Xuất file PDF", "Tài liệu gọn đẹp, sẵn sàng lưu PDF", "Tải PDF", () => window.print()],
     [CalendarDays, "Xuất sang Google Calendar", "Tải file .ics để import vào Google / Apple Calendar", "Tải .ics", () => downloadCalendar(data)],
+    [Download, "Báo cáo chi tiêu", "Xuất bảng chi tiêu cho Excel", "Tải CSV", () => downloadExpenses(data)],
     [Printer, "In lịch trình", "Bản in tối giản theo tùy chọn của bạn", "In ngay", () => window.print()],
   ] as const;
   return <Card className="min-w-0 p-6 print:border-0 print:p-0">

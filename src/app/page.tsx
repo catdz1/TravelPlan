@@ -17,9 +17,9 @@ const features = [
   [CalendarDays, "Lập lịch trình", "Sắp xếp hoạt động từng ngày bằng kéo thả."],
   [Map, "Bản đồ", "Xem tuyến đường và thời gian di chuyển dự kiến."],
   [Compass, "Khám phá địa điểm", "Lọc theo sở thích và lưu địa điểm yêu thích."],
-  [Wallet, "Quản lý ngân sách", "Đặt ngân sách và theo dõi dự toán. Ghi chi tiêu trong bản dùng thử."],
-  [HandCoins, "Chia tiền nhóm", "Thử tính số tiền cần hoàn trả trong chuyến mẫu."],
-  [Users, "Cộng tác", "Trải nghiệm phân quyền và mời thành viên trong bản dùng thử."],
+  [Wallet, "Quản lý ngân sách", "Theo dõi chi tiêu, chia tiền và ghi nhận thanh toán."],
+  [HandCoins, "Chia tiền nhóm", "Xem ai cần trả cho ai và đánh dấu khoản đã trả."],
+  [Users, "Cộng tác", "Mời thành viên, phân quyền và chia sẻ lịch trình công khai."],
 ] as const;
 
 export default function Home() {

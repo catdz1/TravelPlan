@@ -4,6 +4,7 @@ import type { TravelState, ActivityCategory, MemberRole } from "@/types/travel";
 import { createTrip, patchTrip, tripSchema, covers, dayCount, dbDate, isoDay, shiftDay } from "@/lib/validation/trip";
 import { toExpenseCategory } from "@/lib/category-theme";
 import { tripTiming } from "@/lib/selectors";
+import { appOrigin } from "../env";
 import { getDb } from "../db";
 import { AuthError } from "../auth/guards";
 import type { Tx } from "../auth/session";
@@ -21,7 +22,7 @@ export const activityDto = (a: Activity): TravelState["activities"][number] => (
   category: a.category.toLowerCase() as ActivityCategory,
 });
 
-export async function listTrips(user: { id: string; email: string | null }) {
+export async function listTrips(user: { id: string; email: string | null; emailVerifiedAt: Date | null }) {
   const db = getDb();
   const [rows, pendingInvitationsCount] = await Promise.all([
     db.tripMember.findMany({
@@ -30,7 +31,7 @@ export async function listTrips(user: { id: string; email: string | null }) {
         days: { select: { activities: { select: { placeId: true } } } },
       } } },
     }),
-    user.email ? db.tripInvitation.count({ where: {
+    user.email && user.emailVerifiedAt ? db.tripInvitation.count({ where: {
       email: { equals: user.email, mode: "insensitive" }, status: "PENDING", expiresAt: { gt: new Date() },
     } }) : 0,
   ]);
@@ -42,23 +43,26 @@ export async function listTrips(user: { id: string; email: string | null }) {
   return { trips, pendingInvitationsCount };
 }
 
-export async function tripDetail(member: TripMember) {
+export async function tripDetail(member: TripMember, tx?: Tx) {
+  const db = tx ?? getDb();
   const { tripId, role, userId } = member;
-  const db = getDb();
   const [t, places] = await Promise.all([
     db.trip.findUnique({
       where: { id: tripId, isTemplate: false, members: { some: { userId, role } } },
       include: {
         days: { orderBy: { dayNumber: "asc" }, include: { activities: { orderBy: { orderIndex: "asc" } } } },
-        members: { include: { user: { select: { name: true, avatarUrl: true, email: true } } } },
+        members: { orderBy: [{ joinedAt: "asc" }, { id: "asc" }], include: { user: { select: { name: true, avatarUrl: true, email: true } } } },
         checklist: { orderBy: { createdAt: "asc" } }, notes: { orderBy: { createdAt: "asc" } },
-        expenses: { include: { participants: true } }, settlements: true,
+        expenses: { orderBy: [{ createdAt: "asc" }, { id: "asc" }], include: { participants: true } }, settlements: true,
       },
-    }), db.place.findMany(),
+    }), tx ? [] : db.place.findMany(),
   ]);
   if (!t) throw missing();
   return {
-    version: 2, role, trip: tripDto(t), reviews: [], places: places.map(placeDto),
+    version: 2, role, trip: {
+      ...tripDto(t), share_url: role === "OWNER" && t.shareAccess === "PUBLIC" && t.shareToken
+        ? appOrigin() + "/s/" + t.shareToken : "",
+    }, reviews: [], places: places.map(placeDto),
     days: t.days.map(d => ({ id: d.id, trip_id: tripId, day_number: d.dayNumber, title: d.title, date: isoDay(d.date) })),
     activities: t.days.flatMap(d => d.activities.map(activityDto)),
     members: t.members.map(m => ({
@@ -152,9 +156,9 @@ export async function editTrip(tx: Tx, t: Trip, input: unknown) {
 
 export async function deleteTrip(tx: Tx, t: Trip) {
   const tripId = t.id;
-  if (await tx.expense.count({ where: { tripId } }) || await tx.settlementRecord.count({ where: { tripId } })) {
-    throw new AuthError(409, "Không thể xóa chuyến đã có chi tiêu hoặc giao dịch thanh toán.");
-  }
+  await tx.settlementRecord.deleteMany({ where: { tripId } });
+  await tx.expenseParticipant.deleteMany({ where: { tripId } });
+  await tx.expense.deleteMany({ where: { tripId } });
   await tx.trip.delete({ where: { id: tripId } });
   return { ok: true };
 }

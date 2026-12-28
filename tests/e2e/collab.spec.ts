@@ -1,0 +1,177 @@
+import { test, expect, type Page } from "@playwright/test";
+import { SEED_DATA } from "../../src/data/seed";
+
+const trip = SEED_DATA.trip.id;
+const base = "/trips/" + trip;
+const token = "a".repeat(64);
+const user = { id: "u", email: "me@example.org", emailVerifiedAt: "2026-01-01", name: "Hà", avatarUrl: "" };
+
+async function mock(page: Page, role = "OWNER") {
+  const data = structuredClone(SEED_DATA);
+  data.members = data.members.filter(m => m.invite_status === "accepted").slice(0, 2);
+  data.members.forEach((m, i) => {
+    m.role = i ? "editor" : "owner";
+    m.is_current_user = i === (role === "OWNER" ? 0 : 1);
+    m.email = m.is_current_user ? user.email : role === "OWNER" ? "second@example.org" : "";
+  });
+  data.trip.share_access = "private";
+  data.trip.share_url = "";
+  data.expenses = role === "VIEWER" ? [{ ...data.expenses[0], payer_id: data.members[0].id, participant_ids: [] }] : [];
+  data.settlements = [];
+  const calls: string[] = [];
+  let pending = false;
+  let received = true;
+  await page.route("**/api/**", async route => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname.slice(4);
+    const method = request.method();
+    const body = request.postDataJSON();
+    calls.push(method + " " + path);
+    const ok = (json: unknown) => route.fulfill({ json });
+    if (path === "/auth/me") return ok({ user });
+    if (path === "/trips") return ok({ trips: [], pendingInvitationsCount: Number(received) });
+    if (path === base) return ok({ ...data, role });
+    if (path === "/invitations") return ok(received ? [{ id: "i", trip: { title: "Hà Nội" },
+      inviter: { name: "An" }, role: "EDITOR", expiresAt: "2027-04-03T10:00:00Z" }] : []);
+    if (path.startsWith("/invitations/")) {
+      if (path === "/invitations/accept") expect(body.token).toBe(token);
+      received = false;
+      return ok({ tripId: trip });
+    }
+    const part = path.slice(base.length);
+    if (part === "/expenses" || part === "/expenses/e") {
+      if (method === "DELETE") data.expenses = [];
+      else {
+        expect(body.participantMemberIds).toEqual(data.members.map(m => m.id));
+        data.expenses = [{ id: "e", trip_id: trip, description: body.description, date: body.date,
+          payer_id: body.payerMemberId, participant_ids: body.participantMemberIds, amount: body.amount,
+          status: "paid", category: "Lưu trú" }];
+      }
+    } else if (part === "/settlements" || part === "/settlements/s") {
+      data.settlements = method === "DELETE" ? [] : [{ id: "s", trip_id: trip, settled_at: "2027-01-01",
+        from_member_id: body.fromMemberId, to_member_id: body.toMemberId, amount: body.amount }];
+    } else if (part === "/share") {
+      data.trip.share_access = body.access === "PRIVATE" ? "private" : "public";
+      data.trip.share_url = body.access === "PRIVATE" ? "" : "https://example.org/s/" + (body.regenerate ? "b".repeat(64) : token);
+    } else if (part.startsWith("/invitations")) {
+      if (method === "GET") return ok(pending ? [{ id: "n", email: "new@example.org", role: "EDITOR", status: "PENDING" }] : []);
+      if (method === "POST") expect(body).toEqual({ role: "EDITOR", email: "new@example.org" });
+      pending = method === "POST";
+    } else if (part.startsWith("/members/")) {
+      if (method === "DELETE") return route.fulfill({ status: 409, json: { message: "Thành viên còn công nợ." } });
+      data.members[1].role = body.role.toLowerCase();
+    } else return route.fulfill({ status: 404, json: {} });
+    return ok({ ok: true });
+  });
+  return calls;
+}
+
+for (const role of ["OWNER", "EDITOR"]) test(role + " quản lý khoản chi và tất toán", async ({ page }) => {
+  const calls = await mock(page, role);
+  await page.goto(base + "/budget");
+  await page.getByText("Thêm khoản chi").first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByPlaceholder("Nhập nội dung khoản chi").fill("Phòng");
+  await dialog.getByRole("spinbutton").fill("90001");
+  await dialog.getByText("Lưu thay đổi").click();
+  await page.getByLabel("Sửa Phòng").click();
+  await dialog.getByPlaceholder("Nhập nội dung khoản chi").fill("Khách sạn");
+  await dialog.getByText("Lưu thay đổi").click();
+  await expect(page.getByLabel("Sửa Khách sạn")).toBeVisible();
+  await page.getByText("Đánh dấu đã trả").click();
+  await page.getByText("Hoàn tác", { exact: true }).click();
+  await expect(page.getByText("Đánh dấu đã trả")).toBeVisible();
+  await page.getByLabel("Xóa Khách sạn").click();
+  await dialog.getByText("Xác nhận xóa").click();
+  await expect(page.getByLabel("Sửa Khách sạn")).toHaveCount(0);
+  expect(calls).toContain("PATCH " + base + "/expenses/e");
+  expect(calls).toContain("DELETE " + base + "/settlements/s");
+});
+
+test("VIEWER xem ngân sách và quyền, chỉ có thể tự rời chuyến", async ({ page }) => {
+  const calls = await mock(page, "VIEWER");
+  await page.goto(base + "/budget");
+  await expect(page.getByText("Chia tiền nhóm")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Thêm khoản chi|Đánh dấu đã trả|Sửa |Xóa / })).toHaveCount(0);
+  await page.goto(base + "/share");
+  await expect(page.getByText("Rời chuyến đi")).toBeVisible();
+  await expect(page.getByRole("radio")).toHaveCount(0);
+  await expect(page.getByText("Gửi lời mời")).toHaveCount(0);
+  expect(calls).not.toContain("GET " + base + "/invitations");
+});
+
+test("OWNER tạo và thu hồi liên kết, mời, phân quyền và nhận lỗi công nợ", async ({ page }) => {
+  await mock(page);
+  await page.goto(base + "/share");
+  await page.getByLabel("Công khai", { exact: true }).click();
+  await expect(page.getByLabel("Công khai", { exact: true })).toBeChecked();
+  await expect(page.getByLabel("Liên kết chuyến đi")).toHaveValue(new RegExp(token));
+  await page.getByText("Tạo lại liên kết").click();
+  await page.getByText("Xác nhận tạo lại").click();
+  await expect(page.getByLabel("Liên kết chuyến đi")).toHaveValue(/b{64}/);
+  await page.getByLabel("Riêng tư", { exact: true }).click();
+  await expect(page.getByLabel("Riêng tư", { exact: true })).toBeChecked();
+  await expect(page.getByLabel("Liên kết chuyến đi")).toHaveCount(0);
+  await page.getByLabel("Email người nhận").fill("New@example.org");
+  await page.getByLabel("Quyền lời mời").selectOption("EDITOR");
+  await page.getByText("Gửi lời mời").click();
+  await expect(page.getByText("new@example.org")).toBeVisible();
+  await page.getByText("Thu hồi", { exact: true }).click();
+  await expect(page.getByText("new@example.org")).toHaveCount(0);
+  await page.getByLabel(/^Quyền của/).selectOption("VIEWER");
+  await expect(page.getByLabel(/^Quyền của/)).toHaveValue("VIEWER");
+  await page.getByText("Xóa", { exact: true }).click();
+  await page.getByRole("dialog").getByText("Xác nhận").click();
+  await expect(page.getByText("Thành viên còn công nợ.")).toBeVisible();
+});
+
+for (const link of [false, true]) test("Nhận lời mời " + (link ? "từ liên kết" : "từ chuông"), async ({ page }) => {
+  const calls = await mock(page);
+  if (link) await page.goto("/invitations?token=" + token);
+  else {
+    await page.goto("/dashboard");
+    await page.getByLabel("Thông báo").click();
+  }
+  await expect(page.getByText("Hà Nội", { exact: true })).toBeVisible();
+  await page.getByText(link ? "Chấp nhận từ liên kết" : "Chấp nhận", { exact: true }).click();
+  await expect(page).toHaveURL(base + "/overview");
+  expect(calls).toContain("POST /invitations/" + (link ? "" : "i/") + "accept");
+});
+
+test("Từ chối từ thanh nhắc trên bảng điều khiển", async ({ page }) => {
+  await mock(page);
+  await page.goto("/dashboard");
+  await page.getByText("Xem lời mời").click();
+  await page.getByText("Từ chối").click();
+  await expect(page.getByText("Không có lời mời đang chờ.")).toBeVisible();
+});
+
+test("Khách chỉ xem lịch trình và được báo khi liên kết hết hiệu lực", async ({ page }) => {
+  const calls: string[] = [];
+  await page.route("**/api/**", route => {
+    const path = new URL(route.request().url()).pathname;
+    calls.push(path);
+    if (!path.endsWith(token)) return route.fulfill({ status: 404, json: {} });
+    return route.fulfill({ json: { title: "Lịch trình Huế", destination: "Huế", coverImageUrl: "",
+      startDate: "2027-01-01", endDate: "2027-01-01", days: [{ title: "Ngày đầu", date: "2027-01-01", dayNumber: 1,
+        activities: [{ title: "Đại Nội", startTime: "08:00", durationMinutes: 60 }] }] } });
+  });
+  const response = await page.goto("/s/" + token);
+  expect(await response!.text()).not.toContain(token);
+  await expect(page.getByText("Đại Nội")).toBeVisible();
+  await expect(page.locator("body")).not.toContainText(/@|Ghi chú|Chi tiêu|Ngân sách/);
+  await expect(page.getByRole("button", { name: "In / Lưu PDF" })).toBeVisible();
+  expect(calls).toEqual(["/api/public/share/" + token]);
+  expect((await page.goto("/s/invalid"))?.status()).toBe(404);
+  await expect(page.getByText("Không tìm thấy lịch trình")).toBeVisible();
+  await expect(page.getByText("Về trang chủ")).toBeVisible();
+});
+
+test("Demo độc lập kể cả khi đã đăng nhập", async ({ page }) => {
+  const calls = await mock(page);
+  await page.goto("/demo/budget");
+  await expect(page.getByText("Chia tiền nhóm")).toBeVisible();
+  await page.goto("/demo/share");
+  await expect(page.getByText("Thành viên tham gia", { exact: true })).toBeVisible();
+  expect(calls.filter(path => path.includes("/trips"))).toEqual([]);
+});
