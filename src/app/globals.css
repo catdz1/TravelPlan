@@ -1,26 +1,41 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-plus-jakarta-sans);
+  --color-primary: #006193;
+  --color-primary-hover: #00527d;
+  --color-primary-soft: #ecf4fc;
+  --color-canvas: #f7f9fb;
+  --color-card: #ffffff;
+  --color-header: #ffffff;
+  --color-surface-low: #f2f4f6;
+  --color-border: #d8dce4;
+  --color-text: #191c1e;
+  --color-muted: #6f676b;
+  --color-mint-soft: #86f2e4;
+  --color-mint: #006a61;
+  --color-blue-soft: #cce4fc;
+  --color-blue: #006193;
+  --color-amber-soft: #fcdcc0;
+  --color-amber: #894d00;
+  --color-debt: #c6472f;
+  --color-danger: #ba1a1a;
+  --color-danger-soft: #fcd8d4;
+  --color-accommodation: #006194;
+  --color-food: #894d00;
+  --color-transport: #006a61;
+  --color-sightseeing: #007bb9;
+  --color-sightseeing-soft: #e0f2fe;
+  --color-shopping: #ba1a1a;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+@layer base {
+  body { @apply bg-canvas font-sans text-sm text-text antialiased; }
+  button:enabled, select { cursor: pointer; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-primary; }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@media print {
+  header, button, [data-no-print] { display: none !important; }
+  body, main { background: white !important; }
 }

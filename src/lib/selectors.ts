@@ -1,0 +1,61 @@
+import type { Activity, BudgetKpi, CategoryBreakdown, ChecklistItem, Expense, Member, TravelState, Trip, TripStatus } from "@/types/travel";
+import { activityCategories, toExpenseCategory } from "./category-theme";
+
+export function tripTiming(trip: Trip, today = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Asia/Ho_Chi_Minh",
+}).format(new Date())) {
+  const status: TripStatus = today < trip.start_date ? "upcoming" : today > trip.end_date ? "completed" : "ongoing";
+  const daysUntilStart = Math.max(0, (Date.parse(trip.start_date) - Date.parse(today)) / 86400000);
+  return { status, daysUntilStart };
+}
+
+export const acceptedMembers = (members: Member[]) => members.filter(m => m.invite_status === "accepted");
+export const totalDestinations = (items: Activity[]) => new Set(items.map(a => a.place_id).filter(Boolean)).size;
+export const estimatedCost = (items: Activity[]) => items.reduce((sum, a) => sum + a.cost, 0);
+export const totalSpent = (expenses: Expense[]) => expenses.reduce((sum, e) => sum + e.amount, 0);
+
+export function daySummary(dayId: string, activities: Activity[]) {
+  const items = activities.filter(a => a.day_id === dayId).sort((a, b) => a.order_index - b.order_index);
+  return {
+    items,
+    cost: estimatedCost(items),
+    durationMinutes: items.reduce((sum, a) => sum + a.duration_minutes, 0),
+  };
+}
+
+export function budgetKpi({ trip, expenses, members }: TravelState): BudgetKpi {
+  const spent = totalSpent(expenses);
+  const budget = trip.total_budget;
+  const count = acceptedMembers(members).length;
+  const percentUsed = budget ? spent * 100 / budget : spent ? 100 : 0;
+  return {
+    totalSpent: spent,
+    remaining: budget - spent,
+    percentUsed,
+    averagePerPerson: count ? Math.round(spent / count) : 0,
+    level: spent > budget ? "danger" : percentUsed >= 80 ? "warning" : "safe",
+  };
+}
+
+export function categoryBreakdown(expenses: Expense[]): CategoryBreakdown[] {
+  const total = totalSpent(expenses);
+  return activityCategories.map(toExpenseCategory).map(category => {
+    const amount = totalSpent(expenses.filter(e => e.category === category));
+    return { category, amount, percent: total ? amount * 100 / total : 0 };
+  });
+}
+
+export function checklistProgress(items: ChecklistItem[]) {
+  return { checked: items.filter(i => i.is_checked).length, total: items.length };
+}
+
+export function sharePreview({ trip, days, activities, members }: TravelState) {
+  return {
+    trip,
+    days: days.map(day => ({ ...day, ...daySummary(day.id, activities) })),
+    destinations: totalDestinations(activities),
+    estimatedCost: estimatedCost(activities),
+    accepted: acceptedMembers(members).length,
+    pending: members.filter(m => m.invite_status === "pending").length,
+  };
+}
