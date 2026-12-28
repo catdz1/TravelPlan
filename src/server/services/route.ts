@@ -1,3 +1,6 @@
+import { expense, settlement } from "./finance";
+import { inbox, manageInvites, manageMember } from "./invitations";
+import { publicShare, changeAccess } from "./sharing";
 import { connection } from "next/server";
 import { ZodError } from "zod";
 import { checkOrigin, json } from "../auth/http";
@@ -8,13 +11,18 @@ import * as trips from "./trips";
 import { activities, packing } from "./itinerary";
 
 type Route = "places" | "place" | "templates" | "template" | "favorites" | "favorite" | "trips" | "trip"
-  | "activities" | "batch" | "reorder" | "notes" | "checklist";
+  | "activities" | "batch" | "reorder" | "notes" | "checklist"
+  | "expenses" | "settlements" | "members" | "invites" | "inbox" | "accept" | "decline" | "share" | "publicShare";
 type Params = Record<string, string>;
 
 async function execute(route: Route, request: Request, params: Params) {
   const { method } = request;
   if (method !== "GET") checkOrigin(request);
+  if (route === "publicShare") return publicShare(params.shareToken);
   for (const value of Object.values(params)) idSchema.parse(value);
+  if (route === "inbox" || route === "accept" || route === "decline") {
+    return inbox(route, route === "accept" && !params.invitationId ? await request.json() : undefined, params.invitationId);
+  }
   if (route === "places") return catalog.places(new URL(request.url));
   if (route === "place") return catalog.placeDetail(params.slugOrId);
   if (route === "templates") return catalog.templates();
@@ -27,11 +35,18 @@ async function execute(route: Route, request: Request, params: Params) {
     if (!user.emailVerifiedAt) throw new AuthError(403, "Vui lòng xác minh email trước khi tạo chuyến đi.");
     return trips.newTrip(user.id, await request.json());
   }
-  const { member } = await requireTripRole(params.tripId, method === "GET" ? ["OWNER", "EDITOR", "VIEWER"] :
-    route === "trip" ? ["OWNER"] : ["OWNER", "EDITOR"]);
+  const ownerOnly = route === "invites" || route === "share" || (route === "members" && method === "PATCH")
+    || (route === "trip" && method !== "GET");
+  const { member } = await requireTripRole(params.tripId, ownerOnly ? ["OWNER"] :
+    method === "GET" || route === "members" ? ["OWNER", "EDITOR", "VIEWER"] : ["OWNER", "EDITOR"]);
+  if (route === "invites") return manageInvites(member, method, method === "POST" ? await request.json() : undefined, params.invitationId);
   if (method === "GET") return trips.tripDetail(member);
   const body = method === "DELETE" ? undefined : await request.json();
   return trips.writeTrip<object>(member, async (tx, trip) => {
+    if (route === "members") return manageMember(tx, member, method, body, params.memberId);
+    if (route === "expenses") return expense(tx, member, method, body, params.expenseId);
+    if (route === "settlements") return settlement(tx, member, body, params.settlementId);
+    if (route === "share") return changeAccess(tx, trip, body);
     if (route === "trip") return method === "DELETE" ? trips.deleteTrip(tx, trip) : trips.editTrip(tx, trip, body);
     if (route === "notes" || route === "checklist") {
       return packing(tx, member, route, method, body, params.noteId ?? params.itemId);

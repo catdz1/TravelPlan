@@ -1,3 +1,4 @@
+import { useWorkspace } from "@/components/layout/Workspace";
 import { useState } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -16,6 +17,7 @@ export function AddExpense({ onClick }: { onClick: () => void }) {
 }
 
 export function Journal({ data, edit }: { data: TravelState; edit: (item?: Expense) => void }) {
+  const { viewer } = useWorkspace();
   const [date, setDate] = useState("");
   const [category, setCategory] = useState("");
   const [deleting, setDeleting] = useState<Expense>();
@@ -39,12 +41,12 @@ export function Journal({ data, edit }: { data: TravelState; edit: (item?: Expen
         <option value="">Tất cả hạng mục</option>
         {activityCategories.map(c => <option key={c}>{categoryTheme[c].label}</option>)}
       </Select>
-      <AddExpense onClick={() => edit()} />
+      {!viewer && <AddExpense onClick={() => edit()} />}
     </div>
     <div className="overflow-x-auto">
       <table className="w-full text-left [&_td]:px-4 [&_td]:py-4 [&_th]:px-4 [&_th]:py-3">
         <thead className="bg-surface-low text-xs whitespace-nowrap text-muted">
-          <tr><th>Ngày</th><th>Hạng mục</th><th>Mô tả</th><th>Người thanh toán</th><th className="text-right">Số tiền</th><th>Trạng thái</th><th>Thao tác</th></tr>
+          <tr><th>Ngày</th><th>Hạng mục</th><th>Mô tả</th><th>Người thanh toán</th><th className="text-right">Số tiền</th><th>Trạng thái</th>{!viewer && <th>Thao tác</th>}</tr>
         </thead>
         <tbody>
           {rows.map(e => <tr key={e.id} className="border-t border-border whitespace-nowrap hover:bg-canvas">
@@ -53,21 +55,21 @@ export function Journal({ data, edit }: { data: TravelState; edit: (item?: Expen
             <td className="min-w-48 wrap-anywhere whitespace-normal">{e.description}</td>
             <td>{names.get(e.payer_id)}</td>
             <td className="text-right font-semibold tabular-nums">{formatCurrency(e.amount)}</td>
-            <td><button title="Đổi trạng thái xác minh" onClick={() => updateExpense.mutate({
+            <td>{viewer ? (e.status === "paid" ? <Badge tone="success">Đã thanh toán</Badge> : <Badge tone="warning">Chờ xác nhận</Badge>) : <button title="Đổi trạng thái xác minh" onClick={() => updateExpense.mutate({
               id: e.id, patch: { status: e.status === "paid" ? "pending" : "paid" },
             })}>
               {e.status === "paid" ? <Badge tone="success">Đã thanh toán</Badge> : <Badge tone="warning">Chờ xác nhận</Badge>}
-            </button></td>
-            <td><div className="flex gap-4 text-muted">
+            </button>}</td>
+            {!viewer && <td><div className="flex gap-4 text-muted">
               <button className="hover:text-primary" aria-label={"Sửa " + e.description} onClick={() => edit(e)}><Pencil size={16} /></button>
               <button className="hover:text-danger" aria-label={"Xóa " + e.description} onClick={() => setDeleting(e)}><Trash2 size={16} /></button>
-            </div></td>
+            </div></td>}
           </tr>)}
         </tbody>
       </table>
       {!rows.length && <p className="p-8 text-center text-muted">{data.expenses.length ? "Không tìm thấy khoản chi phù hợp với bộ lọc." : "Chưa có khoản chi nào."}</p>}
     </div>
-    {deleting && <Modal open title="Xóa khoản chi" onClose={() => setDeleting(undefined)}>
+    {!viewer && deleting && <Modal open title="Xóa khoản chi" onClose={() => setDeleting(undefined)}>
       <p>Bạn có muốn xóa “{deleting.description}” trị giá {formatCurrency(deleting.amount)}?</p>
       <div className="mt-6 flex justify-end gap-4">
         <button onClick={() => setDeleting(undefined)}>Hủy</button>

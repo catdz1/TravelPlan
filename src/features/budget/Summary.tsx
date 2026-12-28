@@ -10,12 +10,12 @@ const levels = {
   danger: { label: "Vượt ngân sách", tone: "error", text: "text-danger", bar: "bg-danger" },
 } as const;
 
-export function Summary({ kpi, budget, count, edit }: { kpi: BudgetKpi; budget: number; count: number; edit: () => void }) {
+export function Summary({ kpi, budget, count, edit }: { kpi: BudgetKpi; budget: number; count: number; edit?: () => void }) {
   const { remaining, totalSpent, percentUsed, averagePerPerson } = kpi;
   const level = levels[kpi.level];
   const cards = [
     { label: "Tổng ngân sách dự kiến", value: budget, icon: Wallet, color: "bg-blue-soft text-primary",
-      detail: <button onClick={edit} className="flex items-center gap-2 text-primary hover:underline"><Pencil size={16} />Sửa ngân sách</button> },
+      detail: edit && <button onClick={edit} className="flex items-center gap-2 text-primary hover:underline"><Pencil size={16} />Sửa ngân sách</button> },
     { label: "Đã chi tiêu", value: totalSpent, icon: Banknote, color: "bg-amber-soft text-amber",
       detail: <><Badge tone="warning">{formatPercent(percentUsed)}</Badge> ngân sách đã dùng</> },
     { label: "Còn lại", value: remaining, icon: PiggyBank, color: "bg-mint-soft text-mint",

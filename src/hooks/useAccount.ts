@@ -5,10 +5,10 @@ import { useAuth } from "@/components/providers/AuthProvider";
 import { api, type Dashboard, type Template } from "@/services/api";
 import type { Place } from "@/types/travel";
 
-export function useTrips() {
+export function useTrips(enabled = true) {
   const { user } = useAuth();
   return useQuery({
-    queryKey: ["trips", user?.id], enabled: !!user, staleTime: 30000, retry: false,
+    queryKey: ["trips", user?.id], enabled: !!user && enabled, staleTime: 30000, retry: false,
     queryFn: () => api<Dashboard>("trips"),
   });
 }

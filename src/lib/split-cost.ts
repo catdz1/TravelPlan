@@ -1,4 +1,4 @@
-import type { Expense, Member, SettlementRecord, SplitCostResult, Transfer } from "@/types/travel";
+import type { Expense, Member, SettlementRecord, SplitCostResult, Transfer, TravelState } from "@/types/travel";
 import { acceptedMembers } from "./selectors";
 
 export function sameTransfer(a: Transfer, b: Transfer) {
@@ -46,4 +46,9 @@ export function splitCost(
     to.balance -= amount;
   }
   return { balances, transactions };
+}
+
+export function canSettle(state: Pick<TravelState, "members" | "expenses" | "settlements" | "trip">, transfer: Transfer) {
+  const { transactions } = splitCost(state.members, state.expenses, state.settlements, state.trip.id);
+  return transactions.some(t => !t.is_settled && sameTransfer(t, transfer));
 }

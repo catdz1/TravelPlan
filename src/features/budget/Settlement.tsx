@@ -1,3 +1,4 @@
+import { useWorkspace } from "@/components/layout/Workspace";
 import { useState } from "react";
 import { ArrowRight, Check, Info, Shuffle, Undo2 } from "lucide-react";
 import { Card } from "@/components/ui/Card";
@@ -11,14 +12,15 @@ import { formatCurrency } from "@/lib/format";
 import type { TravelState } from "@/types/travel";
 
 export function Settlement({ data }: { data: TravelState }) {
+  const { viewer } = useWorkspace();
   const [open, setOpen] = useState(false);
   const { toggleSettlement } = useBudgetMutations();
-  const { balances, transactions } = splitCost(data.members, data.expenses, data.settlements);
+  const { balances, transactions } = splitCost(data.members, data.expenses, data.settlements, data.trip.id);
   const members = new Map(data.members.map(m => [m.id, m]));
   const creditors = outstandingByCreditor({ balances, transactions });
   return <Card className="flex min-w-0 flex-col gap-4 p-5">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="text-base font-semibold">Chia tiền nhóm (Split Cost)</h2>
+      <h2 className="text-base font-semibold">Chia tiền nhóm</h2>
       <button className="flex items-center gap-2 rounded-lg bg-blue-soft px-3 py-2 text-xs font-semibold text-primary hover:brightness-95"
         onClick={() => setOpen(true)}><Shuffle size={16} />Tối ưu giao dịch</button>
     </div>
@@ -38,10 +40,10 @@ export function Settlement({ data }: { data: TravelState }) {
           </div>
           <div className="flex w-36 items-center justify-end gap-2 text-xs">
             {t.is_settled && <Badge tone="success">Đã trả</Badge>}
-            <button disabled={toggleSettlement.isPending} onClick={() => toggleSettlement.mutate(t)}
+            {!viewer && <button disabled={toggleSettlement.isPending} onClick={() => toggleSettlement.mutate(t)}
               className="flex items-center gap-1 rounded-lg border border-border bg-card px-2 py-2 font-semibold whitespace-nowrap text-primary hover:bg-primary-soft">
               {t.is_settled ? <><Undo2 size={16} />Hoàn tác</> : <><Check size={16} />Đánh dấu đã trả</>}
-            </button>
+            </button>}
           </div>
         </div>;
       })}

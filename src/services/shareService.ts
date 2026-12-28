@@ -38,13 +38,13 @@ export const updateMemberRole = async ({ id, role }: { id: string; role: Role })
 export const updateInviteStatus = async ({ id, status }: { id: string; status: InviteStatus }) =>
   updateState(s => {
     editable(s, id).invite_status = status;
-    splitCost(s.members, s.expenses);
+    splitCost(s.members, s.expenses, s.settlements, s.trip.id);
   });
 
 export const removeMember = async (id: string) => updateState(s => {
   editable(s, id);
   s.members = s.members.filter(m => m.id !== id);
-  splitCost(s.members, s.expenses);
+  splitCost(s.members, s.expenses, s.settlements, s.trip.id);
   for (const e of s.expenses) e.participant_ids = e.participant_ids.filter(key => key !== id);
   s.settlements = s.settlements.filter(t => t.from_member_id !== id && t.to_member_id !== id);
 });

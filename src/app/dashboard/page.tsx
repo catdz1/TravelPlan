@@ -20,7 +20,7 @@ function Dashboard() {
   if (!data) return <Loading />;
   const { trips, pendingInvitationsCount } = data;
   return <div className="site">
-    {pendingInvitationsCount > 0 && <p className="rounded-xl bg-amber-soft p-4 text-amber">Bạn có {pendingInvitationsCount} lời mời đang chờ. Bạn có thể phản hồi từ bản cập nhật PR 4.</p>}
+    {pendingInvitationsCount > 0 && <p className="rounded-xl bg-amber-soft p-4 text-amber">Bạn có {pendingInvitationsCount} lời mời đang chờ. <Link className="font-semibold underline" href="/invitations">Xem lời mời</Link></p>}
     {!user?.emailVerifiedAt && <p className="rounded-xl bg-primary-soft p-4 text-primary">Xác minh email để sử dụng chuyến đi. Bạn có thể gửi lại liên kết từ menu tài khoản.</p>}
     {!trips.length ? <Screen title={"Xin chào, " + user?.name + "!"} section="Chuyến đi của tôi"
       description="Bạn chưa có chuyến đi nào. Bắt đầu từ lịch trống hoặc chọn hành trình mẫu rồi điều chỉnh theo ý mình."

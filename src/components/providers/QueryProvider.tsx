@@ -32,5 +32,8 @@ export function QueryProvider({ children }: { children: ReactNode }) {
   const [client] = useState(() => new QueryClient({
     defaultOptions: { queries: { staleTime: Infinity, refetchOnWindowFocus: false } },
   }));
-  return <QueryClientProvider client={client}><AuthProvider>{children}</AuthProvider><Suspense><ToastContainer /></Suspense></QueryClientProvider>;
+  return <QueryClientProvider client={client}>
+    <Suspense fallback={<p className="p-10 text-center">Đang tải…</p>}><AuthProvider>{children}</AuthProvider></Suspense>
+    <Suspense><ToastContainer /></Suspense>
+  </QueryClientProvider>;
 }
