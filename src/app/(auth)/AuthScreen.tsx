@@ -35,7 +35,7 @@ const link = "font-semibold text-primary hover:underline";
 const secondary = "flex items-center justify-center gap-2 rounded-lg border border-border px-4 py-2.5 font-semibold hover:bg-primary-soft";
 
 function Brand() {
-  return <Link href="/overview" className="inline-flex items-center gap-2 text-xl font-bold"><Compass size={20} />TravelPlan</Link>;
+  return <Link href="/" className="inline-flex items-center gap-2 text-xl font-bold"><Compass size={20} />TravelPlan</Link>;
 }
 
 function Verification({ token }: { token: string | null }) {
@@ -58,7 +58,7 @@ function Verification({ token }: { token: string | null }) {
       try { setStatus((await authPost("resend-verification")).message ?? "Đã gửi lại."); }
       catch { setStatus("Chưa thể gửi lại liên kết. Vui lòng thử sau."); }
     }}>Gửi lại liên kết xác minh</Button>}
-    <Link className={secondary} href={user ? "/overview" : "/login"}>{user ? "Về tổng quan" : "Đăng nhập"}</Link>
+    <Link className={secondary} href={user ? "/dashboard" : "/login"}>{user ? "Chuyến đi của tôi" : "Đăng nhập"}</Link>
   </div>;
 }
 

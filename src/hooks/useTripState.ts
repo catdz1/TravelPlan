@@ -1,29 +1,20 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useSyncExternalStore } from "react";
-import { getTripState } from "@/services/tripService";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useWorkspace } from "@/components/layout/Workspace";
 import { useUiStore } from "@/store/useUiStore";
 
-const tripKey = ["travelplan"] as const;
-const subscribe = () => () => {};
-const mounted = () => true;
-const server = () => false;
-
-export function useTripState() {
-  // Header và nội dung có thể hydrate ở hai thời điểm khác nhau dù dùng chung cache.
-  const ready = useSyncExternalStore(subscribe, mounted, server);
-  const query = useQuery({ queryKey: tripKey, queryFn: getTripState, enabled: ready });
-  return { ...query, data: ready ? query.data : undefined };
-}
+export const useTripState = useWorkspace;
 
 export function useTravelMutation<T, V>(mutationFn: (value: V) => Promise<T>, after?: () => void) {
   const client = useQueryClient();
+  const { demo, id } = useWorkspace();
   return useMutation({
     mutationFn,
     onSuccess: async () => {
       after?.();
-      await Promise.all([tripKey, ["places"]].map(queryKey => client.invalidateQueries({ queryKey })));
+      if (demo) await client.invalidateQueries({ queryKey: ["demo"] });
+      else if (id) await Promise.all(["workspace", "trips"].map(key => client.invalidateQueries({ queryKey: [key] })));
     },
     onError: error => useUiStore.getState().toast(error.message, "error"),
   });

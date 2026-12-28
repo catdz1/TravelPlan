@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Modal } from "@/components/ui/Modal";
 import { useDay } from "@/features/places/DaySelect";
+import { useWorkspace } from "@/components/layout/Workspace";
 import { useUiStore } from "@/store/useUiStore";
 import { useTripMutations } from "@/hooks/useTripMutations";
 import { acceptedMembers, daySummary } from "@/lib/selectors";
@@ -41,11 +42,13 @@ function nextTime(last?: Activity) {
 }
 
 export function Planner({ data }: { data: TravelState }) {
+  const { viewer } = useWorkspace();
   const day = useDay(data.days);
   const selectDay = useUiStore(s => s.selectDay);
   const toast = useUiStore(s => s.toast);
   const search = useUiStore(s => s.globalSearchQuery.trim().toLowerCase());
   const [selected, setSelected] = useState<string | null>(null);
+  const [editing, setEditing] = useState<Activity>();
   const [deleting, setDeleting] = useState<Activity>();
   const [custom, setCustom] = useState(false);
   const [dragging, setDragging] = useState("");
@@ -103,8 +106,8 @@ export function Planner({ data }: { data: TravelState }) {
         onDragCancel: () => "Đã hủy kéo thả",
       },
     }}>
-    <div className="grid min-h-0 flex-1 gap-4 md:grid-cols-[2fr_3fr] lg:grid-cols-[minmax(265px,3fr)_minmax(370px,5fr)_minmax(0,4fr)]">
-      <Suggestions places={data.places} add={add} create={() => setCustom(true)} />
+    <div className={viewer ? "grid min-h-0 flex-1 grid-cols-2 gap-4" : "grid min-h-0 flex-1 gap-4 md:grid-cols-[2fr_3fr] lg:grid-cols-[minmax(265px,3fr)_minmax(370px,5fr)_minmax(0,4fr)]"}>
+      {!viewer && <Suggestions places={data.places} add={add} create={() => setCustom(true)} />}
       <Card className="flex min-h-0 min-w-0 flex-col overflow-hidden">
         <div className="space-y-3 border-b border-border p-4">
           <h2 className="text-base font-semibold">Lịch trình theo ngày</h2>
@@ -124,18 +127,19 @@ export function Planner({ data }: { data: TravelState }) {
         <div ref={list} className="flex-1 space-y-3 overflow-y-auto p-3">
           <SortableContext items={ids} strategy={verticalListSortingStrategy}>
             {items.map(item => <div key={item.id} className={search && ![item.title,item.note].join(" ").toLowerCase().includes(search) ? "opacity-40" : ""}>
-              <ActivityCard item={item} selected={selected === item.id} focus={() => setSelected(item.place_id ? item.id : null)}
+              <ActivityCard item={item} edit={() => setEditing(item)} selected={selected === item.id} focus={() => setSelected(item.place_id ? item.id : null)}
                 remove={() => setDeleting(item)} save={patch => updateActivity.mutate({ id: item.id, patch })} />
             </div>)}
           </SortableContext>
-          <DropZone number={day.day_number} />
+          {!viewer && <DropZone number={day.day_number} />}
         </div>
       </Card>
       <RoutePanel items={items} places={data.places} selected={selected} select={setSelected} />
     </div>
     <DragOverlay dropAnimation={null}>{dragging && <div className="rounded-xl border border-primary bg-card p-4 font-semibold text-primary shadow-md">{dragging}</div>}</DragOverlay>
-    {custom && <CustomActivity day={day} time={time} close={() => setCustom(false)} />}
-    {deleting && <Modal open title="Xóa hoạt động" onClose={() => setDeleting(undefined)}>
+    {editing && !viewer && <CustomActivity day={day} time={time} item={editing} close={() => setEditing(undefined)} />}
+    {custom && !viewer && <CustomActivity day={day} time={time} close={() => setCustom(false)} />}
+    {deleting && !viewer && <Modal open title="Xóa hoạt động" onClose={() => setDeleting(undefined)}>
       <p>Bạn muốn xóa “{deleting.title}” khỏi Ngày {day.day_number}?</p>
       <div className="mt-6 flex justify-end gap-4">
         <button onClick={() => setDeleting(undefined)}>Hủy</button>

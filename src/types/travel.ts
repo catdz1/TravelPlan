@@ -53,6 +53,7 @@ export interface PlaceHighlight {
 }
 
 export interface Place {
+  slug?: string;
   id: string;
   name: string;
   city: string;

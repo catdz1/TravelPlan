@@ -1,12 +1,18 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useUiStore } from "@/store/useUiStore";
+import { usePathname, useSearchParams } from "next/navigation";
+
 import Link from "next/link";
 import { AuthProvider } from "./AuthProvider";
 
 function ToastContainer() {
+  const path = usePathname();
+  const params = useSearchParams();
+  const tripId = path.match(/^\/trips\/([^/]+)\//)?.[1] ?? params.get("tripId");
+  const itinerary = tripId && params.get("mode") !== "demo" ? "/trips/" + encodeURIComponent(tripId) + "/itinerary" : "/demo/itinerary";
   const toast = useUiStore(s => s.toasts[0]);
   const dismiss = useUiStore(s => s.dismiss);
   useEffect(() => {
@@ -17,7 +23,7 @@ function ToastContainer() {
   return <div role="status" className="fixed right-6 bottom-6 z-50 print:hidden">
     {toast && <div className={`rounded-lg px-4 py-3 ${toast.tone === "error" ? "bg-danger-soft text-danger" : "bg-mint-soft text-mint"}`}>
       <button onClick={() => dismiss(toast.id)}>{toast.message}</button>
-      {toast.tone === "itinerary" && <Link href="/itinerary" className="ml-3 font-bold underline" onClick={() => dismiss(toast.id)}>Mở lịch trình</Link>}
+      {toast.tone === "itinerary" && <Link href={itinerary} className="ml-3 font-bold underline" onClick={() => dismiss(toast.id)}>Mở lịch trình</Link>}
     </div>}
   </div>;
 }
@@ -26,5 +32,5 @@ export function QueryProvider({ children }: { children: ReactNode }) {
   const [client] = useState(() => new QueryClient({
     defaultOptions: { queries: { staleTime: Infinity, refetchOnWindowFocus: false } },
   }));
-  return <QueryClientProvider client={client}><AuthProvider>{children}</AuthProvider><ToastContainer /></QueryClientProvider>;
+  return <QueryClientProvider client={client}><AuthProvider>{children}</AuthProvider><Suspense><ToastContainer /></Suspense></QueryClientProvider>;
 }

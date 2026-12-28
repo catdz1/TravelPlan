@@ -2,6 +2,7 @@ import { Suspense, type ReactNode } from "react";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import { QueryProvider } from "@/components/providers/QueryProvider";
 import { TopNavBar } from "@/components/layout/TopNavBar";
+import { SiteFooter } from "@/components/layout/SiteFooter";
 import "./globals.css";
 
 const jakarta = Plus_Jakarta_Sans({
@@ -17,7 +18,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <body>
       <QueryProvider>
         <Suspense fallback={<div className="h-16 bg-header" />}><TopNavBar /></Suspense>
-        <main className="min-h-[calc(100vh-64px)] bg-canvas">{children}</main>
+        <main className="min-h-[calc(100vh-64px)] bg-canvas"><Suspense fallback={<p className="p-10 text-center">Đang tải…</p>}>{children}</Suspense></main>
+        <Suspense><SiteFooter /></Suspense>
       </QueryProvider>
     </body>
   </html>;

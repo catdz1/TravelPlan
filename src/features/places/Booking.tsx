@@ -1,3 +1,4 @@
+import { useWorkspace } from "@/components/layout/Workspace";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -25,6 +26,7 @@ const schema = z.object({
 });
 
 export function Booking({ place, data, nearby }: { place: Place; data: TravelState; nearby: Place[] }) {
+  const { viewer, placeUrl } = useWorkspace();
   const { favorite, toggle } = useFavorites(data, place.id);
   const toast = useUiStore(s => s.toast);
   const { addActivityToDay } = useTripMutations();
@@ -39,7 +41,7 @@ export function Booking({ place, data, nearby }: { place: Place; data: TravelSta
   }
   return <aside className="space-y-6 lg:sticky lg:top-20">
     <Card className="space-y-4 p-5">
-      <h2 className="text-lg font-semibold">Thêm vào lịch trình</h2>
+      {!viewer && <><h2 className="text-lg font-semibold">Thêm vào lịch trình</h2>
       <p className="flex items-center gap-2 rounded-lg bg-primary-soft p-3 text-sm font-semibold text-primary">
         <CalendarDays size={18} className="shrink-0" />{data.trip.title}
       </p>
@@ -60,15 +62,15 @@ export function Booking({ place, data, nearby }: { place: Place; data: TravelSta
         </FormField>
         <p className="text-xs text-muted">Giá vé tham khảo cho {count} thành viên đã tham gia.</p>
         <Button className="w-full py-3!" type="submit" disabled={!day || addActivityToDay.isPending}><Plus size={17} />Thêm vào lịch trình</Button>
-      </form>
+      </form></>}
       <div className="grid grid-cols-2 gap-3 text-xs font-semibold [&>button]:flex [&>button]:items-center [&>button]:justify-center [&>button]:gap-2 [&>button]:rounded-lg [&>button]:border [&>button]:border-border [&>button]:py-3">
-        <button aria-pressed={favorite} onClick={toggle} className="aria-pressed:text-danger"><Heart size={16} fill={favorite ? "currentColor" : "none"} />{favorite ? "Đã yêu thích" : "Lưu yêu thích"}</button>
+        <button aria-pressed={favorite} onClick={() => toggle()} className="aria-pressed:text-danger"><Heart size={16} fill={favorite ? "currentColor" : "none"} />{favorite ? "Đã yêu thích" : "Lưu yêu thích"}</button>
         <button onClick={share}><Share2 size={16} />Chia sẻ</button>
       </div>
     </Card>
     <Card className="space-y-4 p-5">
       <h2 className="text-lg font-semibold">Địa điểm lân cận</h2>
-      {nearby.map(p => <Link key={p.id} href={"/places/" + p.id} className="flex items-center gap-3 hover:text-primary">
+      {nearby.map(p => <Link key={p.id} href={placeUrl(p.id)} className="flex items-center gap-3 hover:text-primary">
         <PlaceImage place={p} className="size-16 shrink-0 rounded-xl" />
         <div><strong>{p.name}</strong>
           <p className="mt-1 text-xs text-muted">Cách {formatDistance(haversineKm(place, p))} đường chim bay</p>

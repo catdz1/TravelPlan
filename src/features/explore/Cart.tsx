@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams, useRouter, usePathname } from "next/navigation";
+import { useCart } from "./useCart";
 import { ShoppingBasket, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -12,9 +14,17 @@ import { DaySelect, useDay } from "../places/DaySelect";
 import { PlaceImage } from "../places/PlaceImage";
 
 export function Cart({ data }: { data: TravelState }) {
-  const ids = useUiStore(s => s.exploreCartIds);
-  const clear = useUiStore(s => s.clearCart);
-  const toggle = useUiStore(s => s.togglePlace);
+  const { ids, clear, toggle, replace } = useCart();
+  const cart = useSearchParams().get("cart");
+  const path = usePathname();
+  const router = useRouter();
+  useEffect(() => {
+    if (cart && path.startsWith("/trips/")) {
+      const list = [...new Set(cart.split(","))].filter(id => data.places.some(p => p.id === id));
+      if (list.join() !== ids.join()) replace(list);
+      router.replace(path);
+    }
+  }, [cart, data.places, ids, path, replace, router]);
   const toast = useUiStore(s => s.toast);
   const day = useDay(data.days);
   const { addPlacesBatchToDay } = useTripMutations();
@@ -27,7 +37,7 @@ export function Cart({ data }: { data: TravelState }) {
   const next = h * 60 + m + (last?.duration_minutes ?? 0);
   const suggested = next + duration > 1440 ? "08:00" :
     [Math.floor(next / 60), next % 60].map(n => String(n).padStart(2, "0")).join(":");
-  return <aside className="sticky top-20">
+  return <aside className="sticky top-32">
     <Card className="space-y-4 p-5">
       <div className="flex flex-wrap items-center gap-2">
         <ShoppingBasket className="text-primary" size={20} />
@@ -56,7 +66,7 @@ export function Cart({ data }: { data: TravelState }) {
       <form className="space-y-4" onSubmit={e => {
         e.preventDefault();
         addPlacesBatchToDay.mutate({ dayId: day.id, placeIds: ids, startTime: startTime || suggested }, {
-          onSuccess: () => { setTime(""); toast("Đã thêm " + places.length + " địa điểm vào Ngày " + day.day_number + ".", "itinerary"); },
+          onSuccess: () => { clear(); setTime(""); toast("Đã thêm " + places.length + " địa điểm vào Ngày " + day.day_number + ".", "itinerary"); },
         });
       }}>
         <DaySelect days={data.days} />

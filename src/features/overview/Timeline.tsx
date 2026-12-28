@@ -1,3 +1,4 @@
+import { useWorkspace } from "@/components/layout/Workspace";
 import Link from "next/link";
 import { ArrowRight, BedDouble, Car, Landmark, ShoppingBag, Utensils } from "lucide-react";
 import { Card } from "@/components/ui/Card";
@@ -8,10 +9,11 @@ import type { sharePreview } from "@/lib/selectors";
 const icons = { accommodation: BedDouble, transport: Car, food: Utensils, sightseeing: Landmark, shopping: ShoppingBag };
 
 export function Timeline({ days }: Pick<ReturnType<typeof sharePreview>, "days">) {
+  const { base, placeUrl } = useWorkspace();
   return <Card className="p-6">
     <div className="mb-6 flex items-center justify-between gap-3">
       <h2 className="text-lg font-semibold">Dòng thời gian tóm tắt</h2>
-      <Link href="/itinerary" className="flex items-center gap-1 text-sm font-semibold text-primary hover:underline">
+      <Link href={base + "/itinerary"} className="flex items-center gap-1 text-sm font-semibold text-primary hover:underline">
         Xem chi tiết lịch trình <ArrowRight size={16} />
       </Link>
     </div>
@@ -29,7 +31,7 @@ export function Timeline({ days }: Pick<ReturnType<typeof sharePreview>, "days">
           return <div key={a.id} className="flex items-center gap-3 py-2 tabular-nums">
             <time className="text-xs font-semibold text-muted">{formatTime(a.start_time)}</time>
             <span title={theme.label} className={`rounded-lg p-1.5 ${theme.badge}`}><Icon size={16} /></span>
-            {a.place_id ? <Link className="hover:text-primary hover:underline" href={"/places/" + a.place_id}>{a.title}</Link> : a.title}
+            {a.place_id ? <Link className="hover:text-primary hover:underline" href={placeUrl(a.place_id)}>{a.title}</Link> : a.title}
             {a.cost > 0 && <span className="ml-auto text-xs whitespace-nowrap text-muted">{formatCurrency(a.cost)}</span>}
           </div>;
         })}
