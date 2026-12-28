@@ -1,27 +1,31 @@
 "use client";
 
-import { Screen, Loading } from "@/components/layout/Screen";
+import { MapPin } from "lucide-react";
+import { Loading } from "@/components/layout/Screen";
+import { Badge } from "@/components/ui/Badge";
 import { useTripState } from "@/hooks/useTripState";
-import { sharePreview } from "@/lib/selectors";
-import { useEffect, useRef } from "react";
-import { Input } from "@/components/ui/Input";
+import { ShareLink } from "@/features/share/ShareLink";
+import { Members } from "@/features/share/Members";
+import { ExportPanel } from "@/features/share/ExportPanel";
 
 export default function Page() {
   const { data } = useTripState();
-  const url = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    function focus() {
-      url.current?.focus();
-      url.current?.select();
-    }
-    window.addEventListener("travelplan:focus-url", focus);
-    return () => window.removeEventListener("travelplan:focus-url", focus);
-  }, []);
   if (!data) return <Loading />;
-  const preview = sharePreview(data);
-  return <Screen section="Chia sẻ" title={data.trip.title} description="Đã lưu tự động trên trình duyệt này"
-    badge={data.trip.share_access === "private" ? "Riêng tư" : "Công khai"}
-    stats={[["Đã tham gia", preview.accepted], ["Lời mời đang chờ", preview.pending], ["Điểm đến", preview.destinations]]}>
-    <Input ref={url} readOnly aria-label="Liên kết chuyến đi" className="w-full" value={data.trip.share_url} />
-  </Screen>;
+  return <div className="mx-auto max-w-7xl p-6 print:max-w-none print:p-0">
+    <div className="mb-6 flex items-center justify-between print:hidden">
+      <div className="space-y-2">
+        <Badge><MapPin size={16} />{data.trip.title} · {data.days.length} ngày</Badge>
+        <h1 className="text-[28px] font-bold">Chia sẻ &amp; Cộng tác</h1>
+        <p className="text-muted">Quản lý quyền truy cập, mời bạn đồng hành và xuất lịch trình chuyến đi.</p>
+      </div>
+      <span title="Đã lưu tự động trên trình duyệt này (localStorage)"><Badge tone="success">● Đã đồng bộ tự động</Badge></span>
+    </div>
+    <div className="grid items-start gap-5 lg:grid-cols-[7fr_5fr] print:block">
+      <div className="min-w-0 space-y-5 print:hidden">
+        <ShareLink trip={data.trip} />
+        <Members data={data} />
+      </div>
+      <ExportPanel data={data} />
+    </div>
+  </div>;
 }

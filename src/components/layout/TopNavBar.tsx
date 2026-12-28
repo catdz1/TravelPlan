@@ -44,7 +44,7 @@ export function TopNavBar() {
         </Link>)}
       </nav>
       <div className="ml-auto flex min-w-0 items-center gap-3 xl:gap-5">
-        <label className="relative flex min-w-0 items-center">
+        <label className={pathname === "/explore" ? "hidden" : "relative flex min-w-0 items-center"}>
           <Search size={16} className="absolute left-3 text-muted" />
           <Input type="search" value={query} onChange={e => setSearch(e.target.value)}
             className="w-full max-w-56 pl-9!" placeholder={placeholder} aria-label={placeholder} />

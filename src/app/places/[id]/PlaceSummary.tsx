@@ -1,19 +1,31 @@
 "use client";
 
-import { Screen, Loading, NavLink } from "@/components/layout/Screen";
+import Link from "next/link";
+import { ChevronRight } from "lucide-react";
+import { Loading, NavLink } from "@/components/layout/Screen";
 import { usePlace } from "@/hooks/usePlaces";
-import { formatCurrency, formatDuration } from "@/lib/format";
+import { useTripState } from "@/hooks/useTripState";
+import { Gallery } from "@/features/places/Gallery";
+import { Information } from "@/features/places/Information";
+import { Booking } from "@/features/places/Booking";
 
 export function PlaceSummary({ id }: { id: string }) {
-  const { data } = usePlace(id);
-  if (!data) return <Loading />;
-  const { place, nearby_places } = data;
-  if (!place) return <div className="p-10">Không tìm thấy địa điểm. <NavLink href="/explore">Về Khám phá</NavLink></div>;
-  return <Screen section={place.city} title={place.name} description={place.short_description} badge={place.category}
-    stats={[["Giá vé", place.ticket_price ? formatCurrency(place.ticket_price) : "Miễn phí"],
-      ["Thời gian gợi ý", formatDuration(place.suggested_duration_minutes)], ["Lượt đánh giá", place.review_count.toLocaleString("vi-VN")]]}>
-    <div className="flex flex-wrap gap-5">Gần đây
-      {nearby_places.map(p => <NavLink key={p.id} href={"/places/" + p.id}>{p.name}</NavLink>)}
+  const { data } = useTripState();
+  const { data: detail } = usePlace(id);
+  if (!data || !detail) return <Loading />;
+  const { place, reviews, nearby_places } = detail;
+  if (!place) return <div className="space-y-4 p-12 text-center">
+    <h1 className="text-2xl font-bold">Không tìm thấy địa điểm</h1><NavLink href="/explore">Quay lại Khám phá</NavLink>
+  </div>;
+  return <div key={id} className="mx-auto max-w-7xl space-y-6 p-6">
+    <nav aria-label="Đường dẫn" className="flex items-center gap-2 text-muted">
+      <Link href="/explore" className="hover:text-primary">Khám phá</Link><ChevronRight size={16} />
+      {data.trip.destination}<ChevronRight size={16} /><strong className="text-primary">{place.name}</strong>
+    </nav>
+    <Gallery place={place} />
+    <div className="grid items-start gap-6 lg:grid-cols-[2fr_1fr]">
+      <Information place={place} reviews={reviews} />
+      <Booking data={data} place={place} nearby={nearby_places} />
     </div>
-  </Screen>;
+  </div>;
 }

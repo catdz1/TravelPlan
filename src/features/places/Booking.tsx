@@ -1,0 +1,80 @@
+import Link from "next/link";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { ArrowRight, CalendarDays, Heart, Plus, Share2 } from "lucide-react";
+import { Card } from "@/components/ui/Card";
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
+import { FormField } from "@/components/ui/FormField";
+import { useTripMutations } from "@/hooks/useTripMutations";
+import { useUiStore } from "@/store/useUiStore";
+import { acceptedMembers } from "@/lib/selectors";
+import { toActivityCategory } from "@/lib/category-theme";
+import { haversineKm } from "@/lib/geo";
+import { formatDistance } from "@/lib/format";
+import type { Place, TravelState } from "@/types/travel";
+import { DaySelect, useDay } from "./DaySelect";
+import { PlaceImage } from "./PlaceImage";
+import { useFavorites } from "./useFavorites";
+import { copyLink } from "../copyLink";
+
+const schema = z.object({
+  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Nhập giờ từ 00:00 đến 23:59."),
+  cost: z.int("Nhập số nguyên đồng.").nonnegative("Chi phí không được âm."),
+});
+
+export function Booking({ place, data, nearby }: { place: Place; data: TravelState; nearby: Place[] }) {
+  const { favorite, toggle } = useFavorites(data, place.id);
+  const toast = useUiStore(s => s.toast);
+  const { addActivityToDay } = useTripMutations();
+  const day = useDay(data.days);
+  const count = acceptedMembers(data.members).length;
+  const { register, handleSubmit, formState: { errors } } = useForm({
+    resolver: zodResolver(schema), defaultValues: { time: "08:00", cost: place.ticket_price * count },
+  });
+  async function share() {
+    const ok = await copyLink(window.location.origin + "/places/" + place.id);
+    toast(ok ? "Đã sao chép liên kết địa điểm." : "Hãy sao chép liên kết trên thanh địa chỉ.", ok ? "info" : "error");
+  }
+  return <aside className="space-y-6 lg:sticky lg:top-20">
+    <Card className="space-y-4 p-5">
+      <h2 className="text-lg font-semibold">Thêm vào lịch trình</h2>
+      <p className="flex items-center gap-2 rounded-lg bg-primary-soft p-3 text-sm font-semibold text-primary">
+        <CalendarDays size={18} className="shrink-0" />{data.trip.title}
+      </p>
+      <form noValidate className="space-y-4" onSubmit={handleSubmit(({ time, cost }) => {
+        addActivityToDay.mutate({
+          day_id: day.id, place_id: place.id, start_time: time, cost, title: place.name,
+          category: toActivityCategory(place.expense_category), duration_minutes: place.suggested_duration_minutes, note: "",
+        }, { onSuccess: () => toast("Đã thêm " + place.name + " vào Ngày " + day.day_number + ".", "itinerary") });
+      })}>
+        <div className="grid grid-cols-[3fr_2fr] gap-3">
+          <DaySelect days={data.days} />
+          <FormField label="Giờ bắt đầu" error={errors.time?.message}>
+            <Input placeholder="HH:mm" maxLength={5} {...register("time")} />
+          </FormField>
+        </div>
+        <FormField label="Chi phí dự kiến (đ)" error={errors.cost?.message}>
+          <Input type="number" min={0} {...register("cost", { valueAsNumber: true })} />
+        </FormField>
+        <p className="text-xs text-muted">Giá vé tham khảo cho {count} thành viên đã tham gia.</p>
+        <Button className="w-full py-3!" type="submit" disabled={!day || addActivityToDay.isPending}><Plus size={17} />Thêm vào lịch trình</Button>
+      </form>
+      <div className="grid grid-cols-2 gap-3 text-xs font-semibold [&>button]:flex [&>button]:items-center [&>button]:justify-center [&>button]:gap-2 [&>button]:rounded-lg [&>button]:border [&>button]:border-border [&>button]:py-3">
+        <button aria-pressed={favorite} onClick={toggle} className="aria-pressed:text-danger"><Heart size={16} fill={favorite ? "currentColor" : "none"} />{favorite ? "Đã yêu thích" : "Lưu yêu thích"}</button>
+        <button onClick={share}><Share2 size={16} />Chia sẻ</button>
+      </div>
+    </Card>
+    <Card className="space-y-4 p-5">
+      <h2 className="text-lg font-semibold">Địa điểm lân cận</h2>
+      {nearby.map(p => <Link key={p.id} href={"/places/" + p.id} className="flex items-center gap-3 hover:text-primary">
+        <PlaceImage place={p} className="size-16 shrink-0 rounded-xl" />
+        <div><strong>{p.name}</strong>
+          <p className="mt-1 text-xs text-muted">Cách {formatDistance(haversineKm(place, p))} đường chim bay</p>
+        </div>
+        <ArrowRight size={17} className="ml-auto shrink-0 text-primary" />
+      </Link>)}
+    </Card>
+  </aside>;
+}

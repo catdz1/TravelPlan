@@ -1,0 +1,74 @@
+import { useState } from "react";
+import { ShoppingBasket, Plus, X } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
+import { Card } from "@/components/ui/Card";
+import { useUiStore } from "@/store/useUiStore";
+import { useTripMutations } from "@/hooks/useTripMutations";
+import { formatCurrency, formatDuration } from "@/lib/format";
+import { daySummary } from "@/lib/selectors";
+import type { TravelState } from "@/types/travel";
+import { DaySelect, useDay } from "../places/DaySelect";
+import { PlaceImage } from "../places/PlaceImage";
+
+export function Cart({ data }: { data: TravelState }) {
+  const ids = useUiStore(s => s.exploreCartIds);
+  const clear = useUiStore(s => s.clearCart);
+  const toggle = useUiStore(s => s.togglePlace);
+  const toast = useUiStore(s => s.toast);
+  const day = useDay(data.days);
+  const { addPlacesBatchToDay } = useTripMutations();
+  const [startTime, setTime] = useState("");
+  const places = ids.map(id => data.places.find(p => p.id === id)).filter(p => p !== undefined);
+  const duration = places.reduce((sum,p) => sum + p.suggested_duration_minutes, 0);
+  const cost = places.reduce((sum,p) => sum + p.ticket_price, 0);
+  const last = day && daySummary(day.id, data.activities).items.at(-1);
+  const [h, m] = (last?.start_time ?? "08:00").split(":").map(Number);
+  const next = h * 60 + m + (last?.duration_minutes ?? 0);
+  const suggested = next + duration > 1440 ? "08:00" :
+    [Math.floor(next / 60), next % 60].map(n => String(n).padStart(2, "0")).join(":");
+  return <aside className="sticky top-20">
+    <Card className="space-y-4 p-5">
+      <div className="flex flex-wrap items-center gap-2">
+        <ShoppingBasket className="text-primary" size={20} />
+        <h2 className="mr-auto text-base font-semibold">Giỏ địa điểm đã chọn ({places.length})</h2>
+        <button onClick={clear} disabled={!places.length} className="text-xs text-danger disabled:text-muted">Xóa tất cả</button>
+      </div>
+      <ul className="max-h-[min(36vh,360px)] divide-y divide-border overflow-auto">
+        {places.map(p => <li key={p.id} className="flex items-center gap-3 py-3">
+          <PlaceImage place={p} className="size-14 shrink-0 rounded-xl" />
+          <div className="mr-auto">
+            <strong>{p.name}</strong>
+            <p className="mt-1 text-xs text-muted">{formatDuration(p.suggested_duration_minutes)} · {formatCurrency(p.ticket_price)}/người</p>
+          </div>
+          <button className="text-muted hover:text-danger" aria-label={"Bỏ " + p.name} onClick={() => toggle(p.id)}><X size={17} /></button>
+        </li>)}
+        {!places.length && <li className="grid justify-items-center gap-3 py-8 text-center text-muted">
+          <span className="rounded-full bg-primary-soft p-4 text-primary"><ShoppingBasket size={20} /></span>
+          <strong>Chưa có địa điểm nào</strong>
+          <p className="text-xs">Chọn địa điểm từ danh sách để lên lịch.</p>
+        </li>}
+      </ul>
+      <div className="space-y-3 rounded-xl bg-canvas p-4 text-sm">
+        <div className="flex justify-between">Thời gian gợi ý<strong>{formatDuration(duration)}</strong></div>
+        <div className="flex justify-between">Chi phí vé cho 1 người<strong className="text-primary">{formatCurrency(cost)}</strong></div>
+      </div>
+      <form className="space-y-4" onSubmit={e => {
+        e.preventDefault();
+        addPlacesBatchToDay.mutate({ dayId: day.id, placeIds: ids, startTime: startTime || suggested }, {
+          onSuccess: () => { setTime(""); toast("Đã thêm " + places.length + " địa điểm vào Ngày " + day.day_number + ".", "itinerary"); },
+        });
+      }}>
+        <DaySelect days={data.days} />
+        {places.length > 0 && <label className="flex items-center justify-between gap-2 text-xs">Giờ bắt đầu
+          <Input className="w-24" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" title="Nhập giờ theo định dạng HH:mm" placeholder={suggested} value={startTime} onChange={e => setTime(e.target.value)} />
+        </label>}
+        {places.length > 0 && !startTime && next + duration > 1440 &&
+          <p className="text-xs text-amber">Không đủ giờ để nối tiếp lịch. Giờ gợi ý có thể trùng hoạt động khác.</p>}
+        <Button className="w-full py-3!" type="submit" disabled={!day || !places.length || addPlacesBatchToDay.isPending}>
+          <Plus size={17} />Thêm vào lịch trình ngày
+        </Button>
+      </form>
+    </Card>
+  </aside>;
+}

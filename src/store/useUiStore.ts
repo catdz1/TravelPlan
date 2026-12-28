@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-type Toast = { id: string; message: string; tone: "info" | "error" };
+type Toast = { id: string; message: string; tone: "info" | "error" | "itinerary" };
 interface UiState {
   exploreCartIds: string[];
   selectedDayId: string | null;

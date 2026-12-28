@@ -1,18 +1,66 @@
 "use client";
 
-import { Screen, Loading, NavLink } from "@/components/layout/Screen";
+import { useState } from "react";
+import { MapPin, Search } from "lucide-react";
+import { Loading } from "@/components/layout/Screen";
+import { Button } from "@/components/ui/Button";
+import { Select } from "@/components/ui/Select";
+import { useTripState } from "@/hooks/useTripState";
 import { usePlaces } from "@/hooks/usePlaces";
-import { useUiStore } from "@/store/useUiStore";
+import { PlaceCard } from "@/features/explore/PlaceCard";
+import { Cart } from "@/features/explore/Cart";
+import type { PlaceFilters } from "@/services/placeService";
+import type { PlaceCategory } from "@/types/travel";
+
+const categories: PlaceCategory[] = ["Văn hóa", "Ẩm thực", "Thiên nhiên", "Mua sắm", "Giải trí"];
+type Sort = NonNullable<PlaceFilters["sort"]> | "duration";
 
 export default function Page() {
-  const keyword = useUiStore(s => s.globalSearchQuery);
-  const { data } = usePlaces({ keyword });
+  const { data } = useTripState();
+  const [keyword, setKeyword] = useState("");
+  const [category, setCategory] = useState<PlaceCategory>();
+  const [sort, setSort] = useState<Sort>("popular");
+  const { data: results } = usePlaces({ keyword, category, sort: sort === "duration" ? undefined : sort });
   if (!data) return <Loading />;
-  return <Screen section="Khám phá" title="Khám phá điểm đến" description="Chọn một địa điểm để xem giá vé và thời gian tham quan."
-    stats={[["Địa điểm", data.length], ["Thành phố", new Set(data.map(p => p.city)).size], ["Danh mục", new Set(data.map(p => p.category)).size]]}>
-    <div className="grid grid-cols-2 gap-4">
-      {data.map(p => <NavLink key={p.id} href={"/places/" + p.id}>{p.name}</NavLink>)}
-      {!data.length && "Không tìm thấy địa điểm phù hợp."}
+  const places = sort === "duration" ? results?.toSorted((a,b) => a.suggested_duration_minutes - b.suggested_duration_minutes) : results;
+  return <div className="mx-auto max-w-[1440px] space-y-5 p-6">
+    <div className="flex items-end justify-between gap-4">
+      <div><h1 className="mb-1 text-[28px] font-bold">Khám phá Điểm đến</h1>
+        <p className="text-muted">Tìm địa điểm nổi bật, trải nghiệm bản địa và thêm nhanh vào lịch trình chuyến đi.</p>
+      </div>
+      <div className="flex items-center gap-2 rounded-full border border-border bg-card px-4 py-2 text-xs text-muted">
+        <MapPin size={16} className="text-primary" />Điểm đến hiện tại <strong className="text-text">{data.trip.destination}</strong>
+      </div>
     </div>
-  </Screen>;
+    <form className="flex items-center gap-3 rounded-xl border border-border bg-card p-2 focus-within:border-primary"
+      onSubmit={e => { e.preventDefault(); document.getElementById("results")?.focus(); }}>
+      <Search size={19} className="ml-3 text-muted" />
+      <input type="search" aria-label="Tìm địa điểm" className="flex-1 py-2 outline-none!" placeholder="Tìm địa điểm, thành phố hoặc địa chỉ..."
+        value={keyword} onChange={e => setKeyword(e.target.value)} />
+      <Select aria-label="Sắp xếp" value={sort} onChange={e => setSort(e.target.value as Sort)}>
+        <option value="popular">Phổ biến nhất</option><option value="rating">Đánh giá cao nhất</option>
+        <option value="price">Giá vé thấp nhất</option><option value="duration">Thời gian ngắn nhất</option>
+      </Select>
+      <Button type="submit">Tìm kiếm</Button>
+    </form>
+    <div className="flex gap-3 pb-2">
+      {[undefined, ...categories].map(c => <button key={c ?? "all"} onClick={() => setCategory(c)} aria-pressed={category === c}
+        className="rounded-full border border-border bg-card px-4 py-2 font-medium hover:border-primary aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-card">
+        {c ?? "Tất cả"}
+      </button>)}
+    </div>
+    <div className="grid items-start gap-6 lg:grid-cols-[2fr_1fr]">
+      <section>
+        <h2 id="results" tabIndex={-1} className="mb-4 scroll-mt-24 text-lg font-semibold outline-none!">Địa điểm nổi bật ({places?.length ?? 0})</h2>
+        <div className="grid grid-cols-2 gap-5">
+          {places?.map(p => <PlaceCard key={p.id} place={p} data={data} />)}
+        </div>
+        {places?.length === 0 && <div className="space-y-4 py-16 text-center text-muted">
+          <p>Không tìm thấy địa điểm phù hợp.</p>
+          <Button onClick={() => { setCategory(undefined); setKeyword(""); setSort("popular"); }}>Xóa bộ lọc</Button>
+        </div>}
+      </section>
+      <Cart data={data} />
+    </div>
+  </div>;
 }
