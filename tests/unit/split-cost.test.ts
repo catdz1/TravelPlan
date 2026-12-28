@@ -42,5 +42,17 @@ test.each([[100, 33], [101, 34]])("bù sai số một đồng khi chia %i đồn
 });
 
 test("không có thành viên thì không phát sinh giao dịch", () => {
+  expect(splitCost([], [])).toEqual({ balances: [], transactions: [] });
   expect(splitCost([pending], [])).toEqual({ balances: [], transactions: [] });
+});
+
+test("đối chiếu thanh toán theo chuyến chỉ định dù lời mời đầu tiên thuộc chuyến khác", () => {
+  const members = [{ ...pending, trip_id: "other" }, ...seed.members];
+  const record = {
+    id: "payment", trip_id: seed.trip.id, settled_at: "2027-01-12T12:00:00Z",
+    from_member_id: "mem-minh-anh", to_member_id: "mem-hoang-nam", amount: 1765000,
+  };
+  const result = splitCost(members, seed.expenses, [record], seed.trip.id);
+  expect(result.transactions.map(t => t.is_settled)).toEqual([true, false, false]);
+  expect(splitCost(members, seed.expenses, [record], "other").transactions[0].is_settled).toBe(false);
 });

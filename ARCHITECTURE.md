@@ -13,7 +13,7 @@ Page / Feature UI (src/app, src/features)
             └── exploreCartIds, selectedDayId, activeFilters, openModals
 ```
 
-- **Tại sao không lưu tất cả vào Zustand?** UI gọi qua `TanStack Query` + `src/services/*` trả `Promise`, nên khi chuyển sang Backend (Node.js/Express hoặc Next.js Route Handlers + Prisma + PostgreSQL) ở Giai đoạn 2, chỉ cần đổi phần thân trong `src/services/*` sang `fetch`/`axios`, toàn bộ UI và cache invalidation giữ nguyên.
+- **Tại sao không lưu tất cả vào Zustand?** UI gọi qua `TanStack Query` + `src/services/*` trả `Promise`, nên khi chuyển sang Backend (Next.js Route Handlers + Prisma + PostgreSQL) ở Giai đoạn 2, chỉ cần đổi phần thân trong `src/services/*` sang `fetch`/`axios`, toàn bộ UI và cache invalidation giữ nguyên.
 - **Tầng tính toán thuần (`src/lib/`):** Không mutate mảng gốc; nhận entity và trả về số liệu phái sinh để mọi màn hình khớp 100%.
 
 ## 2. Cấu trúc thư mục
@@ -108,8 +108,14 @@ Không lưu các trường dẫn xuất (`estimated_cost`, `daily_cost`, `total_
 - Khi `version` không khớp hoặc JSON hỏng: reset an toàn về `SEED_DATA` (tránh crash trắng màn hình).
 - Cung cấp hàm `resetDemoData()` để dễ khôi phục dữ liệu mẫu khi demo.
 
-## 7. Lộ trình nâng cấp Giai đoạn 2 (Full-stack)
+## 7. Kiến trúc Giai đoạn 2 (đang triển khai)
 
-- Thêm Prisma schema (PostgreSQL) tương ứng 1-1 với bảng ở mục 3 + bảng `User`, `Session`.
-- Thay thân hàm trong `src/services/*Service.ts` sang gọi API `/api/trips/...` (hoặc backend Express), bổ sung `SECURITY.md` (Auth JWT/OAuth, RBAC theo `owner`/`editor`/`viewer`, validate đầu vào Zod phía server).
-- Tích hợp Google Calendar OAuth2 (nếu cần đồng bộ trực tiếp thay `.ics`) và WebSocket/SSE cho đồng bộ đa thiết bị.
+TravelPlan dùng Next.js fullstack trong cùng repo. Route Handlers mỏng ở `src/app/api/**` nhận request, gọi `src/server/auth/**` để xác thực và chuyển xử lý nghiệp vụ cho `src/server/services/**`. Các service kiểm tra quyền trên tài nguyên và dùng Prisma qua `src/server/db.ts` để truy cập PostgreSQL cục bộ. PR 1 tạo lớp DB. PR 2 bổ sung JWT, refresh token xoay vòng, đăng nhập bằng mật khẩu, Google và Facebook.
+
+Ba phạm vi dữ liệu khi chuyển đổi:
+
+- **Public Catalog** cung cấp địa điểm, đánh giá và nội dung mẫu đã chọn lọc. Chuyến mẫu là bản riêng tư dùng làm nguồn sao chép, không có thành viên hay công nợ giả.
+- **`/demo/*`** tiếp tục dùng `localStorage` với dữ liệu mẫu tách biệt. PR 1 giữ nguyên URL và luồng của sáu màn hình hiện tại.
+- **`/trips/[tripId]/*`** dùng PostgreSQL. TripInvitation tách khỏi TripMember. Chỉ User thật tham gia mới được tính tiền. Với lời mời, PR 4 kiểm tra trạng thái chấp nhận và cấm cấp OWNER. Khóa ngoại ghép theo tripId giữ người ứng, người chia và hai bên thanh toán trong cùng chuyến.
+
+Trong PR 2–4, giữ `cacheComponents` và `partialPrefetching`. Xử lý động theo request cho Route Handlers và trang cá nhân, đặt `Cache-Control: no-store` cho phản hồi riêng và không cache chung dữ liệu phiên. Xem [SECURITY.md](SECURITY.md) trước khi thêm endpoint. Chỉ triển khai lên môi trường thật sau khi kiểm tra ổn định tại máy cục bộ.

@@ -1,0 +1,381 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum SystemRole {
+  USER
+  ADMIN
+}
+
+enum OAuthProvider {
+  GOOGLE
+  FACEBOOK
+}
+
+enum VerificationTokenType {
+  EMAIL_VERIFY
+  PASSWORD_RESET
+}
+
+enum ShareAccess {
+  PRIVATE
+  PUBLIC
+}
+
+enum MemberRole {
+  OWNER
+  EDITOR
+  VIEWER
+}
+
+enum InviteStatus {
+  PENDING
+  ACCEPTED
+  REVOKED
+  EXPIRED
+}
+
+enum ActivityCategory {
+  ACCOMMODATION
+  FOOD
+  TRANSPORT
+  SIGHTSEEING
+  SHOPPING
+}
+
+enum ExpenseCategory {
+  ACCOMMODATION
+  FOOD
+  TRANSPORT
+  SIGHTSEEING
+  SHOPPING
+}
+
+enum PlaceCategory {
+  CULTURE
+  FOOD
+  NATURE
+  SHOPPING
+  ENTERTAINMENT
+}
+
+enum ExpenseStatus {
+  PAID
+  PENDING
+}
+
+model User {
+  id                  String              @id @default(cuid())
+  name                String
+  email               String?             @unique
+  emailVerifiedAt     DateTime?
+  passwordHash        String?
+  avatarUrl           String              @default("")
+  systemRole          SystemRole          @default(USER)
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+  accounts            OAuthAccount[]
+  refreshTokens       RefreshToken[]
+  verificationTokens  VerificationToken[]
+  memberships         TripMember[]
+  invitationsSent     TripInvitation[]    @relation("Inviter")
+  invitationsAccepted TripInvitation[]    @relation("Acceptor")
+  notes               Note[]
+  expenses            Expense[]
+  settlements         SettlementRecord[]
+  reviews             Review[]
+  favorites           FavoritePlace[]
+
+  @@map("users")
+}
+
+model OAuthAccount {
+  id                String        @id @default(cuid())
+  userId            String
+  user              User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider          OAuthProvider
+  providerAccountId String
+  providerEmail     String?
+  emailVerified     Boolean       @default(false)
+  createdAt         DateTime      @default(now())
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+  @@map("oauth_accounts")
+}
+
+model RefreshToken {
+  id                String        @id @default(cuid())
+  userId            String
+  user              User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash         String        @unique
+  familyId          String
+  expiresAt         DateTime
+  revokedAt         DateTime?
+  replacedByTokenId String?       @unique
+  replacement       RefreshToken? @relation("Rotation", fields: [replacedByTokenId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  previous          RefreshToken? @relation("Rotation")
+  userAgent         String?
+  ipAddress         String?
+  createdAt         DateTime      @default(now())
+
+  @@index([userId])
+  @@index([familyId])
+  @@map("refresh_tokens")
+}
+
+model VerificationToken {
+  id        String                @id @default(cuid())
+  userId    String?
+  user      User?                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  email     String
+  type      VerificationTokenType
+  tokenHash String                @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime              @default(now())
+
+  @@index([email, type])
+  @@map("verification_tokens")
+}
+
+model Trip {
+  id                  String             @id @default(cuid())
+  slug                String             @unique
+  title               String
+  coverImageUrl       String
+  startDate           DateTime           @db.Date
+  endDate             DateTime           @db.Date
+  destination         String
+  departureCity       String
+  totalBudget         Int
+  transportMode       String
+  estimatedDistanceKm Float
+  shareAccess         ShareAccess        @default(PRIVATE)
+  shareToken          String?            @unique
+  isTemplate          Boolean            @default(false)
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+  members             TripMember[]
+  invitations         TripInvitation[]
+  days                TripDay[]
+  notes               Note[]
+  checklist           ChecklistItem[]
+  expenses            Expense[]
+  settlements         SettlementRecord[]
+
+  @@map("trips")
+}
+
+model TripMember {
+  id             String               @id @default(cuid())
+  tripId         String
+  trip           Trip                 @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
+  role           MemberRole
+  joinedAt       DateTime             @default(now())
+  payments       Expense[]
+  participations ExpenseParticipant[]
+  sent           SettlementRecord[]   @relation("Sender")
+  received       SettlementRecord[]   @relation("Recipient")
+
+  @@unique([tripId, userId])
+  @@unique([tripId, id])
+  @@index([userId])
+  @@map("trip_members")
+}
+
+model TripInvitation {
+  id               String       @id @default(cuid())
+  tripId           String
+  trip             Trip         @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  email            String
+  role             MemberRole
+  tokenHash        String       @unique
+  status           InviteStatus @default(PENDING)
+  invitedByUserId  String
+  inviter          User         @relation("Inviter", fields: [invitedByUserId], references: [id], onDelete: Restrict)
+  acceptedByUserId String?
+  acceptor         User?        @relation("Acceptor", fields: [acceptedByUserId], references: [id], onDelete: SetNull)
+  expiresAt        DateTime
+  acceptedAt       DateTime?
+  createdAt        DateTime     @default(now())
+
+  @@index([tripId, email, status])
+  @@map("trip_invitations")
+}
+
+model TripDay {
+  id         String     @id @default(cuid())
+  tripId     String
+  trip       Trip       @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  dayNumber  Int
+  date       DateTime   @db.Date
+  title      String
+  activities Activity[]
+
+  @@unique([tripId, dayNumber])
+  @@map("trip_days")
+}
+
+model Activity {
+  id              String           @id @default(cuid())
+  dayId           String
+  day             TripDay          @relation(fields: [dayId], references: [id], onDelete: Cascade)
+  placeId         String?
+  place           Place?           @relation(fields: [placeId], references: [id], onDelete: SetNull)
+  orderIndex      Int
+  startTime       String
+  durationMinutes Int
+  title           String
+  cost            Int              @default(0)
+  note            String           @default("")
+  category        ActivityCategory
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  @@index([dayId, orderIndex])
+  @@map("activities")
+}
+
+model Note {
+  id           String   @id @default(cuid())
+  tripId       String
+  trip         Trip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  authorUserId String?
+  author       User?    @relation(fields: [authorUserId], references: [id], onDelete: SetNull)
+  content      String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([tripId])
+  @@map("notes")
+}
+
+model ChecklistItem {
+  id        String   @id @default(cuid())
+  tripId    String
+  trip      Trip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  label     String
+  isChecked Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([tripId])
+  @@map("checklist_items")
+}
+
+model Expense {
+  id              String               @id @default(cuid())
+  tripId          String
+  trip            Trip                 @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  date            DateTime             @db.Date
+  category        ExpenseCategory
+  description     String
+  payerMemberId   String
+  payer           TripMember           @relation(fields: [tripId, payerMemberId], references: [tripId, id], onDelete: Restrict)
+  amount          Int
+  status          ExpenseStatus        @default(PAID)
+  createdByUserId String
+  creator         User                 @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+  participants    ExpenseParticipant[]
+
+  @@unique([tripId, id])
+  @@index([tripId, date])
+  @@map("expenses")
+}
+
+model ExpenseParticipant {
+  /// Khóa ngoại ghép bảo đảm người chia và khoản chi thuộc cùng chuyến.
+  tripId    String
+  expenseId String
+  expense   Expense    @relation(fields: [tripId, expenseId], references: [tripId, id], onDelete: Cascade)
+  memberId  String
+  member    TripMember @relation(fields: [tripId, memberId], references: [tripId, id], onDelete: Restrict)
+
+  @@id([expenseId, memberId])
+  @@index([memberId])
+  @@map("expense_participants")
+}
+
+model SettlementRecord {
+  id              String     @id @default(cuid())
+  tripId          String
+  trip            Trip       @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  fromMemberId    String
+  sender          TripMember @relation("Sender", fields: [tripId, fromMemberId], references: [tripId, id], onDelete: Restrict)
+  toMemberId      String
+  recipient       TripMember @relation("Recipient", fields: [tripId, toMemberId], references: [tripId, id], onDelete: Restrict)
+  amount          Int
+  settledByUserId String
+  settledBy       User       @relation(fields: [settledByUserId], references: [id], onDelete: Restrict)
+  settledAt       DateTime   @default(now())
+
+  @@index([tripId])
+  @@map("settlement_records")
+}
+
+model Place {
+  id                       String          @id @default(cuid())
+  slug                     String          @unique
+  name                     String
+  city                     String
+  fullAddress              String
+  category                 PlaceCategory
+  expenseCategory          ExpenseCategory
+  rating                   Float
+  reviewCount              Int
+  openHours                String
+  suggestedDuration        String
+  suggestedDurationMinutes Int
+  ticketPrice              Int
+  description              String
+  shortDescription         String
+  highlights               Json
+  images                   String[]
+  lat                      Float
+  lng                      Float
+  distanceFromCenter       String
+  nearbyPlaceIds           String[]
+  activities               Activity[]
+  reviews                  Review[]
+  favorites                FavoritePlace[]
+
+  @@map("places")
+}
+
+model Review {
+  id         String   @id @default(cuid())
+  placeId    String
+  place      Place    @relation(fields: [placeId], references: [id], onDelete: Cascade)
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userName   String
+  userAvatar String
+  date       DateTime @db.Date
+  rating     Int
+  comment    String
+  createdAt  DateTime @default(now())
+
+  @@index([placeId])
+  @@map("reviews")
+}
+
+model FavoritePlace {
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  placeId   String
+  place     Place    @relation(fields: [placeId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([userId, placeId])
+  @@map("favorite_places")
+}
