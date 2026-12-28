@@ -16,7 +16,7 @@ concurrency:
 
 env:
   NEXT_TELEMETRY_DISABLED: '1'
-  NODE_VERSION: '22.24.0'
+  NODE_VERSION: '22'
 
 jobs:
   quality:
@@ -32,6 +32,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci
+      - run: npm run db:generate
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
@@ -51,6 +52,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci
+      - run: npm run db:generate
       - run: npx playwright install --with-deps chromium
       - run: time npm run build
       - run: npm run test:e2e

@@ -5,7 +5,10 @@ export function sameTransfer(a: Transfer, b: Transfer) {
   return a.from_member_id === b.from_member_id && a.to_member_id === b.to_member_id && a.amount === b.amount;
 }
 
-export function splitCost(members: Member[], expenses: Expense[], settlements: SettlementRecord[] = []): SplitCostResult {
+export function splitCost(
+  members: Member[], expenses: Expense[], settlements: SettlementRecord[] = [], tripId?: string,
+): SplitCostResult {
+  const resolvedTripId = tripId ?? members[0]?.trip_id;
   const balances = acceptedMembers(members).map(({ id }) => ({ memberId: id, paid: 0, owed: 0, balance: 0 }));
   const transactions: SplitCostResult["transactions"] = [];
   if (!balances.length) return { balances, transactions };
@@ -38,7 +41,7 @@ export function splitCost(members: Member[], expenses: Expense[], settlements: S
     const amount = Math.min(-from.balance, to.balance);
     const transfer = { from_member_id: from.memberId, to_member_id: to.memberId, amount };
     transactions.push({ ...transfer, is_settled: settlements.some(s =>
-      s.trip_id === members[0].trip_id && sameTransfer(s, transfer)) });
+      s.trip_id === resolvedTripId && sameTransfer(s, transfer)) });
     from.balance += amount;
     to.balance -= amount;
   }

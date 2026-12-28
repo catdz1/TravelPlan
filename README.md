@@ -81,7 +81,7 @@ Xây dựng API phía máy chủ với PostgreSQL và Prisma, triển khai xác 
 
 ## 9. Kiểm thử & CI
 
-Dùng Node.js 22.24.0 như trên CI. Sau khi cài các gói, chạy `npx playwright install chromium` lần đầu hoặc sau khi nâng phiên bản Playwright.
+CI dùng Node.js 22. Chạy `npm run db:generate` sau khi cài gói để sinh Prisma Client trước khi kiểm tra kiểu hoặc build. Bước này không cần kết nối PostgreSQL. Sau khi cài các gói, chạy `npx playwright install chromium` lần đầu hoặc sau khi nâng phiên bản Playwright.
 
 ```bash
 npm run typecheck  # Kiểm tra kiểu TypeScript
