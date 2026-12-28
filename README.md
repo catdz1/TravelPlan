@@ -33,15 +33,7 @@ npm install
 npm run dev
 ```
 
-Mở [TravelPlan trên máy](http://localhost:3000). Trang chủ tự chuyển sang `/overview`. Để kiểm tra kiểu dữ liệu, kiểm tra mã và tạo bản dựng phát hành, chạy lần lượt trong cửa sổ dòng lệnh khác.
-
-```bash
-npx tsc --noEmit
-npm run lint
-npm run build
-```
-
-Quá trình dựng cần kết nối Google Fonts để tải phông chữ.
+Mở [TravelPlan trên máy](http://localhost:3000). Trang chủ tự chuyển sang `/overview`.
 
 ## 5. Cấu trúc thư mục và kiến trúc dữ liệu
 
@@ -86,3 +78,23 @@ Khi thiếu ảnh địa điểm, `<SafeImage/>` hiển thị nền nhạt và b
 ## 8. Lộ trình Giai đoạn 2 (dự kiến)
 
 Xây dựng API phía máy chủ với PostgreSQL và Prisma, triển khai xác thực và phân quyền theo vai trò (RBAC), gửi lời mời qua email và đồng bộ dữ liệu giữa các thiết bị.
+
+## 9. Kiểm thử & CI
+
+Dùng Node.js 22.24.0 như trên CI. Sau khi cài các gói, chạy `npx playwright install chromium` lần đầu hoặc sau khi nâng phiên bản Playwright.
+
+```bash
+npm run typecheck  # Kiểm tra kiểu TypeScript
+npm run lint       # Kiểm tra mã với ESLint
+npm test           # Chạy kiểm thử đơn vị với Vitest
+npm run build      # Dựng bản phát hành
+npm run test:e2e   # Khởi động máy chủ và kiểm thử sáu màn hình trên Chromium
+```
+
+Dùng `npm run test:watch` để tự kiểm tra lại khi sửa mã. Playwright dùng lại máy chủ cục bộ ở cổng 3000 nếu có. Để kiểm tra đúng bản vừa dựng, dừng máy chủ phát triển hoặc đặt biến môi trường `PORT` thành một cổng trống. Bản dựng cần tải phông từ Google Fonts. Khi kiểm thử, Playwright giả lập OpenFreeMap và OSRM, đồng thời chặn các yêu cầu ra ngoài khác.
+
+Workflow [TravelPlan CI](.github/workflows/ci.yml) chạy khi đẩy mã lên `main`, mở hoặc cập nhật yêu cầu hợp nhất vào `main`, hoặc kích hoạt thủ công.
+
+- **quality** kiểm tra kiểu, lint, chạy Vitest và dựng ứng dụng.
+- **e2e** chỉ chạy sau khi `quality` đạt. Job dựng lại trên máy riêng để tránh chuyển thư mục `.next` giữa hai máy. Cả hai bước dựng đều ghi thời gian thực tế vào nhật ký. Khi có lỗi, GitHub lưu báo cáo Playwright và kết quả kiểm thử trong 7 ngày.
+- **audit** chạy song song với `quality` để kiểm tra các gói dùng khi chạy ứng dụng. Cảnh báo từ job này không chặn hợp nhất.
