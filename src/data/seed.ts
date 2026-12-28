@@ -12,7 +12,7 @@ import type {
 } from '@/types/travel';
 
 export interface TravelPlanSeed {
-  version: 1;
+  version: 2;
   trip: Trip;
   days: Day[];
   activities: Activity[];
@@ -29,9 +29,8 @@ export interface TravelPlanSeed {
  * Bộ dữ liệu mẫu duy nhất xuyên suốt 6 màn hình: Đà Nẵng – Hội An 4N3Đ.
  *
  * Lưu ý ngày tháng:
- * - Giữ 2025-05-15 -> 2025-05-18 theo đúng mockup Stitch SCR-04.
- * - Badge trạng thái nên tính động so với ngày hiện tại (nếu muốn demo trạng thái
- *   "Sắp khởi hành • Còn 12 ngày", chỉ cần dịch start_date/end_date sang ngày tương lai).
+ * - Lịch trình mẫu: 2027-01-09 -> 2027-01-12.
+ * - Trạng thái tính theo ngày hiện tại ở Việt Nam. Ngày 28/12/2026 còn 12 ngày đến lúc khởi hành.
  *
  * Kiểm khớp số liệu (Single Source of Truth):
  * - Tổng ngân sách (total_budget): 20.000.000 đ
@@ -52,18 +51,18 @@ export interface TravelPlanSeed {
 
 export const INITIAL_TRIP: Trip = {
   id: 'trip-dn-ha-2025',
-  slug: 'da-nang-hoi-an-2025',
+  slug: 'da-nang-hoi-an-2027',
   title: 'Đà Nẵng – Hội An 4 Ngày 3 Đêm',
   cover_image_url: '/images/trips/danang-cover.jpg',
-  start_date: '2025-05-15',
-  end_date: '2025-05-18',
+  start_date: '2027-01-09',
+  end_date: '2027-01-12',
   destination: 'Đà Nẵng & Hội An',
   departure_city: 'TP.HCM',
   total_budget: 20_000_000,
   transport_mode: 'Ô tô tự lái & máy bay',
   estimated_distance_km: 145,
   share_access: 'private',
-  share_url: 'https://travelplan.vn/trip/da-nang-hoi-an-2025?access=private',
+  share_url: 'https://travelplan.vn/trip/da-nang-hoi-an-2027?access=private',
 };
 
 export const INITIAL_MEMBERS: Member[] = [
@@ -405,7 +404,7 @@ export const INITIAL_REVIEWS: Review[] = [
     place_id: 'place-pho-co-hoi-an',
     user_name: 'Minh Thư',
     user_avatar: '/images/avatars/reviewer-1.jpg',
-    date: '2025-04-12',
+    date: '2026-10-18',
     rating: 5,
     comment: 'Đi từ khoảng 16:00 là vừa kịp ngắm hoàng hôn và đợi phố lên đèn lồng. Nên mang giày êm vì đi bộ khá nhiều.',
   },
@@ -414,7 +413,7 @@ export const INITIAL_REVIEWS: Review[] = [
     place_id: 'place-pho-co-hoi-an',
     user_name: 'Gia Huy',
     user_avatar: '/images/avatars/reviewer-2.jpg',
-    date: '2025-03-28',
+    date: '2026-11-02',
     rating: 5,
     comment: 'Không gian cổ kính và rất yên bình vào sáng sớm. Buổi tối bên Chợ đêm Nguyễn Hoàng đông nhưng vui.',
   },
@@ -423,7 +422,7 @@ export const INITIAL_REVIEWS: Review[] = [
     place_id: 'place-pho-co-hoi-an',
     user_name: 'Thanh Hằng',
     user_avatar: '/images/avatars/reviewer-3.jpg',
-    date: '2025-03-10',
+    date: '2026-11-19',
     rating: 4,
     comment: 'Ẩm thực ngon, giá hợp lý. Cuối tuần đoạn cầu An Hội hơi đông nên chụp ảnh sớm hơn một chút sẽ thoáng hơn.',
   },
@@ -432,7 +431,7 @@ export const INITIAL_REVIEWS: Review[] = [
     place_id: 'place-ba-na-hills',
     user_name: 'Quốc Khánh',
     user_avatar: '/images/avatars/reviewer-2.jpg',
-    date: '2025-04-05',
+    date: '2026-12-05',
     rating: 5,
     comment: 'Xuất phát từ 08:00 lên tới Cầu Vàng trời trong veo. Nhớ mang thêm áo khoác mỏng vì trên đỉnh khá se lạnh.',
   },
@@ -441,17 +440,17 @@ export const INITIAL_REVIEWS: Review[] = [
     place_id: 'place-my-khe',
     user_name: 'Ngọc Anh',
     user_avatar: '/images/avatars/reviewer-1.jpg',
-    date: '2025-04-19',
+    date: '2026-12-12',
     rating: 5,
     comment: 'Nước trong và sạch, chiều 15:30–17:30 nắng dịu rất thích hợp cho nhóm bạn tắm biển và ngồi cà phê.',
   },
 ];
 
 export const INITIAL_DAYS: Day[] = [
-  { id: 'day-1', trip_id: 'trip-dn-ha-2025', day_number: 1, date: '2025-05-15', title: 'Đến Đà Nẵng & Biển Mỹ Khê' },
-  { id: 'day-2', trip_id: 'trip-dn-ha-2025', day_number: 2, date: '2025-05-16', title: 'Bà Nà Hills & Cầu Vàng' },
-  { id: 'day-3', trip_id: 'trip-dn-ha-2025', day_number: 3, date: '2025-05-17', title: 'Ngũ Hành Sơn & Phố cổ Hội An' },
-  { id: 'day-4', trip_id: 'trip-dn-ha-2025', day_number: 4, date: '2025-05-18', title: 'Chợ Hàn & Bay về' },
+  { id: 'day-1', trip_id: 'trip-dn-ha-2025', day_number: 1, date: '2027-01-09', title: 'Đến Đà Nẵng & Biển Mỹ Khê' },
+  { id: 'day-2', trip_id: 'trip-dn-ha-2025', day_number: 2, date: '2027-01-10', title: 'Bà Nà Hills & Cầu Vàng' },
+  { id: 'day-3', trip_id: 'trip-dn-ha-2025', day_number: 3, date: '2027-01-11', title: 'Ngũ Hành Sơn & Phố cổ Hội An' },
+  { id: 'day-4', trip_id: 'trip-dn-ha-2025', day_number: 4, date: '2027-01-12', title: 'Chợ Hàn & Bay về' },
 ];
 
 // Tổng: 12 activities (3 + 3 + 4 + 2) · Tổng thời lượng: 1.605 phút · Tổng chi phí: 12.500.000 đ
@@ -611,7 +610,7 @@ export const INITIAL_EXPENSES: Expense[] = [
   {
     id: 'exp-1',
     trip_id: 'trip-dn-ha-2025',
-    date: '2025-05-15',
+    date: '2027-01-09',
     category: 'Lưu trú',
     description: 'Đặt 2 phòng khách sạn gần biển Mỹ Khê (3 đêm)',
     payer_id: 'mem-hoang-nam',
@@ -622,7 +621,7 @@ export const INITIAL_EXPENSES: Expense[] = [
   {
     id: 'exp-2',
     trip_id: 'trip-dn-ha-2025',
-    date: '2025-05-15',
+    date: '2027-01-09',
     category: 'Di chuyển',
     description: 'Thuê xe ô tô tự lái 4 ngày & xăng xe',
     payer_id: 'mem-thao-vy',
@@ -633,7 +632,7 @@ export const INITIAL_EXPENSES: Expense[] = [
   {
     id: 'exp-3',
     trip_id: 'trip-dn-ha-2025',
-    date: '2025-05-15',
+    date: '2027-01-09',
     category: 'Ăn uống',
     description: 'Ăn tối hải sản Bé Mặn & cà phê ven biển',
     payer_id: 'mem-tuan-kiet',
@@ -644,7 +643,7 @@ export const INITIAL_EXPENSES: Expense[] = [
   {
     id: 'exp-4',
     trip_id: 'trip-dn-ha-2025',
-    date: '2025-05-16',
+    date: '2027-01-10',
     category: 'Tham quan',
     description: 'Vé cáp treo Bà Nà Hills & Cầu Vàng (4 vé)',
     payer_id: 'mem-hoang-nam',
@@ -655,7 +654,7 @@ export const INITIAL_EXPENSES: Expense[] = [
   {
     id: 'exp-5',
     trip_id: 'trip-dn-ha-2025',
-    date: '2025-05-16',
+    date: '2027-01-10',
     category: 'Ăn uống',
     description: 'Ăn tối Mì Quảng Bà Mua & đồ uống (4 người)',
     payer_id: 'mem-minh-anh',
@@ -666,7 +665,7 @@ export const INITIAL_EXPENSES: Expense[] = [
   {
     id: 'exp-6',
     trip_id: 'trip-dn-ha-2025',
-    date: '2025-05-17',
+    date: '2027-01-11',
     category: 'Tham quan',
     description: 'Vé Ngũ Hành Sơn, Rừng dừa Bảy Mẫu & Phố cổ Hội An',
     payer_id: 'mem-minh-anh',
@@ -677,7 +676,7 @@ export const INITIAL_EXPENSES: Expense[] = [
   {
     id: 'exp-7',
     trip_id: 'trip-dn-ha-2025',
-    date: '2025-05-17',
+    date: '2027-01-11',
     category: 'Ăn uống',
     description: 'Cao lầu, Cơm gà & ẩm thực Chợ đêm Nguyễn Hoàng',
     payer_id: 'mem-tuan-kiet',
@@ -688,7 +687,7 @@ export const INITIAL_EXPENSES: Expense[] = [
   {
     id: 'exp-8',
     trip_id: 'trip-dn-ha-2025',
-    date: '2025-05-18',
+    date: '2027-01-12',
     category: 'Mua sắm',
     description: 'Đặc sản làm quà tại Chợ Hàn (4 phần)',
     payer_id: 'mem-thao-vy',
@@ -699,7 +698,7 @@ export const INITIAL_EXPENSES: Expense[] = [
   {
     id: 'exp-9',
     trip_id: 'trip-dn-ha-2025',
-    date: '2025-05-18',
+    date: '2027-01-12',
     category: 'Di chuyển',
     description: 'Taxi ra Sân bay Đà Nẵng & phí gửi xe',
     payer_id: 'mem-thao-vy',
@@ -716,19 +715,19 @@ export const INITIAL_NOTES: Note[] = [
     id: 'note-1',
     trip_id: 'trip-dn-ha-2025',
     content: 'Check-in khách sạn sau 14:00 (đã nhắn lễ tân gửi hành lý sớm khi hạ cánh 09:30).',
-    created_at: '2025-05-01T08:00:00Z',
+    created_at: '2026-12-20T08:00:00Z',
   },
   {
     id: 'note-2',
     trip_id: 'trip-dn-ha-2025',
     content: 'Nên mua vé cáp treo Bà Nà Hills online trước 2 ngày để tránh xếp hàng quầy vé.',
-    created_at: '2025-05-02T10:30:00Z',
+    created_at: '2026-12-22T10:30:00Z',
   },
   {
     id: 'note-3',
     trip_id: 'trip-dn-ha-2025',
-    content: 'Tối thứ 7 nhớ ghé Phố cổ Hội An trước 17:30 để chụp đèn lồng và thả hoa đăng sông Hoài.',
-    created_at: '2025-05-03T14:15:00Z',
+    content: 'Ngày 3 (11/01) nhớ ghé Phố cổ Hội An trước 17:30 để chụp đèn lồng và thả hoa đăng sông Hoài.',
+    created_at: '2026-12-25T14:15:00Z',
   },
 ];
 
@@ -743,7 +742,7 @@ export const INITIAL_CHECKLIST: ChecklistItem[] = [
 ];
 
 export const SEED_DATA: TravelPlanSeed = {
-  version: 1,
+  version: 2,
   trip: INITIAL_TRIP,
   days: INITIAL_DAYS,
   activities: INITIAL_ACTIVITIES,

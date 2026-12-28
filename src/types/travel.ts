@@ -122,7 +122,7 @@ export interface ChecklistItem extends TripItem {
 }
 
 export interface TravelState {
-  version: 1;
+  version: 2;
   trip: Trip;
   days: Day[];
   activities: Activity[];

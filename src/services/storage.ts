@@ -1,7 +1,7 @@
 import { SEED_DATA } from "@/data/seed";
 import type { TravelState } from "@/types/travel";
 
-const key = "travelplan:v1:state";
+const key = "travelplan:v2:state";
 const collections = ["days", "activities", "places", "reviews", "expenses", "settlements", "members", "notes", "checklist"] as const;
 
 export function saveState(state: TravelState) {
@@ -20,7 +20,7 @@ export function loadState(): TravelState {
     const value = window.localStorage.getItem(key);
     if (value) {
       const state = JSON.parse(value);
-      if (state?.version === 1 && typeof state.trip?.id === "string" &&
+      if (state?.version === 2 && typeof state.trip?.id === "string" &&
           collections.every(k => Array.isArray(state[k]) && state[k].every((row: {id: string}) => typeof row?.id === "string"))) {
         return state;
       }

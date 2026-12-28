@@ -104,7 +104,7 @@ Không lưu các trường dẫn xuất (`estimated_cost`, `daily_cost`, `total_
 
 ## 6. Lưu trữ `localStorage` & Versioning
 
-- Key duy nhất: `travelplan:v1:state` (lưu JSON `{ version: 1, trip, days, activities, places, reviews, expenses, settlements, members, notes, checklist }`).
+- Key duy nhất: `travelplan:v2:state` (lưu JSON `{ version: 2, trip, days, activities, places, reviews, expenses, settlements, members, notes, checklist }`).
 - Khi `version` không khớp hoặc JSON hỏng: reset an toàn về `SEED_DATA` (tránh crash trắng màn hình).
 - Cung cấp hàm `resetDemoData()` để dễ khôi phục dữ liệu mẫu khi demo.
 
