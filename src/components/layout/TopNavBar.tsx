@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Bell, CircleHelp, Compass, Search, Share2, UserRound } from "lucide-react";
+import { Bell, CircleHelp, Compass, Search, Share2 } from "lucide-react";
+import { AccountMenu } from "./AccountMenu";
 import { useTripState } from "@/hooks/useTripState";
 import { useUiStore } from "@/store/useUiStore";
 import { Button } from "../ui/Button";
@@ -18,6 +19,11 @@ const tabs = [
 
 export function TopNavBar() {
   const pathname = usePathname();
+  if (["/login", "/register", "/forgot-password", "/reset-password", "/verify-email", "/complete-profile"].includes(pathname)) return null;
+  return <TripNavigation pathname={pathname} />;
+}
+
+function TripNavigation({ pathname }: { pathname: string }) {
   const router = useRouter();
   const active = pathname.startsWith("/places/") ? "/explore" : pathname;
   const placeholder = tabs.find(([href]) => href === active)?.[2] ?? "Tìm kiếm";
@@ -33,17 +39,17 @@ export function TopNavBar() {
   }
 
   return <header className="sticky top-0 z-40 border-b border-border bg-header">
-    <div className="mx-auto flex h-[63px] max-w-[1600px] items-center gap-5 px-5 whitespace-nowrap xl:gap-10 xl:px-10">
+    <div className="mx-auto flex h-[63px] max-w-[1600px] items-center gap-5 px-5 whitespace-nowrap min-[1400px]:gap-8 min-[1400px]:px-10">
       <Link href="/overview" className="flex items-center gap-2 text-xl font-bold tracking-tight text-primary">
         <Compass size={20} />TravelPlan
       </Link>
-      <nav aria-label="Điều hướng chính" className="flex h-full gap-4 xl:gap-7">
+      <nav aria-label="Điều hướng chính" className="flex h-full gap-4 min-[1400px]:gap-7">
         {tabs.map(([href, label]) => <Link key={href} href={href} aria-current={active === href ? "page" : undefined}
           className="flex items-center border-b-2 border-transparent font-semibold text-muted hover:text-primary aria-[current=page]:border-primary aria-[current=page]:text-primary">
           {label}
         </Link>)}
       </nav>
-      <div className="ml-auto flex min-w-0 items-center gap-3 xl:gap-5">
+      <div className="ml-auto flex min-w-0 items-center gap-3 min-[1400px]:gap-5">
         <label className={pathname === "/explore" ? "hidden" : "relative flex min-w-0 items-center"}>
           <Search size={16} className="absolute left-3 text-muted" />
           <Input type="search" value={query} onChange={e => setSearch(e.target.value)}
@@ -52,9 +58,7 @@ export function TopNavBar() {
         <Button onClick={share}><Share2 size={16} />Chia sẻ</Button>
         <button aria-label="Thông báo" popoverTarget="alerts"><Bell size={19} /></button>
         <button aria-label="Trợ giúp" popoverTarget="help"><CircleHelp size={19} /></button>
-        <span title={user?.name} className="grid size-9 shrink-0 place-items-center rounded-full bg-blue-soft font-bold text-primary">
-          {user ? user.name.split(" ").slice(-2).map(part => part[0]).join("") : <UserRound size={18} />}
-        </span>
+        <AccountMenu demoName={user?.name} />
       </div>
     </div>
     <div popover="auto" id="alerts" className="top-16 right-20 left-auto rounded-xl border border-border bg-card p-4">

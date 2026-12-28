@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useUiStore } from "@/store/useUiStore";
 import Link from "next/link";
+import { AuthProvider } from "./AuthProvider";
 
 function ToastContainer() {
   const toast = useUiStore(s => s.toasts[0]);
@@ -25,5 +26,5 @@ export function QueryProvider({ children }: { children: ReactNode }) {
   const [client] = useState(() => new QueryClient({
     defaultOptions: { queries: { staleTime: Infinity, refetchOnWindowFocus: false } },
   }));
-  return <QueryClientProvider client={client}>{children}<ToastContainer /></QueryClientProvider>;
+  return <QueryClientProvider client={client}><AuthProvider>{children}</AuthProvider><ToastContainer /></QueryClientProvider>;
 }
