@@ -16,7 +16,7 @@ const modes = [
 ] as const;
 
 export function ShareLink({ trip }: { trip: Trip }) {
-  const { demo, owner } = useTripState();
+  const { owner } = useTripState();
   const [confirm, setConfirm] = useState(false);
   const { updateShareAccess } = useShareMutations();
   const toast = useUiStore(s => s.toast);
@@ -57,22 +57,23 @@ export function ShareLink({ trip }: { trip: Trip }) {
           checked={trip.share_access === mode} onChange={() => { setCopied(false); updateShareAccess.mutate(mode); }} />
       </label>)}
     </div>}
-    {owner && trip.share_url && <><div className="flex gap-3">
-      <Input ref={url} readOnly aria-label="Liên kết chuyến đi" className="flex-1 bg-surface-low! text-muted" value={trip.share_url} />
-      <Button onClick={copy}>{copied ? <><Check size={16} />Đã sao chép</> : <><Copy size={16} />Sao chép liên kết</>}</Button>
-    </div>
-    {!demo && <div className="flex items-center justify-between">
-      <a className="secondary-link" href={trip.share_url} target="_blank" rel="noreferrer">Mở bản xem công khai</a>
-      <button className="font-semibold text-primary" onClick={() => setConfirm(true)}>Tạo lại liên kết</button>
-      {confirm && <Modal open title="Tạo lại liên kết" onClose={() => setConfirm(false)}>
-        <p>Liên kết cũ sẽ mất hiệu lực ngay. Bạn cần gửi lại liên kết mới cho người xem.</p>
-        <Button className="mt-5" disabled={updateShareAccess.isPending} onClick={() => {
-          setCopied(false);
-          setConfirm(false);
-          updateShareAccess.mutate("regenerate");
-        }}>Xác nhận tạo lại</Button>
-      </Modal>}
-    </div>}</>}
-    {demo && <p className="text-xs text-muted">Chế độ thử nghiệm chỉ lưu quyền truy cập trên trình duyệt này.</p>}
+    {owner && trip.share_url && <>
+      <div className="flex gap-3">
+        <Input ref={url} readOnly aria-label="Liên kết chuyến đi" className="flex-1 bg-surface-low! text-muted" value={trip.share_url} />
+        <Button onClick={copy}>{copied ? <><Check size={16} />Đã sao chép</> : <><Copy size={16} />Sao chép liên kết</>}</Button>
+      </div>
+      <div className="flex items-center justify-between">
+        <a className="secondary-link" href={trip.share_url} target="_blank" rel="noreferrer">Mở bản xem công khai</a>
+        <button className="font-semibold text-primary" onClick={() => setConfirm(true)}>Tạo lại liên kết</button>
+        {confirm && <Modal open title="Tạo lại liên kết" onClose={() => setConfirm(false)}>
+          <p>Liên kết cũ sẽ mất hiệu lực ngay. Bạn cần gửi lại liên kết mới cho người xem.</p>
+          <Button className="mt-5" disabled={updateShareAccess.isPending} onClick={() => {
+            setCopied(false);
+            setConfirm(false);
+            updateShareAccess.mutate("regenerate");
+          }}>Xác nhận tạo lại</Button>
+        </Modal>}
+      </div>
+    </>}
   </Card>;
 }

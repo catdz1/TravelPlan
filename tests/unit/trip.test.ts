@@ -10,7 +10,7 @@ test("tạo chuyến tối đa 30 ngày, đếm cả hai đầu và không nhậ
   expect(createTrip.safeParse({ ...trip, endDate: "2028-03-02" }).success).toBe(false);
   expect(createTrip.safeParse({ ...trip, isTemplate: true }).success).toBe(false);
   expect(createTrip.safeParse({ ...trip, startDate: "2028-02-30" }).success).toBe(false);
-  expect(createTrip.safeParse({ templateSlug: "da-nang-hoi-an-mau", startDate: trip.startDate }).success).toBe(true);
+  expect(createTrip.safeParse({ ...trip, templateSlug: "x" }).success).toBe(false);
 });
 
 test("chỉnh sửa một phần không đổi chủ sở hữu, ngân sách hay ngày sai bị chặn", () => {
@@ -19,7 +19,7 @@ test("chỉnh sửa một phần không đổi chủ sở hữu, ngân sách hay
     { startDate: "2027-02-10", endDate: "2027-02-09" }]) expect(patchTrip.safeParse(input).success).toBe(false);
 });
 
-test("ngày UTC và dời lịch mẫu qua năm mới, năm nhuận", () => {
+test("ngày UTC và dời lịch qua năm mới, năm nhuận", () => {
   expect(dbDate("2027-01-09").toISOString()).toBe("2027-01-09T00:00:00.000Z");
   expect(isoDay(dbDate("2028-02-29"))).toBe("2028-02-29");
   expect([0,1,2,3].map(i => shiftDay("2027-12-30",i))).toEqual(["2027-12-30","2027-12-31","2028-01-01","2028-01-02"]);

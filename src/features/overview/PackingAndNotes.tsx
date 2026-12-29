@@ -53,15 +53,15 @@ function NoteRow({ note, index, save, remove }: {
 }
 
 export function PackingAndNotes({ notes, checklist }: Pick<TravelState, "notes" | "checklist">) {
-  const { demo, viewer } = useWorkspace();
+  const { viewer } = useWorkspace();
   const { updateChecklistItem, addNote, updateNote, removeNote, toggleChecklistItem, addChecklistItem, removeChecklistItem } = useTripMutations();
   const { checked, total } = checklistProgress(checklist);
   return <>
     <Card className="p-6">
       <div className="mb-4 flex items-center gap-2">
         <NotebookPen size={19} className="text-primary" />
-        <h2 className="mr-auto text-lg font-semibold">{demo ? "Ghi chú cá nhân" : "Ghi chú chuyến đi"}</h2>
-        {!viewer && <span title={demo ? "Đã lưu tự động trên trình duyệt này" : "Lưu vào chuyến đi"}>
+        <h2 className="mr-auto text-lg font-semibold">Ghi chú chuyến đi</h2>
+        {!viewer && <span title="Lưu vào chuyến đi">
           <Badge tone="success"><CheckCheck size={16} />{updateNote.isPending ? "Đang lưu" : "Tự động lưu"}</Badge>
         </span>}
       </div>

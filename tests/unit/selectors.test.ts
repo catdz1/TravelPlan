@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { SEED_DATA as seed } from "@/data/seed";
+import { SEED_DATA as seed } from "../fixtures/trip";
 import {
   budgetKpi, categoryBreakdown, checklistProgress, daySummary, estimatedCost, sharePreview,
   totalDestinations, tripTiming,

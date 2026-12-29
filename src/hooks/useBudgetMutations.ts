@@ -1,6 +1,5 @@
 "use client";
 
-import * as local from "@/services/budgetService";
 import { useTravelMutation, useTripState } from "./useTripState";
 import { api } from "@/services/api";
 import { sameTransfer } from "@/lib/split-cost";
@@ -17,23 +16,19 @@ function expenseBody(input: Partial<Input>) {
 }
 
 export function useBudgetMutations() {
-  const { demo, id, data } = useTripState();
+  const { id, data } = useTripState();
   const base = "trips/" + id;
   return {
     addExpense: useTravelMutation(async (input: Input) => {
-      if (demo) await local.addExpense(input);
-      else await api(base + "/expenses", "POST", expenseBody(input));
+      await api(base + "/expenses", "POST", expenseBody(input));
     }),
     updateExpense: useTravelMutation(async (args: { id: string; patch: Partial<Input> }) => {
-      if (demo) await local.updateExpense(args);
-      else await api(base + "/expenses/" + args.id, "PATCH", expenseBody(args.patch));
+      await api(base + "/expenses/" + args.id, "PATCH", expenseBody(args.patch));
     }),
     removeExpense: useTravelMutation(async (key: string) => {
-      if (demo) await local.removeExpense(key);
-      else await api(base + "/expenses/" + key, "DELETE");
+      await api(base + "/expenses/" + key, "DELETE");
     }),
     toggleSettlement: useTravelMutation(async (t: Transfer) => {
-      if (demo) return local.toggleSettlement(t);
       const paid = data?.settlements.find(s => s.trip_id === id && sameTransfer(s, t));
       if (paid) await api(base + "/settlements/" + paid.id, "DELETE");
       else await api(base + "/settlements", "POST", {

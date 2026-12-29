@@ -1,6 +1,6 @@
 "use client";
 
-import { useSelectedLayoutSegment } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { createContext, useContext, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -38,8 +38,9 @@ async function loadSession(signal: AbortSignal) {
 
 function useSession() {
   const client = useQueryClient();
+  const path = usePathname();
   const { data, isPending } = useQuery({
-    enabled: useSelectedLayoutSegment() !== "s", queryKey: key, queryFn: ({ signal }) => loadSession(signal),
+    enabled: path !== "/" && path !== "/s" && !path.startsWith("/s/"), queryKey: key, queryFn: ({ signal }) => loadSession(signal),
     staleTime: 60000, refetchOnWindowFocus: true, refetchInterval: 60000, retry: false,
   });
   async function update(route: string, body?: object) {
@@ -47,7 +48,7 @@ function useSession() {
     await authPost(route, body);
     if (route === "logout") {
       client.setQueryData(key, { user: null });
-      for (const scope of ["workspace", "trips", "favorites", "invitations"]) client.removeQueries({ queryKey: [scope] });
+      for (const scope of ["workspace", "trips", "favorites", "catalog", "invitations"]) client.removeQueries({ queryKey: [scope] });
     }
     else await client.invalidateQueries({ queryKey: key });
   }

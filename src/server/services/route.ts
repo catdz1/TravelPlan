@@ -10,7 +10,7 @@ import * as catalog from "./catalog";
 import * as trips from "./trips";
 import { activities, packing } from "./itinerary";
 
-type Route = "places" | "place" | "templates" | "template" | "favorites" | "favorite" | "trips" | "trip"
+type Route = "places" | "place" | "favorites" | "favorite" | "trips" | "trip"
   | "activities" | "batch" | "reorder" | "notes" | "checklist"
   | "expenses" | "settlements" | "members" | "invites" | "inbox" | "accept" | "decline" | "share" | "publicShare";
 type Params = Record<string, string>;
@@ -19,14 +19,13 @@ async function execute(route: Route, request: Request, params: Params) {
   const { method } = request;
   if (method !== "GET") checkOrigin(request);
   if (route === "publicShare") return publicShare(params.shareToken);
+  if (route === "places" || route === "place") await requireAuth();
   for (const value of Object.values(params)) idSchema.parse(value);
   if (route === "inbox" || route === "accept" || route === "decline") {
     return inbox(route, route === "accept" && !params.invitationId ? await request.json() : undefined, params.invitationId);
   }
   if (route === "places") return catalog.places(new URL(request.url));
   if (route === "place") return catalog.placeDetail(params.slugOrId);
-  if (route === "templates") return catalog.templates();
-  if (route === "template") return catalog.template(params.slug);
   if (route === "favorites") return catalog.favorites((await requireAuth()).id);
   if (route === "favorite") return catalog.toggleFavorite((await requireAuth()).id, params.placeId);
   if (route === "trips") {

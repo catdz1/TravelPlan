@@ -8,7 +8,6 @@ import { Badge } from "@/components/ui/Badge";
 import { SafeImage } from "@/components/ui/SafeImage";
 import { useTrips } from "@/hooks/useAccount";
 import { roles } from "@/services/api";
-import { slug } from "@/lib/validation/trip";
 import { formatDate } from "@/lib/format";
 
 const groups = { upcoming: "Sắp tới", ongoing: "Đang diễn ra", completed: "Đã kết thúc" };
@@ -23,12 +22,10 @@ function Dashboard() {
     {pendingInvitationsCount > 0 && <p className="rounded-xl bg-amber-soft p-4 text-amber">Bạn có {pendingInvitationsCount} lời mời đang chờ. <Link className="font-semibold underline" href="/invitations">Xem lời mời</Link></p>}
     {!user?.emailVerifiedAt && <p className="rounded-xl bg-primary-soft p-4 text-primary">Xác minh email để sử dụng chuyến đi. Bạn có thể gửi lại liên kết từ menu tài khoản.</p>}
     {!trips.length ? <Screen title={"Xin chào, " + user?.name + "!"} section="Chuyến đi của tôi"
-      description="Bạn chưa có chuyến đi nào. Bắt đầu từ lịch trống hoặc chọn hành trình mẫu rồi điều chỉnh theo ý mình."
+      description="Bạn chưa có chuyến đi nào. Chọn điểm đến và ngày đi để bắt đầu."
       stats={[["Chuyến đi", 0], ["Lời mời đang chờ", pendingInvitationsCount]]}>
       <div className="flex flex-wrap items-center gap-4">
         <Link className="primary-link" href="/trips/new">Tạo chuyến đi đầu tiên</Link>
-        <Link className="secondary-link" href={"/trips/new?template=" + slug}>Dùng mẫu Đà Nẵng – Hội An</Link>
-        <Link href="/explore" className="font-semibold text-primary">Khám phá địa điểm</Link>
       </div>
     </Screen> : <>
       <h1 className="text-[28px] font-bold">Chuyến đi của tôi</h1>

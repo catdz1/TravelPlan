@@ -1,4 +1,4 @@
-import type { Place as Row, Prisma } from "@/generated/prisma/client";
+import type { Place as Row } from "@/generated/prisma/client";
 import { z } from "zod";
 import { catalogQuery, isoDay } from "@/lib/validation/trip";
 import { toExpenseCategory } from "@/lib/category-theme";
@@ -50,29 +50,6 @@ export async function placeDetail(key: string) {
       date: isoDay(r.date), rating: r.rating, comment: r.comment,
     })),
   };
-}
-
-const templateFields = {
-  id: true, title: true, slug: true, coverImageUrl: true, destination: true, departureCity: true,
-  startDate: true, endDate: true, totalBudget: true, transportMode: true, estimatedDistanceKm: true,
-  days: { orderBy: { dayNumber: "asc" }, select: {
-    dayNumber: true, date: true, title: true,
-    activities: { orderBy: { orderIndex: "asc" }, select: {
-      title: true, orderIndex: true, placeId: true, category: true, cost: true, durationMinutes: true, startTime: true,
-    } },
-  } },
-} satisfies Prisma.TripSelect;
-
-export async function templates() {
-  const rows = await getDb().trip.findMany({ where: { isTemplate: true }, select: templateFields });
-  return rows.map(t => ({ ...t, startDate: isoDay(t.startDate), endDate: isoDay(t.endDate),
-    days: t.days.map(d => ({ ...d, date: isoDay(d.date) })) }));
-}
-export async function template(slug: string, db: Prisma.TransactionClient = getDb()) {
-  const t = await db.trip.findUnique({ where: { slug, isTemplate: true }, select: templateFields });
-  if (!t) throw missing();
-  return { ...t, startDate: isoDay(t.startDate), endDate: isoDay(t.endDate),
-    days: t.days.map(d => ({ ...d, date: isoDay(d.date) })) };
 }
 
 export async function favorites(userId: string) {
