@@ -41,7 +41,7 @@ test("hoạt động đúng giờ, bản vá không ghi đè chi phí và ghi ch
   expect(reorder.safeParse({ dayId: "d1", ids: ["x","x"] }).success).toBe(false);
 });
 
-test("đăng nhập mặc định tới dashboard và giữ nguyên next hợp lệ", () => {
-  expect(sanitizeNextPath()).toBe("/dashboard");
+test("đăng nhập mặc định tới workspace và giữ nguyên next hợp lệ", () => {
+  expect(sanitizeNextPath()).toBe("/workspace");
   expect(sanitizeNextPath("/trips/new?destination=Hu%E1%BA%BF")).toBe("/trips/new?destination=Hu%E1%BA%BF");
 });

@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { SignJWT, jwtVerify } from "jose";
-import { sanitizeNextPath } from "@/lib/validation/auth";
+import { authNext } from "@/lib/page-access";
 import { getDb } from "../db";
 import { appOrigin, authEnv, secureCookie } from "../env";
 import { randomToken } from "../auth/crypto";
@@ -101,7 +101,7 @@ export function oauth(provider: Provider, callback = false) {
       const audience = "oauth-" + name;
       const secret = authEnv().access.key;
       if (!callback) {
-        const next = sanitizeNextPath(params.get("next"));
+        const next = authNext(params.get("next"));
         const state = randomToken();
         const verifier = randomToken();
         const signed = await new SignJWT({ state, verifier, next }).setAudience(audience)
@@ -129,7 +129,7 @@ export function oauth(provider: Provider, callback = false) {
       const profile = await exchange(provider, code, savedData.data.verifier);
       const session = await signIn(provider, profile, metadata(request));
       await setSession(session.pair);
-      const next = sanitizeNextPath(savedData.data.next);
+      const next = authNext(savedData.data.next);
       return redirect(session.needsEmail ? "/complete-profile?next=" + encodeURIComponent(next) : next);
     } catch (error) {
       if (error && typeof error === "object" && "code" in error && error.code === "P2002") return fail("email_exists");

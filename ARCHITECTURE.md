@@ -2,7 +2,7 @@
 
 ## 1. Phân luồng
 
-`src/proxy.ts` xác minh phiên qua `src/server/auth/guards.ts`. Khách vào trang riêng được chuyển sang đăng nhập với đích nội bộ đã kiểm tra. Người có phiên vào trang chủ, đăng nhập hoặc đăng ký được chuyển thẳng sang bảng điều khiển. Các API tự kiểm tra phiên, vai trò và phạm vi chuyến đi. Trang công khai chỉ lấy các trường lịch trình được phép từ API chia sẻ.
+`src/proxy.ts` xác minh phiên qua `src/server/auth/guards.ts`. Khách vào trang riêng được chuyển sang đăng nhập với đích nội bộ đã kiểm tra. Nếu không có đích nội bộ hợp lệ, máy chủ chọn lịch trình của chuyến cập nhật gần nhất theo quyền thành viên. Khi chưa có chuyến, năm tab ở `/workspace/*` dùng danh mục địa điểm thật và các khung trống. `/dashboard` chỉ chuyển hướng để tương thích đường dẫn cũ. Các API tự kiểm tra phiên, vai trò và phạm vi chuyến đi. Trang công khai chỉ lấy các trường lịch trình được phép từ API chia sẻ.
 
 ## 2. Dữ liệu
 

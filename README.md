@@ -2,7 +2,7 @@
 
 ## 1. Giới thiệu
 
-TravelPlan giúp các nhóm bạn lập lịch trình du lịch trên máy tính, theo dõi ngân sách và chia tiền. Dữ liệu chuyến đi được lưu trong PostgreSQL. Khách xem giới thiệu tại `/`, đăng ký hoặc đăng nhập. Người đã đăng nhập bắt đầu tại `/dashboard`. Liên kết `/s/[shareToken]` chỉ cho xem lịch trình đã công khai.
+TravelPlan giúp các nhóm bạn lập lịch trình du lịch trên máy tính, theo dõi ngân sách và chia tiền. Dữ liệu chuyến đi được lưu trong PostgreSQL. Khách xem giới thiệu tại `/`, đăng ký hoặc đăng nhập. Sau khi đăng nhập, bạn vào lịch trình của chuyến cập nhật gần nhất hoặc `/workspace/itinerary` nếu chưa có chuyến. Bạn có thể khám phá, lưu địa điểm và chọn thêm địa điểm vào ngày đầu khi tạo chuyến. Liên kết `/s/[shareToken]` chỉ cho xem lịch trình đã công khai.
 
 ## 2. Sáu màn hình và tính năng chính
 

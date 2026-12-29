@@ -39,7 +39,7 @@ function Details({ id }: { id: string }) {
       <Information place={place} reviews={reviews} />
       {data ? <Booking data={data} place={place} nearby={nearby_places} /> :
         <Card className="sticky top-20 space-y-5 p-5">
-          <Favorite id={place.id}/><AddToTrip ids={[place.id]}/>
+          <Favorite id={place.id}/><AddToTrip place={place}/>
           <h2 className="text-lg font-semibold">Địa điểm lân cận</h2>
           {nearby_places.map(p => <Link key={p.id} className="block text-primary" href={"/places/" + (p.slug ?? p.id)}>{p.name}</Link>)}
         </Card>}

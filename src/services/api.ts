@@ -1,6 +1,6 @@
 import type { listTrips } from "@/server/services/trips";
 
-export type Dashboard = Awaited<ReturnType<typeof listTrips>>;
+export type TripList = Awaited<ReturnType<typeof listTrips>>;
 export const roles = { OWNER: "Chủ chuyến", EDITOR: "Biên tập", VIEWER: "Chỉ xem" };
 
 export async function api<T>(path: string, method = "GET", data?: unknown): Promise<T> {

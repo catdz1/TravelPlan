@@ -27,7 +27,7 @@ test("Trang giới thiệu chỉ dẫn khách đến đăng nhập và đăng k�
 });
 
 test("Chuyển hướng trên server trước khi tải trang và kiểm tra độc lập API địa điểm", async ({ request, page }) => {
-  for (const path of ["/dashboard", "/favorites", "/explore", "/places/ba-na-hills", "/trips/new", "/invitations",
+  for (const path of ["/workspace", "/workspace/itinerary", "/workspace/explore", "/dashboard", "/favorites", "/explore", "/places/ba-na-hills", "/trips/new", "/invitations",
     "/trips/abc/overview", "/trips/abc/itinerary", "/trips/abc/budget", "/trips/abc/share", "/invitations?token=abc"]) {
     const response = await request.get(path, { maxRedirects: 0 });
     expect(response.status(), path).toBe(307);
@@ -63,7 +63,7 @@ test("Phiên đã thu hồi không được dùng lại", async ({ page }) => {
   expect((await page.request.get("/", { maxRedirects: 0 })).status()).toBe(200);
 });
 
-test("Phiên hợp lệ mở dashboard, tạo chuyến trống và truy cập các màn tài khoản", async ({ page }) => {
+test("Phiên hợp lệ mở lịch trình trống, tạo chuyến trống và truy cập các màn tài khoản", async ({ page }) => {
   await session(page);
   const state = structuredClone(SEED_DATA);
   const item = { ...state.places.find(p => p.id === "place-pho-co-hoi-an")!, slug: "pho-co-hoi-an" };
@@ -91,24 +91,26 @@ test("Phiên hợp lệ mở dashboard, tạo chuyến trống và truy cập c�
     if (path === "/places/" + item.slug) return ok({ place: item, reviews: [], nearby_places: [] });
     return route.fulfill({ status: 404, json: {} });
   });
-  for (const path of ["/", "/login", "/register"]) {
+  for (const path of ["/", "/login", "/register", "/dashboard", "/workspace", "/login?next=%2Fdashboard", "/register?next=%2F"]) {
     const response = await page.request.get(path, { maxRedirects: 0 });
     expect(response.status(), path).toBe(307);
-    expect(response.headers().location).toContain("/dashboard");
+    expect(response.headers().location).toContain("/workspace/itinerary");
     await page.goto(path);
-    await expect(page).toHaveURL("/dashboard");
+    await expect(page).toHaveURL("/workspace/itinerary");
   }
   await expect(page.locator("body")).not.toContainText(hidden);
-  await page.getByText("Tạo chuyến đi đầu tiên").click();
+  await expect(page.locator("body")).not.toContainText(/Xin chào|Chuyến đi của tôi/);
+  await expect(page.getByText("Chưa có chuyến đi nào")).toBeVisible();
+  await page.getByRole("main").getByRole("link", { name: "Tạo chuyến đi" }).click();
   await expect(page).toHaveURL("/trips/new");
   await expect(page.locator("body")).not.toContainText(hidden);
   for (const [name, value] of [["Tên chuyến đi", "Đi cùng bạn"], ["Điểm đến", "Huế"], ["Điểm xuất phát", "Hà Nội"], ["Phương tiện", "Tàu"]]) {
     await page.getByLabel(name, { exact: true }).fill(value);
   }
   await page.getByRole("button", { name: "Tạo chuyến đi" }).click();
-  await expect(page).toHaveURL(base + "/overview");
+  await expect(page).toHaveURL(base + "/itinerary");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Đi cùng bạn");
-  await page.goto(base + "/itinerary");
+  await page.goto(base + "/overview");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Đi cùng bạn");
   await page.goto(base + "/explore");
   await expect(page.getByRole("heading", { name: item.name })).toBeVisible();

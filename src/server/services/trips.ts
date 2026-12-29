@@ -3,7 +3,9 @@ import type { Trip, TripMember, Activity } from "@/generated/prisma/client";
 import type { TravelState, ActivityCategory, MemberRole } from "@/types/travel";
 import { createTrip, patchTrip, tripSchema, covers, dayCount, dbDate, isoDay, shiftDay } from "@/lib/validation/trip";
 import { toExpenseCategory } from "@/lib/category-theme";
+import { addPlaces } from "./add-places";
 import { tripTiming } from "@/lib/selectors";
+import { recentFirst } from "./workspace";
 import { appOrigin } from "../env";
 import { getDb } from "../db";
 import { AuthError } from "../auth/guards";
@@ -26,7 +28,8 @@ export async function listTrips(user: { id: string; email: string | null; emailV
   const db = getDb();
   const [rows, pendingInvitationsCount] = await Promise.all([
     db.tripMember.findMany({
-      where: { userId: user.id, trip: { isTemplate: false } }, orderBy: { trip: { startDate: "asc" } },
+      where: { userId: user.id, trip: { isTemplate: false } },
+      orderBy: recentFirst.map(trip => ({ trip })),
       include: { trip: { include: { _count: { select: { members: true } },
         days: { select: { activities: { select: { placeId: true } } } },
       } } },
@@ -85,7 +88,7 @@ export async function tripDetail(member: TripMember, tx?: Tx) {
 }
 
 export async function newTrip(userId: string, input: unknown) {
-  const v = createTrip.parse(input);
+  const { place, ...v } = createTrip.parse(input);
   return getDb().$transaction(async tx => {
     const { startDate, endDate } = v;
     const count = dayCount(startDate, endDate);
@@ -93,7 +96,7 @@ export async function newTrip(userId: string, input: unknown) {
       departureCity: "Chưa xác định", transportMode: "Chưa xác định", totalBudget: 0,
       estimatedDistanceKm: 0, coverImageUrl: covers[0], ...v,
     });
-    return tx.trip.create({
+    const trip = await tx.trip.create({
       data: {
         ...data, startDate: dbDate(startDate), endDate: dbDate(endDate),
         slug: "trip-" + randomUUID(), shareAccess: "PRIVATE", shareToken: null,
@@ -103,6 +106,14 @@ export async function newTrip(userId: string, input: unknown) {
         })) },
       }, select: { id: true, slug: true },
     });
+    if (place) {
+      const selected = await tx.place.findUnique({ where: { slug: place }, select: { id: true } });
+      if (selected) {
+        const day = await tx.tripDay.findFirstOrThrow({ where: { tripId: trip.id, dayNumber: 1 }, select: { id: true } });
+        await addPlaces(tx, trip.id, day.id, [], { dayId: day.id, placeIds: [selected.id] });
+      }
+    }
+    return trip;
   });
 }
 

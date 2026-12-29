@@ -20,7 +20,7 @@ export const verifySchema = z.object({ token });
 export const resetSchema = z.object({ token, password, confirmPassword }).refine(match, mismatch);
 
 export function sanitizeNextPath(raw?: string | null): string {
-  const fallback = "/dashboard";
+  const fallback = "/workspace";
   if (!raw || raw.length > 1500 || !raw.startsWith("/")) return fallback;
   try {
     let value = raw;

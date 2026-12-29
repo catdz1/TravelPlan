@@ -23,7 +23,7 @@ export function daySummary(dayId: string, activities: Activity[]) {
   };
 }
 
-export function budgetKpi({ trip, expenses, members }: TravelState): BudgetKpi {
+export function budgetKpi({ trip, expenses, members }: TravelState | Pick<TravelState, "expenses" | "members"> & { trip: Pick<TravelState["trip"], "total_budget"> }): BudgetKpi {
   const spent = totalSpent(expenses);
   const budget = trip.total_budget;
   const count = acceptedMembers(members).length;

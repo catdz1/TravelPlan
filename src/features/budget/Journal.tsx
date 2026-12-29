@@ -16,14 +16,15 @@ export function AddExpense({ onClick }: { onClick: () => void }) {
   return <Button onClick={onClick}><Plus size={17} />Thêm khoản chi</Button>;
 }
 
-export function Journal({ data, edit }: { data: TravelState; edit: (item?: Expense) => void }) {
-  const { viewer } = useWorkspace();
+export function Journal({ data, edit }: { data: Pick<TravelState, "days" | "expenses" | "members">; edit?: (item?: Expense) => void }) {
+  const viewer = useWorkspace().viewer || !edit;
   const [date, setDate] = useState("");
   const [category, setCategory] = useState("");
   const [deleting, setDeleting] = useState<Expense>();
   const { removeExpense, updateExpense } = useBudgetMutations();
   const toast = useUiStore(s => s.toast);
-  const query = useUiStore(s => s.globalSearchQuery.trim().toLowerCase());
+  const [keyword, setKeyword] = useState("");
+  const query = keyword.trim().toLowerCase();
   const names = new Map(data.members.map(m => [m.id, m.name]));
   const dates = [...new Set([...data.days, ...data.expenses].map(d => d.date))].sort();
   const rows = data.expenses.filter(e => (!date || e.date === date) && (!category || e.category === category) &&
@@ -33,6 +34,7 @@ export function Journal({ data, edit }: { data: TravelState; edit: (item?: Expen
   return <Card className="overflow-hidden">
     <div className="flex flex-wrap items-center gap-3 p-5">
       <h2 className="mr-auto text-lg font-semibold">Nhật ký chi tiêu chi tiết</h2>
+      <input type="search" aria-label="Tìm khoản chi" placeholder="Tìm khoản chi" value={keyword} onChange={e => setKeyword(e.target.value)} className="w-40 rounded-lg border border-border px-3 py-2"/>
       <Select aria-label="Lọc ngày" value={date} onChange={e => setDate(e.target.value)}>
         <option value="">Tất cả các ngày</option>
         {dates.map(d => <option key={d} value={d}>{formatDate(d)}</option>)}
@@ -41,7 +43,7 @@ export function Journal({ data, edit }: { data: TravelState; edit: (item?: Expen
         <option value="">Tất cả hạng mục</option>
         {activityCategories.map(c => <option key={c}>{categoryTheme[c].label}</option>)}
       </Select>
-      {!viewer && <AddExpense onClick={() => edit()} />}
+      {!viewer && <AddExpense onClick={() => edit?.()} />}
     </div>
     <div className="overflow-x-auto">
       <table className="w-full text-left [&_td]:px-4 [&_td]:py-4 [&_th]:px-4 [&_th]:py-3">
@@ -61,7 +63,7 @@ export function Journal({ data, edit }: { data: TravelState; edit: (item?: Expen
               {e.status === "paid" ? <Badge tone="success">Đã thanh toán</Badge> : <Badge tone="warning">Chờ xác nhận</Badge>}
             </button>}</td>
             {!viewer && <td><div className="flex gap-4 text-muted">
-              <button className="hover:text-primary" aria-label={"Sửa " + e.description} onClick={() => edit(e)}><Pencil size={16} /></button>
+              <button className="hover:text-primary" aria-label={"Sửa " + e.description} onClick={() => edit?.(e)}><Pencil size={16} /></button>
               <button className="hover:text-danger" aria-label={"Xóa " + e.description} onClick={() => setDeleting(e)}><Trash2 size={16} /></button>
             </div></td>}
           </tr>)}

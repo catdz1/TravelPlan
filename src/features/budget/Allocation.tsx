@@ -15,7 +15,7 @@ export function Allocation({ expenses, percentUsed }: { expenses: Expense[]; per
   return <Card className="flex min-w-0 flex-col gap-4 p-5">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="text-base font-semibold">Phân bổ chi phí theo danh mục</h2>
-      <button className="text-xs font-semibold text-primary hover:underline" onClick={() => setDetails(true)}>Xem chi tiết</button>
+      {expenses.length > 0 && <button className="text-xs font-semibold text-primary hover:underline" onClick={() => setDetails(true)}>Xem chi tiết</button>}
     </div>
     <p className="-mt-3 text-xs text-muted">Tổng chi tiêu thực tế {formatCurrency(totalSpent(expenses))}</p>
       <div className="my-auto flex flex-col items-center gap-4 min-[1240px]:flex-row">
@@ -31,7 +31,7 @@ export function Allocation({ expenses, percentUsed }: { expenses: Expense[]; per
           Cao nhất<strong className="my-1 text-base text-text">{top.category}</strong>
           <span className="font-semibold text-primary">{formatPercent(top.percent)}</span>
         </div>
-      </div> : <p className="py-10 text-center text-muted">Chưa có chi phí để phân bổ.</p>}
+      </div> : <div className="mx-auto grid size-44 shrink-0 place-items-center rounded-full border-[20px] border-surface-low p-3 text-center text-xs text-muted">Chưa có chi phí để phân bổ.</div>}
       <div className="w-full space-y-4 text-xs">
         {slices.map(s => <div key={s.category} className="flex flex-wrap items-center gap-2 tabular-nums">
           <span className="size-3 rounded-full" style={{ backgroundColor: s.fill }} />

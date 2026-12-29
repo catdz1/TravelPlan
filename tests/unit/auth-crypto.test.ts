@@ -20,7 +20,7 @@ test("token có 32 byte ngẫu nhiên và được băm SHA-256", () => {
 
 test("next chỉ chấp nhận đường dẫn nội bộ", () => {
   for (const input of [null, "", "//other", "/\\other", "https://other", "javascript:void(0)", "/%0d%0a", "/%252fother", "/a/..//other", "/\t/other"]) {
-    expect(sanitizeNextPath(input)).toBe("/dashboard");
+    expect(sanitizeNextPath(input)).toBe("/workspace");
   }
   expect(sanitizeNextPath("/share?q=H%E1%BB%99i#abc")).toBe("/share?q=H%E1%BB%99i#abc");
 });

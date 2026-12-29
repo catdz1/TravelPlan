@@ -5,18 +5,20 @@ import { api } from "@/services/api";
 import type { Place, Review, PlaceCategory } from "@/types/travel";
 
 export interface PlaceFilters {
+  slug?: string;
   keyword?: string;
   category?: PlaceCategory;
   city?: string;
   sort?: "rating" | "price" | "name" | "popular";
 }
 
-export function usePlaces(filters: PlaceFilters = {}) {
+export function usePlaces(filters: PlaceFilters = {}, enabled = true) {
   const params = new URLSearchParams({
     q: filters.keyword ?? "", category: filters.category ?? "", sort: filters.sort ?? "", city: filters.city ?? "",
   });
+  if (filters.slug) params.set("slug", filters.slug);
   return useQuery({
-    queryKey: ["catalog", "places", filters],
+    queryKey: ["catalog", "places", filters], enabled,
     queryFn: () => api<Place[]>("places?" + params),
     retry: false,
   });
