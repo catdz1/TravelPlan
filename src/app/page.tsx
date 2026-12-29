@@ -1,5 +1,7 @@
+import { Suspense } from "react";
+import { AuthModal } from "@/components/auth/AuthModal";
 import { ArrowDown, ArrowRight } from "lucide-react";
-import Link from "next/link";
+import { AuthLink } from "@/components/auth/AuthLink";
 import { Flight } from "@/components/landing/Artwork";
 import { Preview } from "@/components/landing/Preview";
 import { Features, Steps } from "@/components/landing/Features";
@@ -20,7 +22,7 @@ export default function Home() {
           Cùng bạn bè lên lịch trình, khám phá điểm đến và chia tiền<br className="hidden md:block"/> cho cả chuyến đi ngay trên TravelPlan.
         </p>
         <div className="mt-8 flex flex-wrap justify-center gap-6">
-          <Link href="/register" className="landing-cta w-[300px] bg-primary text-white hover:bg-primary-hover">Bắt đầu miễn phí <ArrowRight/></Link>
+          <AuthLink href="/register" className="landing-cta w-[300px] bg-primary text-white hover:bg-primary-hover">Bắt đầu miễn phí <ArrowRight/></AuthLink>
           <a href="#features" className="landing-cta w-[260px] border-2 border-primary bg-white hover:bg-primary-soft">Xem tính năng <ArrowDown className="text-primary"/></a>
         </div>
       </div>
@@ -33,9 +35,10 @@ export default function Home() {
     <section className="bay relative isolate flex min-h-[350px] flex-col items-center justify-center px-6 text-center text-white">
       <h2>Sẵn sàng cho chuyến đi tiếp theo?</h2>
       <p className="mt-5 text-xl">Biến những ý tưởng du lịch thành một hành trình đáng nhớ cùng TravelPlan.</p>
-      <Link href="/register" className="landing-cta mt-8 bg-white px-8 text-primary hover:bg-primary-soft">Tạo tài khoản miễn phí <ArrowRight/></Link>
+      <AuthLink href="/register" className="landing-cta mt-8 bg-white px-8 text-primary hover:bg-primary-soft">Tạo tài khoản miễn phí <ArrowRight/></AuthLink>
       <Flight/>
     </section>
     <Footer/>
+    <Suspense><AuthModal/></Suspense>
   </div>;
 }
