@@ -1,0 +1,111 @@
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.landing) { scroll-behavior: smooth; }
+}
+
+.landing {
+  --lift: 0 16px 42px rgb(8 27 50 / 10%), 0 2px 6px rgb(8 27 50 / 4%);
+}
+.landing-wrap {
+  width: min(92%, 1240px);
+  margin-inline: auto;
+  padding-block: 50px;
+}
+.landing section h2 {
+  font-size: clamp(38px, 3vw, 46px);
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: -.035em;
+  text-wrap: balance;
+}
+
+.landing #features { padding-top: 68px; }
+.landing .coast h1 { text-wrap: balance; }
+.landing-intro {
+  margin: 16px auto 0;
+  font-size: 18px;
+  line-height: 1.6;
+  color: var(--color-ink);
+  text-wrap: balance;
+}
+.landing .eyebrow {
+  color: var(--color-primary);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: .1em;
+  margin-bottom: 14px;
+}
+.landing-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  border-radius: 12px;
+  font-size: clamp(20px, 1.4vw, 22px);
+  font-weight: 700;
+  height: 62px;
+  transition: background .2s;
+}
+.landing-cta svg { transition: transform .2s; }
+.landing-cta:hover .lucide-arrow-right { transform: translateX(4px); }
+.coast::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  mask-image: linear-gradient(transparent 170px, black 360px);
+  background: linear-gradient(white 2%, rgb(255 255 255 / 90%) 22%, rgb(255 255 255 / 78%) 34%,
+    rgb(255 255 255 / 18%) 51%, rgb(255 255 255 / 8%) 70%, white 100%),
+    url("/images/trips/danang-cover.jpg") 80% 170px / max(132%, 1780px) auto no-repeat;
+}
+.flight { position: absolute; width: 180px; color: var(--color-primary); }
+.coast .flight { top: -38px; right: 0; }
+.landing li .flight { width: 43%; left: 78%; top: 0; transform: rotate(14deg) scale(.94); }
+.landing #faq .flight { width: 125px; right: -32px; bottom: 26px; }
+.landing-window {
+  background: white;
+  border: 1px solid var(--color-border);
+  border-radius: 22px;
+  box-shadow: var(--lift);
+}
+.landing-float {
+  background: white;
+  border: 1px solid var(--color-surface-low);
+  box-shadow: 0 12px 36px rgb(8 27 50 / 14%);
+}
+.floating-budget {
+  position: absolute;
+  bottom: 32px;
+  right: max(-100px, -6.5vw);
+}
+.bay {
+  background: linear-gradient(rgb(8 27 50 / 49%), rgb(8 27 50 / 68%)),
+    url("/images/landing/halong.svg") center / cover;
+}
+.bay .flight { color: white; right: 7%; bottom: 15%; }
+.landing footer h3 { font-size: 18px; font-weight: 700; padding: 9px 0 10px; }
+.landing footer h3 ~ :is(a, button) {
+  display: block;
+  margin-top: 9px;
+  color: rgb(255 255 255 / 82%);
+}
+.landing footer h3 ~ :is(a, button):hover { text-decoration: underline; color: white; }
+@media (width < 1150px) {
+  .coast .flight { width: 13%; }
+  .preview { width: 91%; }
+  .floating-budget { right: -2%; }
+}
+@media (width < 1024px) {
+  .flight { display: none; }
+  .landing-wrap { padding-block: 56px; }
+  .landing .preview { padding: 18px; }
+  .floating-budget { position: static; margin-top: 16px; justify-content: center; }
+  .landing figure { overflow-wrap: anywhere; }
+}
+@media (width < 640px) {
+  .landing figure { font-size: 12px; }
+  .landing figure :is(.landing-window, .landing-float) { padding: 12px; width: 100%; }
+  .landing figure .landing-float { position: static; margin-top: 12px; }
+  .landing figure .landing-float strong { font-size: 16px; }
+  .landing .preview img[height='60'] { max-width: 22%; }
+  .landing .preview .map-marker { font-size: 16px; }
+}

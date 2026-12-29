@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 232 120">
+  <defs>
+    <linearGradient id="cliffs" x2=".6" y2="1"><stop stop-color="#8db746"/><stop offset="1" stop-color="#115843"/></linearGradient>
+  </defs>
+  <path fill="#b4e4ff" d="M0 0h232v120H0z"/>
+  <path fill="white" opacity=".8" d="M127 27q9-10 15-5a14 14 0 0125 0q17-3 20 5z"/>
+  <path fill="#6dafa0" d="M0 49l40-9 78 34 19-17 37 2 22-10 36 11v60H0"/>
+  <path fill="url(#cliffs)" d="M0 68l20-19 16-3 5-19 12-11 15 6 11 19L93 9l14-3 13 16 16 50 17 3 20-13 11 21 48-18v55H0z"/>
+  <path fill="#bdd49a" d="M93 9L70 71 40 94l38-20zm28 18-7 37-8-14 8 29 19-1zM53 20L28 83l17-22z"/>
+  <path fill="#0a5942" d="M0 67l87 37 33-18 39 8 73-24v50H0z"/>
+  <path fill="#ffecc8" d="M155 94V52h19v42z"/>
+  <path fill="#c6692f" d="M164 30l5 10 9 3h-27l9-3zM164 41l9 9 9 2h-35l9-2zM164 54l11 8 9 2h-39l9-2zM164 67l14 8 9 2h-45l9-2z"/>
+</svg>
