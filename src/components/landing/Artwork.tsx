@@ -8,7 +8,7 @@ export function Flight() {
 }
 
 export function StepArt({ step }: { step: number }) {
-  return <svg aria-hidden="true" viewBox="0 0 200 130" className="mx-auto h-32 text-primary" stroke="currentColor"
+  return <svg aria-hidden="true" viewBox="0 0 200 130" className="mx-auto h-[88px] text-primary" stroke="currentColor"
     strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" fill="none">
     <ellipse cx="100" cy="67" rx="79" ry="57" className="fill-primary-soft stroke-none"/>
     <path d="M17 112h166M17 48h12m-6-6v12m131-31h12m-6-6v12"/>
@@ -35,9 +35,9 @@ export function StepArt({ step }: { step: number }) {
 }
 
 export function HelpArt() {
-  return <div aria-hidden="true" className="relative mt-10 hidden h-44 w-64 text-primary lg:block">
-    <Globe size={140} strokeWidth={0.8} className="absolute bottom-0 left-3 -rotate-12 rounded-full bg-primary-soft"/>
-    <span className="absolute left-28 grid size-16 place-items-center rounded-full bg-primary text-4xl font-bold text-white">?</span>
+  return <div aria-hidden="true" className="relative mt-6 hidden h-30 w-44 text-primary lg:block">
+    <Globe size={96} strokeWidth={0.8} className="absolute bottom-0 left-3 -rotate-12 rounded-full bg-primary-soft"/>
+    <span className="absolute left-20 grid size-11 place-items-center rounded-full bg-primary text-2xl font-bold text-white">?</span>
     <Flight/>
   </div>;
 }
