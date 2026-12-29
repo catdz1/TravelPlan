@@ -15,6 +15,11 @@ test.beforeEach(async ({ page }) => {
 test("Mở từ các liên kết dự phòng và quay về đúng vị trí", async ({ page }) => {
   await page.goto("/?campaign=summer#faq");
   await page.evaluate(() => document.fonts.ready);
+  // Chờ cuộn mượt tới #faq kết thúc trước khi định vị từng liên kết và đo scrollY.
+  await page.waitForFunction(() => {
+    const faq = document.getElementById("faq");
+    return faq && Math.round(faq.getBoundingClientRect().top) === parseFloat(getComputedStyle(faq).scrollMarginTop);
+  });
   const links = page.locator('a[href="/login"], a[href="/register"]');
   await expect(links).toHaveCount(9);
   for (const link of await links.all()) {
