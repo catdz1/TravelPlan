@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 390" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#659dbf"/><stop offset=".52" stop-color="#efb1a0"/><stop offset="1" stop-color="#ffc489"/>
+    </linearGradient>
+    <linearGradient id="water" x2="0" y2="1"><stop stop-color="#e9b598"/><stop offset=".3" stop-color="#6da2aa"/><stop offset="1" stop-color="#086f84"/></linearGradient>
+    <pattern id="ripples" width="153" height="34" patternUnits="userSpaceOnUse">
+      <path d="M2 6h36m60 4h55M21 19h72m-52 8h85" stroke="white" opacity=".2" stroke-linecap="round"/>
+    </pattern>
+    <path id="island" d="M0 0q8-4 11-29l9-20 3-37 7 2 5-32 6-3 11-20 9 1 9-12 18-1 11 13 11 4 12 28 8 52 9 6 4-16 10-7 13 3 6 22 8 2 13 39 19 5z"/>
+    <path id="ridge" d="M0 0l27-19 18 1 9-33 18-12 12 4 26-6 25 34 22 4 20-51 24-24 13 2 15 27 15-1 12 7 8 20 17 14 24-5 21-35 24-2 12 38 19 23 23-4 25 18z"/>
+    <g id="boat">
+      <path d="M0 0h115l-16 11H19zM29-3v-20h53v20zM18-25h72l-8-6H28z"/>
+      <path fill="#ed9864" d="M28-33l23-57 5 57zm33 0 11-44 16 44z"/>
+      <path stroke="#213745" stroke-width="2" d="M51 0v-94M72 0v-81"/>
+    </g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h1600v238H0z"/>
+  <circle fill="#ffe5b2" cx="354" cy="153" r="59"/>
+  <g fill="#988d9f"><use href="#ridge" transform="translate(110 238)"/><use href="#ridge" transform="translate(1100 238) scale(-1.5 .78)"/><use href="#ridge" transform="translate(1070 238) scale(1.2 1.5)"/></g>
+  <path fill="url(#water)" d="M0 238h1600v152H0z"/>
+  <path fill="url(#ripples)" d="M0 238h1600v152H0z"/>
+  <g fill="#58788a">
+    <use href="#ridge" transform="translate(40 250) scale(1.5 .76)"/>
+    <use href="#island" transform="translate(1024 248) scale(.82 .6)"/>
+    <use href="#island" transform="translate(1290 252) scale(-.7 .78)"/>
+  </g>
+  <g fill="#28546b">
+    <use href="#island" transform="translate(50 269) scale(1.31 1.16)"/>
+    <use href="#island" transform="translate(1500 280) scale(-1.7 1.4)"/>
+    <use href="#boat" transform="translate(1090 272) scale(.4)"/>
+  </g>
+  <g fill="#113c4c">
+    <use href="#island" transform="translate(195 321) scale(-1.82 2)"/>
+    <use href="#island" transform="translate(1414 313) scale(1.7 1.95)"/>
+    <use href="#boat" transform="translate(315 332) scale(.86)"/>
+  </g>
+  <g fill="#184056" opacity=".45">
+    <use href="#island" transform="translate(195 321) scale(-1.82 -1)"/>
+    <use href="#island" transform="translate(1414 313) scale(1.7 -.8)"/>
+  </g>
+</svg>

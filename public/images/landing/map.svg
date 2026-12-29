@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 550 330" preserveAspectRatio="none">
+  <defs>
+    <pattern id="blocks" width="95" height="68" patternUnits="userSpaceOnUse" patternTransform="rotate(26)">
+      <path d="M0 0H95V68H0z" fill="#f9f6ec" stroke="white" stroke-width="6"/>
+      <path d="M28 0v68m32-68v68M0 22h95M0 46h95" stroke="white" stroke-width="3"/>
+      <rect x="31" y="25" width="26" height="18" fill="#eff0e3" rx="2"/>
+    </pattern>
+    <linearGradient id="ocean" x2="1" y2=".4">
+      <stop stop-color="#b8edf3"/><stop offset="1" stop-color="#acd9fa"/>
+    </linearGradient>
+    <path id="route" d="M302.5 56.1l-20 27q-4 6-2 13l3 11q1 6-4 11l-28 22-14.5 25-24 20q-7 6-5 13l2 8q2 6-4 10l-23 14-18 30.6"/>
+  </defs>
+  <path fill="url(#blocks)" d="M0 0h550v330H0z"/>
+  <g fill="#c8e9ca">
+    <path d="M0 162l60 30-18 38 13 7-28 61-27-9zM110 0l32 17 9-17zM120 96l47 24-18 36-47-23zM287 0l-19 34-38-18 9-16zM112 330l27-52-22-11-30 63z"/>
+    <path d="M318 100l-34 48 9 5-31 58 24 15 68-116zM55 20l33 16-13 23-34-17z"/>
+  </g>
+  <path d="M214-10C199 63 153 61 128 88S92 162 77 179 23 187-6 182M0 310Q64 249 105 247T223 270Q248 275 267 252" stroke="#b5e4f5" stroke-width="16" fill="none"/>
+  <g fill="none" stroke="white" stroke-width="7">
+    <path d="M-10 53L286 197M94-8 50 86q-11 19 4 32l120 90M0 230L320 38M166-8l-8 40 126 62m-36-105L79 335M-6 266l169 65"/>
+  </g>
+  <path d="M395-10C322 70 337 95 290 158s-38 78-64 122q-9 21-46 61h380V-10Z" stroke="#fff" stroke-width="9" fill="url(#ocean)"/>
+  <path d="M411-5C354 42 339 125 310 160S256 302 208 337" stroke="#fff" stroke-opacity=".55" stroke-width="2" fill="none"/>
+  <path d="M550 62q-25 10-39-5t-31-4q-23 11-36 1t2-20q8-17-10-34h114" fill="#c5e9cb" stroke="#fff" stroke-width="4"/>
+  <g stroke-linejoin="round" fill="none">
+    <use href="#route" stroke="white" stroke-width="10"/>
+    <use href="#route" stroke="#006193" stroke-width="5"/>
+  </g>
+</svg>

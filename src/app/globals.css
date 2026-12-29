@@ -2,6 +2,13 @@
 
 @theme inline {
   --font-sans: var(--font-plus-jakarta-sans);
+  --color-navy: #081332;
+  --color-ink: #414a60;
+  --color-midnight: #081b32;
+  --color-seafoam: #d5f8e8;
+  --color-pine: #087847;
+  --color-lagoon: #26c9c3;
+  --color-apricot: #ff985e;
   --color-primary: #006193;
   --color-primary-hover: #00527d;
   --color-primary-soft: #ecf4fc;
