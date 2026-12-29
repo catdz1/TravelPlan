@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 
 test.beforeEach(async ({ page }) => {
-  await page.route("**/api/auth/me", route => route.fulfill({ json: { user: null } }));
+  await page.route("**/api/auth/me", route => route.fulfill({ json: { user: null, providers: ["GOOGLE", "FACEBOOK"] } }));
 });
 
 test("đăng nhập, mật khẩu, đường dẫn tiếp tục và cảnh báo OAuth", async ({ page }) => {

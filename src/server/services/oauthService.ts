@@ -90,21 +90,33 @@ export function oauth(provider: Provider, callback = false) {
     const jar = await cookies();
     const params = new URL(request.url).searchParams;
     const name = provider.toLowerCase();
-    const fail = (error: string) => redirect("/login?error=" + error + "&provider=" + name);
+    // Chỉ tin nguồn mở từ trạng thái đã ký khi xử lý callback.
+    let modal = !callback && params.get("source") === "modal";
+    let next = callback ? "/workspace" : authNext(params.get("next"));
+    const fail = (error: string) => {
+      const query = new URLSearchParams({ error, provider: name });
+      if (!modal) return redirect("/login?" + query);
+      // Không đưa liên kết riêng tư hoặc tham số xác thực lên trang công khai.
+      const destination = new URL(next, appOrigin());
+      if (next !== "/workspace" && !destination.pathname.startsWith("/s/") &&
+        !destination.hash && ![...destination.searchParams.keys()].some(k => /code|state|token|secret|password|next/i.test(k))) {
+        query.set("next", next);
+      }
+      return redirect("/?auth=login&" + query);
+    };
     const key = "tp_oauth_" + name;
     const options = { httpOnly: true, secure: secureCookie(), sameSite: "lax", path: "/api/auth/" + name } as const;
     const saved = jar.get(key)?.value;
     if (callback) jar.set(key, "", { ...options, maxAge: 0 });
     const cfg = config(provider);
-    if (!cfg) return fail("oauth_not_configured");
     try {
       const audience = "oauth-" + name;
       const secret = authEnv().access.key;
       if (!callback) {
-        const next = authNext(params.get("next"));
+        if (!cfg) return fail("oauth_not_configured");
         const state = randomToken();
         const verifier = randomToken();
-        const signed = await new SignJWT({ state, verifier, next }).setAudience(audience)
+        const signed = await new SignJWT({ state, verifier, next, modal }).setAudience(audience)
           .setProtectedHeader({ alg: "HS256" }).setExpirationTime("10m").sign(secret);
         jar.set(key, signed, { ...options, maxAge: 600 });
         const url = new URL(cfg.authorize);
@@ -119,17 +131,21 @@ export function oauth(provider: Provider, callback = false) {
         return redirect(url);
       }
       const state = params.get("state");
-      if (!saved || !state || !/^[a-f0-9]{64}$/.test(state)) return fail("oauth_state");
+      if (!saved) return fail("oauth_state");
       const result = await jwtVerify(saved, secret, { audience, algorithms: ["HS256"] }).catch(() => null);
-      const savedData = z.object({ state: z.string().regex(/^[a-f0-9]{64}$/), verifier: z.string(), next: z.string() })
+      const savedData = z.object({ state: z.string().regex(/^[a-f0-9]{64}$/), verifier: z.string(), next: z.string(), modal: z.boolean().optional() })
         .safeParse(result?.payload);
-      if (!savedData.success || !timingSafeEqual(Buffer.from(state), Buffer.from(savedData.data.state))) return fail("oauth_state");
+      if (!savedData.success) return fail("oauth_state");
+      modal = savedData.data.modal === true;
+      if (!state || !/^[a-f0-9]{64}$/.test(state) ||
+        !timingSafeEqual(Buffer.from(state), Buffer.from(savedData.data.state))) return fail("oauth_state");
+      next = authNext(savedData.data.next);
+      if (!cfg) return fail("oauth_not_configured");
       if (params.has("error")) return fail("oauth_cancelled");
       const code = z.string().min(1).max(4096).parse(params.get("code"));
       const profile = await exchange(provider, code, savedData.data.verifier);
       const session = await signIn(provider, profile, metadata(request));
       await setSession(session.pair);
-      const next = authNext(savedData.data.next);
       return redirect(session.needsEmail ? "/complete-profile?next=" + encodeURIComponent(next) : next);
     } catch (error) {
       if (error && typeof error === "object" && "code" in error && error.code === "P2002") return fail("email_exists");

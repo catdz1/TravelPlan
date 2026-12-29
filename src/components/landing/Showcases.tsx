@@ -1,5 +1,5 @@
 import { ArrowRight, CalendarDays, CheckCircle2, Users, Wallet } from "lucide-react";
-import Link from "next/link";
+import { AuthLink } from "@/components/auth/AuthLink";
 import { Planner, Finance, Team } from "./Windows";
 
 const showcases = [
@@ -39,7 +39,7 @@ export function Showcases() {
               <CheckCircle2 size={20} className="shrink-0 text-teal-600"/>{text}
             </li>)}
           </ul>
-          <Link className="inline-flex items-center gap-3 text-lg font-bold text-primary hover:underline" href="/register">{link}<ArrowRight size={21}/></Link>
+          <AuthLink className="inline-flex items-center gap-3 text-lg font-bold text-primary hover:underline" href="/register">{link}<ArrowRight size={21}/></AuthLink>
         </div>
         <figure aria-label={"Minh họa " + label.toLowerCase()} className="pointer-events-none relative w-full max-w-[680px] text-sm select-none lg:w-[55%]">
           <Illustration/>

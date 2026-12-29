@@ -7,7 +7,7 @@ export async function GET() {
   const jar = await cookies();
   try {
     const user = await getCurrentUser();
-    const response = json(user ? { user, providers: providers() } : { user: null });
+    const response = json({ user, providers: providers() });
     if (!user && jar.has("tp_refresh_token")) response.headers.set("X-Session-Renew", "1");
     return response;
   } catch { return json({ message: "Không thể đọc phiên đăng nhập." }, 503); }

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AuthLink } from "@/components/auth/AuthLink";
 import { useState } from "react";
 import { ChevronDown, Globe } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
@@ -66,7 +66,7 @@ export function Footer() {
         <div>
           <h3>Sản phẩm</h3>
           <a href="#features">Tính năng</a><a href="#how-it-works">Cách sử dụng</a><a href="#faq">Câu hỏi thường gặp</a>
-          <Link href="/login">Đăng nhập</Link><Link href="/register">Đăng ký</Link>
+          <AuthLink href="/login">Đăng nhập</AuthLink><AuthLink href="/register">Đăng ký</AuthLink>
         </div>
         {resources.map(([group, entries]) => <div key={group}>
           <h3>{group}</h3>
