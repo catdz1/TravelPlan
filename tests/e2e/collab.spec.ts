@@ -131,19 +131,20 @@ for (const link of [false, true]) test("Nhận lời mời " + (link ? "từ li�
   const calls = await mock(page);
   if (link) await page.goto("/invitations?token=" + token);
   else {
-    await page.goto("/dashboard");
+    await page.goto("/workspace/itinerary");
     await page.getByLabel("Thông báo").click();
   }
   await expect(page.getByText("Hà Nội", { exact: true })).toBeVisible();
   await page.getByText(link ? "Chấp nhận từ liên kết" : "Chấp nhận", { exact: true }).click();
-  await expect(page).toHaveURL(base + "/overview");
+  await expect(page).toHaveURL(base + "/itinerary");
   expect(calls).toContain("POST /invitations/" + (link ? "" : "i/") + "accept");
 });
 
-test("Từ chối từ thanh nhắc trên bảng điều khiển", async ({ page }) => {
+test("Từ chối từ menu tài khoản", async ({ page }) => {
   await mock(page);
-  await page.goto("/dashboard");
-  await page.getByText("Xem lời mời").click();
+  await page.goto("/workspace/itinerary");
+  await page.getByLabel("Menu tài khoản").click();
+  await page.getByRole("link", { name: "Lời mời" }).click();
   await page.getByText("Từ chối").click();
   await expect(page.getByText("Không có lời mời đang chờ.")).toBeVisible();
 });

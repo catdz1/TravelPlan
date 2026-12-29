@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { formatCurrency } from "@/lib/format";
 import { useCart } from "./useCart";
-import { Favorite } from "./Actions";
+import { AddToTrip, Favorite } from "./Actions";
 import { useWorkspace } from "@/components/layout/Workspace";
 import type { Place, TravelState } from "@/types/travel";
 import { PlaceImage } from "../places/PlaceImage";
@@ -38,7 +38,7 @@ export function PlaceCard({ place, data }: { place: Place; data?: TravelState })
         <Ticket className="ml-auto" size={16} /><strong className="text-text">{place.ticket_price ? formatCurrency(place.ticket_price) : "Miễn phí"}</strong>
       </div>
       <Favorite id={place.id}/>
-      {!viewer && <Button onClick={() => toggle(place.id)} aria-pressed={selected} className={selected ? "bg-mint-soft! text-mint!" : ""}>
+      {!data ? <AddToTrip place={place}/> : !viewer && <Button onClick={() => toggle(place.id)} aria-pressed={selected} className={selected ? "bg-mint-soft! text-mint!" : ""}>
         {selected ? <><Check size={17} />Đã thêm vào giỏ</> : <><Plus size={17} />Thêm vào lịch trình</>}
       </Button>}
     </div>

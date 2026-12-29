@@ -45,7 +45,7 @@ export function TripMembers({ data }: { data: TravelState }) {
       if (a.method === "POST") reset();
       if (a.leave) {
         client.removeQueries({ queryKey: ["workspace", user?.id, id] });
-        router.replace("/dashboard");
+        router.replace("/workspace/itinerary");
         await client.invalidateQueries({ queryKey: ["trips"] });
       } else {
         await Promise.all(["workspace", "invitations", "trips"].map(key => client.invalidateQueries({ queryKey: [key] })));

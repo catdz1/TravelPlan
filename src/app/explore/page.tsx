@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { AccountCart } from "@/features/explore/Actions";
+import { useSaved } from "@/hooks/useAccount";
 import { useState } from "react";
 import { MapPin, Search } from "lucide-react";
 
@@ -23,9 +23,16 @@ export default function Page() {
   const [city, setCity] = useState(params.get("city") ?? "");
   const [category, setCategory] = useState<PlaceCategory>();
   const [sort, setSort] = useState<Sort>("popular");
-  const { data: results, error, isPending } = usePlaces({ city, keyword, category, sort: sort === "duration" ? undefined : sort });
+  const filters = city || keyword || category || sort !== "popular";
+  const all = usePlaces();
+  const filtered = usePlaces({ city, keyword, category, sort: sort === "duration" ? undefined : sort }, !!filters);
+  const { data: results, error, isPending } = filters ? filtered : all;
+  const cities = [...new Set(all.data?.map(p => p.city))];
 
-  const places = sort === "duration" ? results?.toSorted((a,b) => a.suggested_duration_minutes - b.suggested_duration_minutes) : results;
+  const [savedOnly, setSavedOnly] = useState(false);
+  const saved = useSaved();
+  const sorted = sort === "duration" ? results?.toSorted((a,b) => a.suggested_duration_minutes - b.suggested_duration_minutes) : results;
+  const places = savedOnly ? sorted?.filter(p => saved.data?.some(s => s.id === p.id)) : sorted;
   return <div className="mx-auto max-w-[1440px] space-y-5 p-6">
     <div className="flex items-end justify-between gap-4">
       <div><h1 className="mb-1 text-[28px] font-bold">Khám phá Điểm đến</h1>
@@ -41,7 +48,7 @@ export default function Page() {
       <input type="search" aria-label="Tìm địa điểm" className="flex-1 py-2 outline-none!" placeholder="Tìm địa điểm, thành phố hoặc địa chỉ..."
         value={keyword} onChange={e => setKeyword(e.target.value)} />
       <Select aria-label="Thành phố" value={city} onChange={e => setCity(e.target.value)}>
-        <option value="">Mọi thành phố</option><option>Đà Nẵng</option><option>Hội An</option>
+        <option value="">Mọi thành phố</option>{cities.map(name => <option key={name}>{name}</option>)}
       </Select>
       <Select aria-label="Sắp xếp" value={sort} onChange={e => setSort(e.target.value as Sort)}>
         <option value="popular">Phổ biến nhất</option><option value="rating">Đánh giá cao nhất</option>
@@ -54,20 +61,21 @@ export default function Page() {
         className="rounded-full border border-border bg-card px-4 py-2 font-medium hover:border-primary aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-card">
         {c ?? "Tất cả"}
       </button>)}
+      <button aria-pressed={savedOnly} onClick={() => setSavedOnly(!savedOnly)} className="rounded-full border border-border bg-card px-4 py-2 font-semibold text-primary aria-pressed:bg-primary aria-pressed:text-card">Đã lưu</button>
     </div>
-    <div className={viewer ? "" : "grid items-start gap-6 lg:grid-cols-[2fr_1fr]"}>
+    <div className={!data || viewer ? "" : "grid items-start gap-6 lg:grid-cols-[2fr_1fr]"}>
       <section>
         <h2 id="results" tabIndex={-1} className="mb-4 scroll-mt-24 text-lg font-semibold outline-none!">Địa điểm nổi bật ({places?.length ?? 0})</h2>
-        {error && <p role="alert">{error.message}</p>}{isPending && <p>Đang tìm địa điểm…</p>}
-        <div className="grid grid-cols-2 gap-5">
+        {error && <p role="alert">{error.message}</p>}{savedOnly && saved.error && <p role="alert">{saved.error.message}</p>}{(isPending || (savedOnly && saved.isPending)) && <p>Đang tìm địa điểm…</p>}
+        <div className={data && !viewer ? "grid grid-cols-2 gap-5" : "grid grid-cols-3 gap-5"}>
           {places?.map(p => <PlaceCard key={p.id} place={p} data={data} />)}
         </div>
-        {places?.length === 0 && <div className="space-y-4 py-16 text-center text-muted">
+        {(!savedOnly || !!saved.data) && places?.length === 0 && <div className="space-y-4 py-16 text-center text-muted">
           <p>Không tìm thấy địa điểm phù hợp.</p>
-          <Button onClick={() => { setCity(""); setCategory(undefined); setKeyword(""); setSort("popular"); }}>Xóa bộ lọc</Button>
+          <Button onClick={() => { setCity(""); setSavedOnly(false); setCategory(undefined); setKeyword(""); setSort("popular"); }}>Xóa bộ lọc</Button>
         </div>}
       </section>
-      {!viewer && (data ? <Cart data={data} /> : <AccountCart/>)}
+      {!viewer && data && <Cart data={data} />}
     </div>
   </div>;
 }

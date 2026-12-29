@@ -21,14 +21,14 @@ export function placeDto(p: Row): Place & { slug: string } {
 }
 
 export async function places(url: URL) {
-  const { q, city, category, sort } = catalogQuery.parse(Object.fromEntries(url.searchParams));
+  const { q, city, category, sort, slug } = catalogQuery.parse(Object.fromEntries(url.searchParams));
   const codes = Object.keys(labels) as (keyof typeof labels)[];
   const code = codes.find(c => c === category || labels[c] === category);
   if (category && !code) throw new AuthError(400, "Danh mục không hợp lệ.");
   const search = { contains: q, mode: "insensitive" } as const;
   const rows = await getDb().place.findMany({
     where: {
-      city: city ? { equals: city, mode: "insensitive" } : undefined, category: code,
+      slug, city: city ? { equals: city, mode: "insensitive" } : undefined, category: code,
       OR: q ? [{ name: search }, { city: search }, { fullAddress: search },
         { category: { in: codes.filter(c => labels[c].toLowerCase().includes(q.toLowerCase())) } }] : undefined,
     },

@@ -24,7 +24,7 @@ function Inbox() {
     mutationFn: (action: string) => api<{ tripId: string }>("invitations/" + action, "POST", action === "accept" ? { token } : {}),
     onSuccess: async ({ tripId }, action) => {
       await Promise.all(["trips", "invitations"].map(key => client.invalidateQueries({ queryKey: [key] })));
-      if (!action.endsWith("/decline")) router.replace("/trips/" + tripId + "/overview");
+      if (!action.endsWith("/decline")) router.replace("/trips/" + tripId + "/itinerary");
     },
   });
   if (!user?.emailVerifiedAt) return <p role="alert" className="site">Vui lòng xác minh email trước khi xử lý lời mời.</p>;

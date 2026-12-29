@@ -14,7 +14,7 @@ export function DeleteTrip({ id }: { id: string }) {
     mutationFn: () => api("trips/" + id, "DELETE"),
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: ["trips"] });
-      router.replace("/dashboard");
+      router.replace("/workspace/itinerary");
     },
   });
   return <>

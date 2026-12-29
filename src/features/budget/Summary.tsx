@@ -19,7 +19,7 @@ export function Summary({ kpi, budget, count, edit }: { kpi: BudgetKpi; budget: 
     { label: "Đã chi tiêu", value: totalSpent, icon: Banknote, color: "bg-amber-soft text-amber",
       detail: <><Badge tone="warning">{formatPercent(percentUsed)}</Badge> ngân sách đã dùng</> },
     { label: "Còn lại", value: remaining, icon: PiggyBank, color: "bg-mint-soft text-mint",
-      text: level.text, detail: remaining < 0 ? "Đã vượt hạn mức" : formatPercent(100 - percentUsed) + " ngân sách" },
+      text: level.text, detail: !budget && !totalSpent ? "Chưa đặt ngân sách" : remaining < 0 ? "Đã vượt hạn mức" : formatPercent(100 - percentUsed) + " ngân sách" },
     { label: "Chi phí trung bình/người", value: averagePerPerson, icon: Users, color: "bg-primary-soft text-primary",
       detail: count + " thành viên đã tham gia" },
   ];
@@ -36,7 +36,7 @@ export function Summary({ kpi, budget, count, edit }: { kpi: BudgetKpi; budget: 
     <Card className="p-5">
       <div className="flex items-center gap-3">
         <h2 className="text-base font-semibold">Tiến trình sử dụng ngân sách</h2>
-        <Badge tone={level.tone}>{level.label}</Badge>
+        {(budget > 0 || totalSpent > 0) && <Badge tone={level.tone}>{level.label}</Badge>}
         <div className="ml-auto tabular-nums"><strong>{formatCurrency(totalSpent)}</strong> / {formatCurrency(budget)}
           <span className={level.text}> ({remaining >= 0 ? "Còn" : "Vượt"} {formatCurrency(Math.abs(remaining))})</span>
         </div>

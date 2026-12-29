@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { LogOut, UserRound } from "lucide-react";
+import { Bookmark, Mail, LogOut, UserRound } from "lucide-react";
 import { authPost, useAuth } from "../providers/AuthProvider";
 import { Badge } from "../ui/Badge";
 import { SafeImage } from "../ui/SafeImage";
@@ -31,9 +31,11 @@ export function AccountMenu() {
           catch { setNotice("Chưa thể gửi lại. Vui lòng thử sau."); }
         }}>Gửi lại liên kết xác minh</button>
       </>}
+      <Link href="/favorites" onClick={e => e.currentTarget.parentElement?.hidePopover()} className="flex items-center gap-2 font-semibold text-primary"><Bookmark size={16}/>Đã lưu</Link>
+      <Link href="/invitations" onClick={e => e.currentTarget.parentElement?.hidePopover()} className="flex items-center gap-2 font-semibold text-primary"><Mail size={16}/>Lời mời</Link>
       {notice && <p role="status">{notice}</p>}
       <button className="flex w-full items-center gap-2 border-t border-border pt-3 font-semibold text-danger"
-        onClick={() => logout().then(() => setNotice("")).catch(() => setNotice("Chưa thể đăng xuất."))}>
+        onClick={() => logout().then(() => window.location.replace("/")).catch(() => setNotice("Chưa thể đăng xuất."))}>
         <LogOut size={16} />Đăng xuất
       </button>
     </div>

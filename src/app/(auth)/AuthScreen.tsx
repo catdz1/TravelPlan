@@ -1,5 +1,6 @@
 "use client";
 
+import { authNext } from "@/lib/page-access";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -11,7 +12,7 @@ import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { FormField } from "@/components/ui/FormField";
 import { SafeImage } from "@/components/ui/SafeImage";
-import { loginSchema, registerSchema, forgotSchema, resetSchema, completeProfileSchema, sanitizeNextPath, verifySchema } from "@/lib/validation/auth";
+import { loginSchema, registerSchema, forgotSchema, resetSchema, completeProfileSchema, verifySchema } from "@/lib/validation/auth";
 
 const screens = {
   login: ["Đăng nhập", "Tiếp tục lên kế hoạch cho chuyến đi của bạn.", loginSchema],
@@ -58,7 +59,7 @@ function Verification({ token }: { token: string | null }) {
       try { setStatus((await authPost("resend-verification")).message ?? "Đã gửi lại."); }
       catch { setStatus("Chưa thể gửi lại liên kết. Vui lòng thử sau."); }
     }}>Gửi lại liên kết xác minh</Button>}
-    <Link className={secondary} href={user ? "/dashboard" : "/login"}>{user ? "Chuyến đi của tôi" : "Đăng nhập"}</Link>
+    <Link className={secondary} href={user ? "/workspace" : "/login"}>{user ? "Mở lịch trình" : "Đăng nhập"}</Link>
   </div>;
 }
 
@@ -160,7 +161,7 @@ function AuthForm({ mode, next, token }: { mode: Mode; next: string; token: stri
 
 export function AuthScreen({ mode }: { mode: Mode }) {
   const params = useSearchParams();
-  const next = sanitizeNextPath(params.get("next"));
+  const next = authNext(params.get("next"));
   const token = params.get("token");
   const split = mode === "login" || mode === "register";
   const error = params.get("error");

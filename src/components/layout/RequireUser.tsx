@@ -21,5 +21,5 @@ export function RequireUser({ children }: { children: ReactNode }) {
 
 export function Failure({ message }: { message?: string }) {
   return <div className="space-y-4 p-14 text-center"><p role="alert">{message || "Không thể tải dữ liệu."}</p>
-    <NavLink href="/dashboard">Chuyến đi của tôi</NavLink></div>;
+    <NavLink href="/workspace">Mở lịch trình</NavLink></div>;
 }

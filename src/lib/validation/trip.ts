@@ -28,7 +28,8 @@ const range = { path: ["endDate"], message: "Ngày về phải từ ngày đi tr
 export const tripSchema = fields.refine(dates, range);
 const nonempty = (obj: object) => Object.keys(obj).length > 0;
 export const patchTrip = fields.partial().refine(nonempty, "Thiếu nội dung thay đổi.").refine(dates, range);
-export const createTrip = fields.partial().required({ title: true, destination: true, startDate: true, endDate: true })
+export const placeSlug = z.string().max(160).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+export const createTrip = fields.partial().extend({ place: placeSlug.optional() }).required({ title: true, destination: true, startDate: true, endDate: true })
   .refine(dates, range);
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Giờ phải có dạng HH:mm.");
 const activity = z.strictObject({
@@ -45,6 +46,7 @@ export const noteSchema = z.strictObject({ content: text(4000) });
 export const checklistSchema = z.strictObject({ label: text(250), isChecked: z.boolean().optional() });
 export const patchItem = checklistSchema.partial().refine(nonempty);
 export const catalogQuery = z.object({
+  slug: placeSlug.optional(),
   q: z.string().trim().max(150).optional(), city: z.string().trim().max(100).optional(),
   category: z.string().max(50).optional(), sort: z.enum(["popular", "price", "name", "rating", "duration", ""]).optional(),
 });
