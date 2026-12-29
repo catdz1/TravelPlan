@@ -11,11 +11,11 @@ import type { Place, TravelState } from "@/types/travel";
 import { PlaceImage } from "../places/PlaceImage";
 
 export function PlaceCard({ place, data }: { place: Place; data?: TravelState }) {
-  const { placeUrl, demo, viewer } = useWorkspace();
+  const { placeUrl, viewer } = useWorkspace();
   const { ids, toggle } = useCart();
   const selected = ids.includes(place.id);
   const days = data?.days.filter(d => data.activities.some(a => a.day_id === d.id && a.place_id === place.id)) ?? [];
-  const url = placeUrl(demo ? place.id : place.slug ?? place.id);
+  const url = placeUrl(place.slug ?? place.id);
   return <Card className="flex min-w-0 flex-col overflow-hidden">
     <Link href={url} className="relative block">
       <PlaceImage place={place} className="h-48" />
@@ -37,7 +37,7 @@ export function PlaceCard({ place, data }: { place: Place; data?: TravelState })
         <Clock size={16} />{place.suggested_duration}
         <Ticket className="ml-auto" size={16} /><strong className="text-text">{place.ticket_price ? formatCurrency(place.ticket_price) : "Miễn phí"}</strong>
       </div>
-      {!demo && <Favorite id={place.id}/>}
+      <Favorite id={place.id}/>
       {!viewer && <Button onClick={() => toggle(place.id)} aria-pressed={selected} className={selected ? "bg-mint-soft! text-mint!" : ""}>
         {selected ? <><Check size={17} />Đã thêm vào giỏ</> : <><Plus size={17} />Thêm vào lịch trình</>}
       </Button>}

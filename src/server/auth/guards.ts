@@ -12,7 +12,10 @@ export const safeUser = {
 } as const;
 
 export async function getCurrentUser() {
-  const token = (await cookies()).get("tp_access_token")?.value;
+  return userForAccessToken((await cookies()).get("tp_access_token")?.value);
+}
+
+export async function userForAccessToken(token?: string) {
   if (!token) return null;
   const claims = await verifyToken("access", token);
   if (!claims) return null;

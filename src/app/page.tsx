@@ -1,85 +1,67 @@
-"use client";
-
 import Link from "next/link";
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { CalendarDays, Map, Compass, Wallet, Users, HandCoins, ArrowRight, Search } from "lucide-react";
-import { Card } from "@/components/ui/Card";
-import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
+import { ArrowRight, Map, Wallet, Users, Share2, ShieldCheck } from "lucide-react";
+import { Logo, AccountLinks } from "@/components/layout/LandingHeader";
 import { SafeImage } from "@/components/ui/SafeImage";
-import { api, type Template } from "@/services/api";
-import { usePlaces } from "@/hooks/usePlaces";
-import { covers } from "@/lib/validation/trip";
-import { formatCurrency } from "@/lib/format";
 
 const features = [
-  [CalendarDays, "Lập lịch trình", "Sắp xếp hoạt động từng ngày bằng kéo thả."],
-  [Map, "Bản đồ", "Xem tuyến đường và thời gian di chuyển dự kiến."],
-  [Compass, "Khám phá địa điểm", "Lọc theo sở thích và lưu địa điểm yêu thích."],
-  [Wallet, "Quản lý ngân sách", "Theo dõi chi tiêu, chia tiền và ghi nhận thanh toán."],
-  [HandCoins, "Chia tiền nhóm", "Xem ai cần trả cho ai và đánh dấu khoản đã trả."],
-  [Users, "Cộng tác", "Mời thành viên, phân quyền và chia sẻ lịch trình công khai."],
+  [Map, "Lịch trình theo ngày", "Xếp các điểm đến theo thứ tự bạn muốn và xem đường đi trên bản đồ."],
+  [Wallet, "Ngân sách và chia tiền", "Ghi khoản chi, theo dõi ngân sách và tự động tính số tiền mỗi người cần trả."],
+  [Users, "Cùng lên kế hoạch", "Chủ chuyến mời bạn bè qua email và cấp quyền Biên tập hoặc Chỉ xem."],
+  [Share2, "Chia sẻ và xuất tệp", "Gửi liên kết công khai chỉ đọc, lưu lịch dưới dạng .ics, tải CSV hoặc in PDF."],
 ] as const;
 
+const steps = ["Tạo tài khoản và chuyến đi mới", "Chọn địa điểm và sắp xếp lịch trình", "Mời bạn bè và theo dõi chi tiêu"];
+
 export default function Home() {
-  const [q, setQ] = useState("");
-  const [start, setStart] = useState("");
-  const [end, setEnd] = useState("");
-  const places = usePlaces();
-  const templates = useQuery({ queryKey: ["templates"], queryFn: () => api<Template[]>("templates"), retry: false });
-  const params = new URLSearchParams({ destination: q, start, end });
-  return <div className="site space-y-14! pb-16! [&_h2]:mb-5 [&_h2]:text-2xl [&_h2]:font-bold">
-    <section className="relative isolate mb-24! flex min-h-[420px] flex-col justify-center px-14 pb-10">
-      <SafeImage alt="Đà Nẵng" src={covers[0]} className="absolute! inset-0 -z-20 rounded-2xl"/>
-      <div className="absolute inset-0 -z-10 rounded-2xl bg-linear-to-r from-text/85 via-text/45 to-transparent"/>
-      <div className="max-w-2xl space-y-5 text-card">
-        <h1 className="text-5xl leading-tight font-bold tracking-tight text-balance">Lên kế hoạch cho những chuyến đi đáng nhớ</h1>
-        <p className="max-w-lg text-base leading-7">Tìm điểm đến, sắp xếp lịch trình và dự tính chi phí cho từng ngày, từ lúc khởi hành đến khi trở về.</p>
-        <Link className="secondary-link py-3!" href={"/trips/new?" + params}>Lên kế hoạch miễn phí <ArrowRight size={17}/></Link>
-      </div>
-      <form action="/explore" className="absolute inset-x-10 -bottom-12 grid grid-cols-[2fr_1fr_1fr_auto] items-end gap-4 rounded-2xl border border-border bg-card p-5 shadow-sm [&_label]:grid [&_label]:gap-2 [&_label]:text-xs [&_label]:font-semibold [&_input]:h-11 [&_input]:text-sm [&_input]:font-normal">
-        <label>Điểm đến<Input name="q" value={q} onChange={e => setQ(e.target.value)} placeholder="Đà Nẵng hoặc Hội An"/></label>
-        <label>Ngày đi<Input type="date" name="start" value={start} onChange={e => setStart(e.target.value)}/></label>
-        <label>Ngày về<Input type="date" name="end" min={start} value={end} onChange={e => setEnd(e.target.value)}/></label>
-        <Button type="submit" className="h-11"><Search size={17}/>Khám phá</Button>
-      </form>
-    </section>
-    <section><h2>Điểm đến nổi bật</h2>
-      {places.error && <p role="alert">{places.error.message}</p>}
-      <div className="grid grid-cols-2 gap-6">{["Đà Nẵng", "Hội An"].map((city, i) => {
-        const count = places.data?.filter(p => p.city === city).length;
-        return count ? <Link key={city} href={"/explore?city=" + encodeURIComponent(city)} className="relative isolate flex h-56 items-end justify-between rounded-2xl p-6 text-card">
-          <SafeImage src={covers[i]} alt={city} className="absolute! inset-0 -z-20 rounded-2xl"/>
-          <div className="absolute inset-0 -z-10 rounded-2xl bg-linear-to-t from-text/85 to-transparent"/>
-          <div><h3 className="mb-1 text-2xl font-bold">{city}</h3>{count} địa điểm</div><ArrowRight size={20}/>
-        </Link> : null;
-      })}</div>
-    </section>
-    <section><h2>Tính năng chính</h2><div className="grid grid-cols-3 gap-4">
-      {features.map(([Icon,title,description]) => <Card key={title} className="space-y-3 p-6"><Icon size={20} className="text-primary"/>
-        <h3 className="text-lg font-semibold">{title}</h3><p className="leading-6 text-muted">{description}</p></Card>)}
-    </div></section>
-    <section><h2>Lịch trình tham khảo</h2>
-      {templates.error && <p role="alert">{templates.error.message}</p>}
-      {templates.data?.map(t => <Card key={t.id} className="grid grid-cols-[2fr_3fr] overflow-hidden">
-        <SafeImage src={t.coverImageUrl} alt={t.title} className="min-h-56"/>
-        <div className="space-y-5 p-9"><h3 className="text-2xl font-bold">{t.title}</h3>
-          <p>Dự toán hoạt động · {formatCurrency(t.days.flatMap(d => d.activities).reduce((s,a) => s + a.cost,0))}</p>
-          <div className="flex gap-3"><Link className="secondary-link" href={"/templates/" + t.slug}>Xem chi tiết</Link>
-            <Link className="primary-link" href={"/trips/new?template=" + t.slug}>Sử dụng lịch trình này</Link></div>
+  return <>
+    <div className="mx-auto max-w-7xl space-y-14 px-6 py-12">
+      <section className="grid items-center gap-10 lg:grid-cols-2">
+        <div>
+          <p className="mb-5 font-semibold text-primary">Du lịch cùng bạn bè</p>
+          <h1 className="text-4xl leading-tight font-bold tracking-tight text-balance lg:text-5xl">
+            Chung một lịch trình,<br/><span className="text-primary">rõ từng khoản chi</span>
+          </h1>
+          <p className="mt-5 max-w-md text-base leading-7 text-muted">Cùng chọn nơi muốn đến, sắp xếp từng ngày và chia tiền ngay trên TravelPlan. Cả nhóm luôn biết đi đâu và ai đã trả gì.</p>
+          <div className="mt-7 flex items-center gap-6">
+            <Link className="primary-link h-12 px-6" href="/register">Bắt đầu ngay <ArrowRight size={18}/></Link>
+            <Link className="font-semibold text-primary hover:underline" href="/login">Đăng nhập</Link>
+          </div>
         </div>
-      </Card>)}
-    </section>
-    <section className="rounded-2xl bg-primary-soft p-8"><h2>3 bước bắt đầu</h2>
-      <ol className="grid grid-cols-3 gap-5 font-semibold text-primary">{["Chọn điểm đến và ngày đi","Tạo chuyến trống hoặc dùng mẫu","Thêm địa điểm và sắp xếp lịch"].map((v,i) =>
-        <li key={v}><span className="mr-3 inline-grid size-8 place-items-center rounded-full bg-card">{i+1}</span>{v}</li>)}</ol>
-    </section>
-    <section><h2>Câu hỏi thường gặp</h2>
-      <details className="border-b border-border py-4"><summary className="cursor-pointer font-semibold">Có thể dùng thử mà không đăng ký?</summary>
-        <p className="mt-3">Có. Bản dùng thử lưu thay đổi trên trình duyệt này. Tài khoản cá nhân có không gian riêng.</p></details>
-      <details className="py-4"><summary className="cursor-pointer font-semibold">Dùng mẫu có sao chép chi tiêu hay thành viên không?</summary>
-        <p className="mt-3">Chỉ ngày và hoạt động được nhân bản. Chuyến mới bắt đầu với bạn là chủ chuyến.</p></details>
-    </section>
-  </div>;
+        <SafeImage src="/images/trips/hoi-an.jpg" alt="Phong cảnh Hội An" className="aspect-[3/2] w-full rounded-2xl"/>
+      </section>
+      <section>
+        <h2 className="mb-6 text-2xl font-bold">Mọi thứ cho chuyến đi chung</h2>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {features.map(([Icon, title, description]) => <article key={title} className="rounded-2xl border border-border bg-card p-5">
+            <span className="mb-4 grid size-10 place-items-center rounded-xl bg-primary-soft text-primary"><Icon size={20}/></span>
+            <h3 className="text-base font-semibold">{title}</h3>
+            <p className="mt-2 leading-6 text-muted">{description}</p>
+          </article>)}
+        </div>
+      </section>
+      <section>
+        <h2 className="mb-6 text-2xl font-bold">Lên kế hoạch trong 3 bước</h2>
+        <ol className="grid gap-6 lg:grid-cols-3">
+          {steps.map((step, index) => <li key={step} className="flex items-center gap-4 font-semibold">
+            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-blue-soft text-primary">{index + 1}</span>{step}
+          </li>)}
+        </ol>
+      </section>
+      <section className="flex items-start gap-4 rounded-2xl bg-primary-soft p-7">
+        <ShieldCheck size={20} className="mt-1 shrink-0 text-primary"/>
+        <div><h2 className="text-lg font-semibold">Bạn quyết định ai được xem và chỉnh sửa</h2>
+          <p className="mt-2 max-w-3xl leading-6">Dữ liệu được lưu an toàn trong tài khoản cá nhân. Khi bạn chia sẻ lịch trình công khai, TravelPlan tự động ẩn chi phí, ghi chú và email thành viên.</p>
+        </div>
+      </section>
+      <section className="flex flex-wrap items-center justify-between gap-5">
+        <h2 className="text-2xl font-bold">Sẵn sàng cho chuyến đi tiếp theo?</h2>
+        <Link className="primary-link" href="/register">Tạo tài khoản <ArrowRight size={17}/></Link>
+      </section>
+    </div>
+    <footer className="border-t border-border bg-card">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-6 px-6 py-8">
+        <Logo/><p className="mr-auto text-muted">Lập lịch trình và chia chi phí cho cả nhóm.</p><AccountLinks/>
+      </div>
+    </footer>
+  </>;
 }

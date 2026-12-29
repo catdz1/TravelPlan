@@ -1,6 +1,6 @@
 # Bảo mật TravelPlan
 
-PR 1 chỉ tạo nền dữ liệu. Các yêu cầu dưới đây áp dụng khi xây dựng xác thực và API trong PR 2–4. Bản demo dùng localStorage trên trình duyệt. Chỉ dùng dữ liệu mẫu tại đó.
+Khách chỉ được xem trang giới thiệu, các trang xác thực và lịch trình được chia sẻ công khai. Proxy kiểm tra chữ ký JWT và phiên chưa bị thu hồi trước khi chuyển hướng. API địa điểm yêu cầu đăng nhập và trả 401 kèm `Cache-Control: no-store` cho khách. Mỗi API nội bộ tự kiểm tra phiên và quyền.
 
 ## Tài khoản và phiên
 
@@ -18,7 +18,7 @@ PR 1 chỉ tạo nền dữ liệu. Các yêu cầu dưới đây áp dụng khi
 ## Quyền truy cập dữ liệu
 
 - Với mọi `/api/trips/[tripId]/**`, xác thực phiên và tra TripMember theo cả userId và tripId từ DB. VIEWER chỉ đọc, EDITOR được sửa nội dung, OWNER quản lý thành viên và chia sẻ. Kiểm tra quyền từng thao tác và giới hạn cả truy vấn bản ghi con theo chuyến để chống IDOR. Không tin role, userId hoặc tripId do trình duyệt tự khai.
-- PR 4 từ chối lời mời OWNER. Chỉ tạo TripMember cho User thật sau khi chấp nhận lời mời còn hiệu lực đúng email đã xác minh, trong cùng giao dịch cập nhật lời mời. Chỉ chia tiền giữa các TripMember của cùng chuyến. Không đưa lời mời đang chờ vào phép chia.
+- Từ chối lời mời OWNER. Chỉ tạo TripMember cho User thật sau khi chấp nhận lời mời còn hiệu lực đúng email đã xác minh, trong cùng giao dịch cập nhật lời mời. Chỉ chia tiền giữa các TripMember của cùng chuyến. Không đưa lời mời đang chờ vào phép chia.
 - Với `/s/[shareToken]`, kiểm tra token hiện hành và PUBLIC trong DB. Chọn rõ trường được phép trả về ngay trên server. Loại bỏ toàn bộ Note, ghi chú hoạt động, email thành viên, Expense và SettlementRecord khỏi HTML, dữ liệu React và JSON. Vô hiệu hóa liên kết khi chuyển sang PRIVATE.
 - Giữ `cacheComponents` và `partialPrefetching` trong next.config.ts. Route Handler và trang riêng phải xác thực động mỗi request, trả `Cache-Control: no-store` cho phản hồi cá nhân. Đọc phiên trong phạm vi request, tách phần động bằng Suspense khi cần. Không đưa dữ liệu riêng vào `use cache`, HTML tĩnh hay cache dùng chung. Xóa cache truy vấn của người dùng khi đổi phiên.
 

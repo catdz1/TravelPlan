@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { SEED_DATA as seed } from "@/data/seed";
+import { SEED_DATA as seed } from "../fixtures/trip";
 import { exportIcs } from "@/lib/export-ics";
 
 beforeEach(() => {

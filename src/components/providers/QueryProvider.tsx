@@ -12,7 +12,7 @@ function ToastContainer() {
   const path = usePathname();
   const params = useSearchParams();
   const tripId = path.match(/^\/trips\/([^/]+)\//)?.[1] ?? params.get("tripId");
-  const itinerary = tripId && params.get("mode") !== "demo" ? "/trips/" + encodeURIComponent(tripId) + "/itinerary" : "/demo/itinerary";
+  const itinerary = tripId ? "/trips/" + encodeURIComponent(tripId) + "/itinerary" : "/dashboard";
   const toast = useUiStore(s => s.toasts[0]);
   const dismiss = useUiStore(s => s.dismiss);
   useEffect(() => {

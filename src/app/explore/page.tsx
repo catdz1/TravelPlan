@@ -1,24 +1,23 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { PublicCart } from "@/features/explore/Actions";
+import { AccountCart } from "@/features/explore/Actions";
 import { useState } from "react";
 import { MapPin, Search } from "lucide-react";
 
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
 import { useTripState } from "@/hooks/useTripState";
-import { usePlaces } from "@/hooks/usePlaces";
+import { usePlaces, type PlaceFilters } from "@/hooks/usePlaces";
 import { PlaceCard } from "@/features/explore/PlaceCard";
 import { Cart } from "@/features/explore/Cart";
-import type { PlaceFilters } from "@/services/placeService";
 import type { PlaceCategory } from "@/types/travel";
 
 const categories: PlaceCategory[] = ["Văn hóa", "Ẩm thực", "Thiên nhiên", "Mua sắm", "Giải trí"];
 type Sort = NonNullable<PlaceFilters["sort"]> | "duration";
 
 export default function Page() {
-  const { data, viewer, demo } = useTripState();
+  const { data, viewer } = useTripState();
   const params = useSearchParams();
   const [keyword, setKeyword] = useState(params.get("q") ?? "");
   const [city, setCity] = useState(params.get("city") ?? "");
@@ -41,9 +40,9 @@ export default function Page() {
       <Search size={19} className="ml-3 text-muted" />
       <input type="search" aria-label="Tìm địa điểm" className="flex-1 py-2 outline-none!" placeholder="Tìm địa điểm, thành phố hoặc địa chỉ..."
         value={keyword} onChange={e => setKeyword(e.target.value)} />
-      {!demo && <Select aria-label="Thành phố" value={city} onChange={e => setCity(e.target.value)}>
+      <Select aria-label="Thành phố" value={city} onChange={e => setCity(e.target.value)}>
         <option value="">Mọi thành phố</option><option>Đà Nẵng</option><option>Hội An</option>
-      </Select>}
+      </Select>
       <Select aria-label="Sắp xếp" value={sort} onChange={e => setSort(e.target.value as Sort)}>
         <option value="popular">Phổ biến nhất</option><option value="rating">Đánh giá cao nhất</option>
         <option value="price">Giá vé thấp nhất</option><option value="duration">Thời gian ngắn nhất</option>
@@ -68,7 +67,7 @@ export default function Page() {
           <Button onClick={() => { setCity(""); setCategory(undefined); setKeyword(""); setSort("popular"); }}>Xóa bộ lọc</Button>
         </div>}
       </section>
-      {!viewer && (data ? <Cart data={data} /> : <PublicCart/>)}
+      {!viewer && (data ? <Cart data={data} /> : <AccountCart/>)}
     </div>
   </div>;
 }

@@ -27,7 +27,7 @@ const schema = z.object({
 
 export function Booking({ place, data, nearby }: { place: Place; data: TravelState; nearby: Place[] }) {
   const { viewer, placeUrl } = useWorkspace();
-  const { favorite, toggle } = useFavorites(data, place.id);
+  const { favorite, toggle } = useFavorites(place.id);
   const toast = useUiStore(s => s.toast);
   const { addActivityToDay } = useTripMutations();
   const day = useDay(data.days);

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { SEED_DATA as seed } from "@/data/seed";
+import { SEED_DATA as seed } from "../fixtures/trip";
 import { splitCost } from "@/lib/split-cost";
 import { budgetKpi } from "@/lib/selectors";
 import type { Member } from "@/types/travel";

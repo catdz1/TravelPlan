@@ -1,4 +1,4 @@
-import { SEED_DATA } from "../src/data/seed";
+import { INITIAL_PLACES as places, INITIAL_REVIEWS as reviews } from "./catalog-data";
 import { toActivityCategory } from "../src/lib/category-theme";
 import type { ActivityCategory, PlaceCategory } from "../src/types/travel";
 import type { ActivityCategory as DbActivity, PlaceCategory as DbPlace } from "../src/generated/prisma/client";
@@ -13,9 +13,6 @@ const placesByCategory = {
   "Mua sắm": "SHOPPING", "Giải trí": "ENTERTAINMENT",
 } as const satisfies Record<PlaceCategory, DbPlace>;
 
-const { trip, places, reviews, days, activities } = SEED_DATA;
-const tripId = "template-dn-ha-2027";
-const templateId = (id: string) => `${tripId}-${id}`;
 const date = (iso: string) => new Date(iso + "T00:00:00Z");
 
 export const catalog = places.map(p => ({
@@ -35,24 +32,4 @@ export const catalog = places.map(p => ({
 export const catalogReviews = reviews.map(r => ({
   id: r.id, placeId: r.place_id, userId: null, userName: r.user_name,
   userAvatar: r.user_avatar, date: date(r.date), rating: r.rating, comment: r.comment,
-}));
-
-export const template = {
-  id: tripId, slug: "da-nang-hoi-an-mau", isTemplate: true,
-  shareAccess: "PRIVATE", shareToken: null,
-  title: trip.title, coverImageUrl: trip.cover_image_url,
-  startDate: date(trip.start_date), endDate: date(trip.end_date),
-  destination: trip.destination, departureCity: trip.departure_city,
-  totalBudget: trip.total_budget, transportMode: trip.transport_mode,
-  estimatedDistanceKm: trip.estimated_distance_km,
-} as const;
-
-export const templateDays = days.map(d => ({
-  id: templateId(d.id), tripId, dayNumber: d.day_number, date: date(d.date), title: d.title,
-}));
-
-export const templateActivities = activities.map(a => ({
-  id: templateId(a.id), dayId: templateId(a.day_id), placeId: a.place_id,
-  orderIndex: a.order_index, startTime: a.start_time, durationMinutes: a.duration_minutes,
-  title: a.title, cost: a.cost, note: a.note, category: categories[a.category],
 }));

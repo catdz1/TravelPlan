@@ -1,7 +1,7 @@
 import { test, expect } from "vitest";
 import { createHash } from "node:crypto";
 import { randomToken, tokenHash } from "@/server/auth/crypto";
-import { SEED_DATA } from "@/data/seed";
+import { SEED_DATA } from "../fixtures/trip";
 import { expenseSchema, invitationSchema, pendingInvite, transferSchema } from "@/lib/validation/collab";
 import { exportCsv } from "@/lib/export-csv";
 import { publicItinerary } from "@/lib/public-itinerary";

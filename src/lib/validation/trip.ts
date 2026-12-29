@@ -4,7 +4,6 @@ export const dbDate = (iso: string) => new Date(iso + "T00:00:00.000Z");
 export const isoDay = (date: Date) => date.toISOString().slice(0, 10);
 export const dayCount = (start: string, end: string) => (Date.parse(end) - Date.parse(start)) / 86400000 + 1;
 export const shiftDay = (start: string, offset: number) => isoDay(new Date(dbDate(start).getTime() + offset * 86400000));
-export const slug = "da-nang-hoi-an-mau";
 export const covers = ["/images/trips/danang-cover.jpg", "/images/trips/hoi-an.jpg", "/images/trips/heritage.jpg"];
 export const idSchema = z.string().regex(/^[a-zA-Z0-9_-]{1,160}$/, "Mã không hợp lệ.");
 const text = (max: number) => z.string().trim().min(1, "Vui lòng nhập thông tin.").max(max, "Nội dung quá dài.");
@@ -29,8 +28,7 @@ const range = { path: ["endDate"], message: "Ngày về phải từ ngày đi tr
 export const tripSchema = fields.refine(dates, range);
 const nonempty = (obj: object) => Object.keys(obj).length > 0;
 export const patchTrip = fields.partial().refine(nonempty, "Thiếu nội dung thay đổi.").refine(dates, range);
-export const createTrip = fields.partial().extend({ startDate: date, templateSlug: idSchema.optional() })
-  .refine(v => !!v.templateSlug || !!(v.title && v.destination && v.endDate), "Nhập tên chuyến, điểm đến và ngày về.")
+export const createTrip = fields.partial().required({ title: true, destination: true, startDate: true, endDate: true })
   .refine(dates, range);
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Giờ phải có dạng HH:mm.");
 const activity = z.strictObject({

@@ -8,7 +8,7 @@ import { appOrigin } from "../env";
 import { getDb } from "../db";
 import { AuthError } from "../auth/guards";
 import type { Tx } from "../auth/session";
-import { template, placeDto, missing } from "./catalog";
+import { placeDto, missing } from "./catalog";
 
 const tripDto = (t: Trip): TravelState["trip"] => ({
   id: t.id, slug: t.slug, title: t.title, destination: t.destination, cover_image_url: t.coverImageUrl,
@@ -87,31 +87,20 @@ export async function tripDetail(member: TripMember, tx?: Tx) {
 export async function newTrip(userId: string, input: unknown) {
   const v = createTrip.parse(input);
   return getDb().$transaction(async tx => {
-    const source = v.templateSlug ? await template(v.templateSlug, tx) : null;
-    const { startDate } = v;
-    const count = source ? source.days.length : dayCount(startDate, v.endDate!);
-    if (count < 1 || count > 30) throw new AuthError(400, "Chuyến đi cần từ 1 đến 30 ngày.");
-    const endDate = shiftDay(startDate, count - 1);
+    const { startDate, endDate } = v;
+    const count = dayCount(startDate, endDate);
     const data = tripSchema.parse({
-      title: v.title ?? source?.title, destination: v.destination ?? source?.destination,
-      departureCity: v.departureCity ?? source?.departureCity ?? "Chưa xác định",
-      transportMode: v.transportMode ?? source?.transportMode ?? "Chưa xác định",
-      totalBudget: v.totalBudget ?? source?.totalBudget ?? 0, startDate, endDate,
-      estimatedDistanceKm: v.estimatedDistanceKm ?? source?.estimatedDistanceKm ?? 0,
-      coverImageUrl: v.coverImageUrl ?? source?.coverImageUrl ?? covers[0],
+      departureCity: "Chưa xác định", transportMode: "Chưa xác định", totalBudget: 0,
+      estimatedDistanceKm: 0, coverImageUrl: covers[0], ...v,
     });
     return tx.trip.create({
       data: {
         ...data, startDate: dbDate(startDate), endDate: dbDate(endDate),
         slug: "trip-" + randomUUID(), shareAccess: "PRIVATE", shareToken: null,
         members: { create: { userId, role: "OWNER" } },
-        days: { create: Array.from({ length: count }, (_, index) => {
-          const day = source?.days[index];
-          return {
-            dayNumber: index + 1, date: dbDate(shiftDay(startDate, index)), title: day?.title ?? "Ngày " + (index + 1),
-            activities: day ? { create: day.activities } : undefined,
-          };
-        }) },
+        days: { create: Array.from({ length: count }, (_, index) => ({
+          dayNumber: index + 1, date: dbDate(shiftDay(startDate, index)), title: "Ngày " + (index + 1),
+        })) },
       }, select: { id: true, slug: true },
     });
   });

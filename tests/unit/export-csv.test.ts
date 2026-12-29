@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { SEED_DATA as seed } from "@/data/seed";
+import { SEED_DATA as seed } from "../fixtures/trip";
 import { exportCsv } from "@/lib/export-csv";
 
 const report = (description: string) => exportCsv([{ ...seed.expenses[0], description }], seed.members);

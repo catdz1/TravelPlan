@@ -1,4 +1,3 @@
-import { useWorkspace } from "@/components/layout/Workspace";
 import { amountSchema } from "@/lib/validation/collab";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -21,7 +20,7 @@ const schema = z.object({
   payer_id: z.string().min(1, "Chọn người thanh toán."),
   amount: amountSchema,
   status: z.enum(["paid", "pending"]),
-  participant_ids: z.array(z.string()),
+  participant_ids: z.array(z.string()).min(1, "Chọn ít nhất một thành viên."),
 });
 
 export function ExpenseDialog({ expense, date, members, onClose }: {
@@ -29,12 +28,11 @@ export function ExpenseDialog({ expense, date, members, onClose }: {
 }) {
   const { addExpense, updateExpense } = useBudgetMutations();
   const toast = useUiStore(s => s.toast);
-  const { demo } = useWorkspace();
   const { control, register, handleSubmit, formState: { errors } } = useForm<z.infer<typeof schema>>({
-    resolver: zodResolver(demo ? schema : schema.extend({ participant_ids: z.array(z.string()).min(1, "Chọn ít nhất một thành viên.") })),
+    resolver: zodResolver(schema),
     defaultValues: expense ?? {
       date, category: categories[0], payer_id: members.find(m => m.is_current_user)?.id ?? members[0]?.id,
-      status: "paid", participant_ids: demo ? [] : members.map(m => m.id),
+      status: "paid", participant_ids: members.map(m => m.id),
     },
   });
   const onSuccess = () => {
@@ -68,7 +66,7 @@ export function ExpenseDialog({ expense, date, members, onClose }: {
       </FormField>
       <fieldset>
         <legend className="font-semibold">Người cùng chia</legend>
-        <p className="my-2 text-xs text-muted">{demo ? "Để trống để chia đều tất cả thành viên đã tham gia." : "Chọn ít nhất một thành viên đã tham gia."}</p>
+        <p className="my-2 text-xs text-muted">Chọn ít nhất một thành viên đã tham gia.</p>
         <Controller name="participant_ids" control={control} render={({ field }) =>
           <div className="grid grid-cols-2 gap-3">
             {members.map(m => <label key={m.id} className="flex items-center gap-2">

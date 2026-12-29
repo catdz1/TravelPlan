@@ -17,7 +17,6 @@ export function PlaceSummary({ id }: { id: string }) {
   const params = useSearchParams();
   const tripId = params.get("tripId");
   const detail = <Details id={id}/>;
-  if (params.get("mode") === "demo") return <Workspace>{detail}</Workspace>;
   return tripId ? <Workspace id={tripId}>{detail}</Workspace> : detail;
 }
 

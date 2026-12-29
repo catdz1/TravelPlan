@@ -17,7 +17,7 @@ import { downloadExpenses } from "@/lib/export-csv";
 import type { Expense } from "@/types/travel";
 
 export default function Page() {
-  const { data, demo, base, viewer, owner } = useTripState();
+  const { data, base, viewer, owner } = useTripState();
   const [editTrip, setEditTrip] = useState(false);
   const [editing, setEditing] = useState<Expense | "new" | null>(null);
   if (!data) return <Loading />;
@@ -32,7 +32,7 @@ export default function Page() {
           <ChevronRight size={16} /><span className="text-primary">Quản lý Ngân sách</span>
         </div>
         <h1 className="text-[26px] font-bold">Quản lý Ngân sách Chi tiết</h1>
-        {!demo && <p className="text-xs font-semibold text-mint">Đã lưu trên máy chủ</p>}
+        <p className="text-xs font-semibold text-mint">Đã lưu trên máy chủ</p>
         <p className="text-muted">Theo dõi chi tiêu và chia tiền cho {members.length} thành viên đã tham gia · {formatDate(trip.start_date)} – {formatDate(trip.end_date)}</p>
       </div>
       <div className="flex shrink-0 gap-3">

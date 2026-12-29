@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
-import { SEED_DATA } from "../../src/data/seed";
+import { session } from "../fixtures/session";
+import { SEED_DATA } from "../fixtures/trip";
 
 const trip = SEED_DATA.trip.id;
 const base = "/trips/" + trip;
@@ -7,6 +8,7 @@ const token = "a".repeat(64);
 const user = { id: "u", email: "me@example.org", emailVerifiedAt: "2026-01-01", name: "Hà", avatarUrl: "" };
 
 async function mock(page: Page, role = "OWNER") {
+  await session(page);
   const data = structuredClone(SEED_DATA);
   data.members = data.members.filter(m => m.invite_status === "accepted").slice(0, 2);
   data.members.forEach((m, i) => {
@@ -156,8 +158,13 @@ test("Khách chỉ xem lịch trình và được báo khi liên kết hết hi�
       startDate: "2027-01-01", endDate: "2027-01-01", days: [{ title: "Ngày đầu", date: "2027-01-01", dayNumber: 1,
         activities: [{ title: "Đại Nội", startTime: "08:00", durationMinutes: 60 }] }] } });
   });
+  const rsc = await page.request.get("/s/" + token, { headers: { RSC: "1" } });
+  expect(rsc.status()).toBe(200);
+  expect(await rsc.text()).not.toContain(token);
   const response = await page.goto("/s/" + token);
+  expect(response?.status()).toBe(200);
   expect(await response!.text()).not.toContain(token);
+  await expect(page.getByText("Lên kế hoạch chuyến đi riêng của bạn")).toHaveAttribute("href", "/register");
   await expect(page.getByText("Đại Nội")).toBeVisible();
   await expect(page.locator("body")).not.toContainText(/@|Ghi chú|Chi tiêu|Ngân sách/);
   await expect(page.getByRole("button", { name: "In / Lưu PDF" })).toBeVisible();
@@ -165,13 +172,4 @@ test("Khách chỉ xem lịch trình và được báo khi liên kết hết hi�
   expect((await page.goto("/s/invalid"))?.status()).toBe(404);
   await expect(page.getByText("Không tìm thấy lịch trình")).toBeVisible();
   await expect(page.getByText("Về trang chủ")).toBeVisible();
-});
-
-test("Demo độc lập kể cả khi đã đăng nhập", async ({ page }) => {
-  const calls = await mock(page);
-  await page.goto("/demo/budget");
-  await expect(page.getByText("Chia tiền nhóm")).toBeVisible();
-  await page.goto("/demo/share");
-  await expect(page.getByText("Thành viên tham gia", { exact: true })).toBeVisible();
-  expect(calls.filter(path => path.includes("/trips"))).toEqual([]);
 });
