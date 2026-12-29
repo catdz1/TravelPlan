@@ -11,19 +11,19 @@ import "@/components/landing/landing.css";
 
 export default function Home() {
   return <div className="landing bg-white text-base text-navy">
-    <section aria-labelledby="hero" className="coast relative isolate pt-14 pb-4 text-center">
-      <div className="relative mx-auto max-w-[1200px] px-4">
-        <h1 id="hero" className="text-[clamp(50px,4.8vw,74px)] leading-[1.12] font-extrabold tracking-tight max-md:text-4xl">
+    <section aria-labelledby="hero" className="coast relative isolate pt-8 pb-2 text-center sm:pt-9">
+      <div className="relative mx-auto max-w-[864px] px-4">
+        <h1 id="hero" className="text-[clamp(44px,3.1vw,46px)] leading-[1.15] font-extrabold tracking-tight max-md:text-[clamp(30px,6vw,38px)]">
           Mọi hành trình tuyệt vời<br/>
-          <span className="text-primary">đều bắt đầu từ một kế hoạch.</span>
+          <span className="inline-block text-primary">đều bắt đầu từ một kế hoạch.</span>
         </h1>
         <Flight/>
-        <p className="mx-auto mt-5 max-w-[800px] text-[clamp(20px,1.6vw,25px)] leading-[1.5] font-medium text-ink">
+        <p className="mx-auto mt-3 max-w-[540px] text-[15px] sm:text-[14.5px] leading-[1.5] font-medium text-balance text-ink">
           Cùng bạn bè lên lịch trình, khám phá điểm đến và chia tiền<br className="hidden md:block"/> cho cả chuyến đi ngay trên TravelPlan.
         </p>
-        <div className="mt-8 flex flex-wrap justify-center gap-6">
-          <AuthLink href="/register" className="landing-cta w-[300px] bg-primary text-white hover:bg-primary-hover">Bắt đầu miễn phí <ArrowRight/></AuthLink>
-          <a href="#features" className="landing-cta w-[260px] border-2 border-primary bg-white hover:bg-primary-soft">Xem tính năng <ArrowDown className="text-primary"/></a>
+        <div className="mt-5 flex flex-wrap justify-center gap-3 sm:gap-4">
+          <AuthLink href="/register" className="landing-cta w-56 bg-primary sm:w-[200px] text-white hover:bg-primary-hover">Bắt đầu miễn phí <ArrowRight/></AuthLink>
+          <a href="#features" className="landing-cta w-56 border-2 border-primary bg-white hover:bg-primary-soft sm:w-44">Xem tính năng <ArrowDown className="text-primary"/></a>
         </div>
       </div>
       <Preview/>
@@ -32,10 +32,10 @@ export default function Home() {
     <Showcases/>
     <Steps/>
     <FAQ/>
-    <section className="bay relative isolate flex min-h-[350px] flex-col items-center justify-center px-6 text-center text-white">
+    <section className="bay relative isolate flex min-h-60 flex-col items-center justify-center px-6 text-center text-white">
       <h2>Sẵn sàng cho chuyến đi tiếp theo?</h2>
-      <p className="mt-5 text-xl">Biến những ý tưởng du lịch thành một hành trình đáng nhớ cùng TravelPlan.</p>
-      <AuthLink href="/register" className="landing-cta mt-8 bg-white px-8 text-primary hover:bg-primary-soft">Tạo tài khoản miễn phí <ArrowRight/></AuthLink>
+      <p className="mt-3 text-sm">Biến những ý tưởng du lịch thành một hành trình đáng nhớ cùng TravelPlan.</p>
+      <AuthLink href="/register" className="landing-cta mt-5 bg-white px-5 text-primary hover:bg-primary-soft">Tạo tài khoản miễn phí <ArrowRight/></AuthLink>
       <Flight/>
     </section>
     <Footer/>

@@ -3,9 +3,9 @@ import Image from "next/image";
 import { formatCurrency } from "@/lib/format";
 import { activities, members, spent } from "./illustration";
 
-export function Avatar({ index, size = 56 }: { index: number; size?: number }) {
+export function Avatar({ index, size = 36 }: { index: number; size?: number }) {
   return <Image unoptimized alt="" width={size} height={size} src={"/images/avatars/" + members[index][1] + ".jpg"}
-    style={{ width: size, height: size, objectPosition: index === 1 ? "80% center" : index === 3 ? "90% center" : "center" }} className="rounded-full border-[3px] border-white object-cover"/>;
+    style={{ width: size, height: size, objectPosition: index === 1 ? "80% center" : index === 3 ? "90% center" : "center" }} className="rounded-full border-2 border-white object-cover"/>;
 }
 
 export function Ring({ segments }: { segments: { color: string; amount: number }[] }) {
@@ -20,50 +20,52 @@ export function Ring({ segments }: { segments: { color: string; amount: number }
 }
 
 export function RouteMap({ small = false }: { small?: boolean }) {
-  return <div className="relative min-h-60 overflow-hidden rounded-[14px] bg-sightseeing-soft" aria-label="Lộ trình từ Mỹ Khê đến Hội An" role="img">
-    <Image unoptimized fill src="/images/landing/map.svg" alt=""/>
-    {[[55, 17], [43, 50], [30, 82]].map(([x, y], i) =>
-      <span key={x} style={{ left: x + "%", top: y + "%" }}
-        className={"map-marker absolute grid -translate-1/2 place-items-center rounded-full border-white bg-primary font-bold text-white shadow-md " +
-          (small ? "size-6 border-2 text-xs" : "size-[34px] border-[3px] text-lg")}>{i + 1}</span>)}
+  return <div className="route-map grid place-items-center overflow-hidden rounded-xl bg-sightseeing-soft" aria-label="Lộ trình từ Mỹ Khê đến Hội An" role="img">
+    <div className="relative aspect-[5/3]">
+      <Image unoptimized fill src="/images/landing/map.svg" alt=""/>
+      {[[55, 17], [43, 50], [30, 82]].map(([x, y], i) =>
+        <span key={x} style={{ left: x + "%", top: y + "%" }}
+          className={"map-marker absolute grid -translate-1/2 place-items-center rounded-full border-white bg-primary font-bold text-white shadow-md " +
+            (small ? "size-5 border-2 text-xs" : "size-6 border-2 text-xs")}>{i + 1}</span>)}
+    </div>
   </div>;
 }
 
 export function Preview() {
   return <figure aria-label="Minh họa lịch trình Đà Nẵng – Hội An"
-    className="preview landing-window pointer-events-none relative mx-auto mt-[50px] min-h-[480px] w-[79%] max-w-[1180px] p-7 text-left select-none">
-    <div className="flex flex-wrap items-center gap-5 border-b border-border pb-4">
-      <h3 className="text-[clamp(34px,2.5vw,38px)] font-extrabold tracking-tight">Đà Nẵng – Hội An</h3>
-      <span className="rounded-xl bg-seafoam px-4 py-2 font-bold text-pine">4 ngày 3 đêm</span>
-      <div className="ml-auto flex -space-x-3.5">
+    className="preview landing-window pointer-events-none relative mx-auto mt-7 w-[91%] max-w-[992px] p-4 text-left select-none sm:mt-8 lg:w-[calc(100%-160px)] lg:px-5">
+    <div className="flex flex-wrap items-center gap-3 border-b border-border pb-2.5">
+      <h3 className="text-[clamp(22px,1.7vw,26px)] leading-tight font-extrabold tracking-tight max-sm:w-full">Đà Nẵng – Hội An</h3>
+      <span className="rounded-lg bg-seafoam px-2.5 py-1 text-xs font-bold text-pine">4 ngày 3 đêm</span>
+      <div className="ml-auto flex -space-x-2.5">
         {[0, 1, 3].map(i => <Avatar key={i} index={i}/>)}
-        <span className="grid size-14 place-items-center rounded-full border-[3px] border-white bg-primary-soft text-xl font-bold text-primary">+1</span>
+        <span className="grid size-9 place-items-center rounded-full border-2 border-white bg-primary-soft text-sm font-bold text-primary">+1</span>
       </div>
     </div>
-    <div className="mt-5 grid gap-6 lg:grid-cols-[46fr_54fr]">
-      <div className="lg:border-r lg:border-border lg:pr-6">
-        <div className="mb-4 grid grid-cols-4 gap-1 border-b border-border pb-3 text-lg font-semibold text-ink">
-          {[1, 2, 3, 4].map(day => <span key={day} className="grid h-[42px] place-items-center rounded-lg first:bg-primary first:font-bold first:text-white">Ngày {day}</span>)}
+    <div className="mt-3 grid gap-4 lg:grid-cols-[51fr_49fr] lg:gap-x-5">
+      <div className="lg:border-r lg:border-border lg:pr-5">
+        <div className="mb-2.5 grid grid-cols-4 gap-1 border-b border-border pb-1.5 font-semibold text-ink sm:text-[13px]">
+          {[1, 2, 3, 4].map(day => <span key={day} className="grid h-7.5 place-items-center rounded-md first:bg-primary first:font-bold first:text-white">Ngày {day}</span>)}
         </div>
-        <div className="grid gap-3">
+        <div className="grid gap-1.5">
           {activities.map(([time, name, src]) =>
-            <div key={name} className="flex min-h-20 items-center gap-[clamp(8px,1vw,16px)] rounded-xl border border-border px-3 font-bold">
-              <GripVertical className="shrink-0 text-ink/50" size={20}/>
-              <span className="text-[clamp(18px,1.3vw,20px)] tabular-nums">{time}</span>
-              <Image unoptimized alt="" width={116} height={60} src={src} className="h-[60px] w-[clamp(80px,7.6vw,116px)] rounded-[10px] object-cover"/>
-              <span className="text-[clamp(16px,1.2vw,18px)]">{name}</span>
+            <div key={name} className="flex min-h-[52px] items-center gap-2 rounded-lg border border-border px-2 font-bold sm:gap-3 lg:px-3">
+              <GripVertical className="shrink-0 text-ink/50" size={14}/>
+              <span className="tabular-nums sm:text-sm">{time}</span>
+              <Image unoptimized alt="" width={80} height={40} src={src} className="h-10 w-[22%] max-w-20 rounded-md object-cover"/>
+              <span className="sm:text-[13px]">{name}</span>
             </div>)}
         </div>
       </div>
       <RouteMap/>
     </div>
-    <div className="floating-budget landing-float flex items-center gap-5 rounded-[18px] p-5">
-      <div className="w-[90px]">
+    <div className="floating-budget landing-float flex items-center gap-3 rounded-xl p-3.5">
+      <div className="w-15">
         <Ring segments={[{ amount: 50, color: "var(--color-primary)" }, { amount: 29, color: "var(--color-lagoon)" }, { amount: 21, color: "var(--color-apricot)" }]}/>
       </div>
-      <div className="border-l border-border pl-5">
-        <p className="mb-1 text-lg font-medium text-ink">Đã chi tiêu</p>
-        <strong className="text-[28px] font-extrabold tabular-nums">{formatCurrency(spent)}</strong>
+      <div className="border-l border-border pl-3">
+        <p className="mb-0.5 text-[13px] font-medium text-ink">Đã chi tiêu</p>
+        <strong className="text-[19px] font-extrabold tabular-nums">{formatCurrency(spent)}</strong>
       </div>
     </div>
   </figure>;

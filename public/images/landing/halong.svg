@@ -16,7 +16,7 @@
     </g>
   </defs>
   <path fill="url(#sky)" d="M0 0h1600v238H0z"/>
-  <circle fill="#ffe5b2" cx="354" cy="153" r="59"/>
+  <circle fill="#ffe5b2" cx="354" cy="153" r="52"/>
   <g fill="#988d9f"><use href="#ridge" transform="translate(110 238)"/><use href="#ridge" transform="translate(1100 238) scale(-1.5 .78)"/><use href="#ridge" transform="translate(1070 238) scale(1.2 1.5)"/></g>
   <path fill="url(#water)" d="M0 238h1600v152H0z"/>
   <path fill="url(#ripples)" d="M0 238h1600v152H0z"/>
@@ -26,17 +26,17 @@
     <use href="#island" transform="translate(1290 252) scale(-.7 .78)"/>
   </g>
   <g fill="#28546b">
-    <use href="#island" transform="translate(50 269) scale(1.31 1.16)"/>
-    <use href="#island" transform="translate(1500 280) scale(-1.7 1.4)"/>
+    <use href="#island" transform="translate(36 263) scale(1.31 .98)"/>
+    <use href="#island" transform="translate(1550 266) scale(-1.7 1.07)"/>
     <use href="#boat" transform="translate(1090 272) scale(.4)"/>
   </g>
   <g fill="#113c4c">
-    <use href="#island" transform="translate(195 321) scale(-1.82 2)"/>
-    <use href="#island" transform="translate(1414 313) scale(1.7 1.95)"/>
-    <use href="#boat" transform="translate(315 332) scale(.86)"/>
+    <path d="M0 176l18-12 9-24 15-7 8-19 21-4 9 12 14 2 10 26 5 41 10-8 13 3 8 24 11 4 14 42 21 13 30 10H0z"/>
+    <path d="M1600 162l-16 5-9-18-10-4-8-28-24-6-11 15-13 4-6 33-12 12-7 42-14-17-16 3-8 31-21 8-13 23-38 12h226z"/>
+    <use href="#boat" transform="translate(315 282) scale(.62)"/>
   </g>
   <g fill="#184056" opacity=".45">
-    <use href="#island" transform="translate(195 321) scale(-1.82 -1)"/>
-    <use href="#island" transform="translate(1414 313) scale(1.7 -.8)"/>
+    <path d="M0 279h216l-56 8 18 5-77 7 45 6-89 7 26 5-83 6z"/>
+    <path d="M1600 277h-226l72 9-35 6 88 9-39 5 91 5-34 7 83 4z"/>
   </g>
 </svg>

@@ -29,19 +29,19 @@ const showcases = [
 export function Showcases() {
   return showcases.map(({ Icon, label, tone, heading, body, checks, link, Illustration }, i) =>
     <section key={label} className={i === 1 ? "bg-white" : "bg-canvas"}>
-      <div className={"landing-wrap flex flex-col items-center justify-between gap-y-12 " + (i === 1 ? "lg:flex-row-reverse" : "lg:flex-row")}>
-        <div className="lg:w-[40%]">
-          <div className={"inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-bold tracking-wide " + tone}><Icon size={18}/>{label}</div>
-          <h2 className="my-4">{heading}</h2>
-          <p className="text-base leading-relaxed text-ink">{body}</p>
-          <ul className="my-5 space-y-2.5">
-            {checks.map(text => <li key={text} className="flex items-center gap-3 font-medium">
-              <CheckCircle2 size={20} className="shrink-0 text-teal-600"/>{text}
+      <div className={"landing-wrap flex flex-col items-center justify-between gap-x-12 gap-y-8 " + (i === 1 ? "lg:flex-row-reverse" : "lg:flex-row")}>
+        <div className="lg:w-[40%] lg:max-w-[480px]">
+          <div className={"inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-xs font-bold tracking-wide " + tone}><Icon size={16}/>{label}</div>
+          <h2 className="my-2.5">{heading}</h2>
+          <p className="leading-normal text-pretty text-ink">{body}</p>
+          <ul className="my-3 space-y-1.5">
+            {checks.map(text => <li key={text} className="flex items-center gap-2 font-medium">
+              <CheckCircle2 size={16} className="shrink-0 text-teal-600"/>{text}
             </li>)}
           </ul>
-          <AuthLink className="inline-flex items-center gap-3 text-lg font-bold text-primary hover:underline" href="/register">{link}<ArrowRight size={21}/></AuthLink>
+          <AuthLink className="inline-flex items-center gap-2 text-sm font-bold text-primary hover:underline" href="/register">{link}<ArrowRight size={16}/></AuthLink>
         </div>
-        <figure aria-label={"Minh họa " + label.toLowerCase()} className="pointer-events-none relative w-full max-w-[680px] text-sm select-none lg:w-[55%]">
+        <figure aria-label={"Minh họa " + label.toLowerCase()} className="pointer-events-none relative w-full max-w-[616px] text-xs select-none lg:w-[54%]">
           <Illustration/>
         </figure>
       </div>
