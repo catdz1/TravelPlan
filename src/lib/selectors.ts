@@ -14,6 +14,18 @@ export const totalDestinations = (items: Activity[]) => new Set(items.map(a => a
 export const estimatedCost = (items: Activity[]) => items.reduce((sum, a) => sum + a.cost, 0);
 export const totalSpent = (expenses: Expense[]) => expenses.reduce((sum, e) => sum + e.amount, 0);
 
+// Danh sách đã được daySummary lọc và sắp xếp theo ngày.
+export function duplicateActivityIds(items: Activity[]) {
+  const seen = new Set<string>();
+  const duplicates = new Set<string>();
+  for (const item of items) {
+    if (!item.place_id) continue;
+    if (seen.has(item.place_id)) duplicates.add(item.id);
+    seen.add(item.place_id);
+  }
+  return duplicates;
+}
+
 export function daySummary(dayId: string, activities: Activity[]) {
   const items = activities.filter(a => a.day_id === dayId).sort((a, b) => a.order_index - b.order_index);
   return {

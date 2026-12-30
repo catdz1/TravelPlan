@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useQuery } from "@tanstack/react-query";
-import { Map as MapIcon } from "lucide-react";
+import { Clock, Map as MapIcon, Route } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { estimateRoute, getRoute } from "@/lib/geo";
@@ -44,17 +44,17 @@ export function RoutePanel({ items, places, selected, select }: {
     },
   });
   const route = data ?? estimateRoute(points);
-  return <Card className="flex h-[480px] min-w-0 flex-col overflow-hidden md:col-span-2 lg:sticky lg:top-20 lg:col-span-1 lg:h-full">
-    <div className="space-y-3 border-b border-border p-4">
+  return <Card className="flex h-[420px] min-h-0 min-w-0 flex-col overflow-hidden lg:h-auto">
+    <div className="space-y-2.5 border-b border-border p-3.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-base font-semibold"><MapIcon size={19} className="text-primary" />Bản đồ lộ trình</h2>
+        <h2 className="flex items-center gap-2 text-base font-bold"><MapIcon size={19} className="text-primary" />Bản đồ lộ trình</h2>
         {stops.length > 1 && <Badge tone={route.isEstimated ? "warning" : "success"}>
           {route.isEstimated ? "Ước lượng (Haversine)" : "Đường bộ (OSRM)"}
         </Badge>}
       </div>
-      {stops.length > 1 ? <div className="grid grid-cols-2 gap-2 text-xs text-muted">
-        <p>Tổng quãng đường<strong className="mt-1 block text-base text-text">{formatDistance(route.distanceKm)}</strong></p>
-        <p>Thời gian di chuyển<strong className="mt-1 block text-base text-text">{formatDuration(route.durationMinutes)}</strong></p>
+      {stops.length > 1 ? <div className="grid grid-cols-2 gap-2 text-[13px] text-ink">
+        <p><Route size={16} className="mr-1 inline text-primary"/>Tổng quãng đường<strong className="mt-1 block text-base text-text">{formatDistance(route.distanceKm)}</strong></p>
+        <p><Clock size={16} className="mr-1 inline text-primary"/>Thời gian di chuyển<strong className="mt-1 block text-base text-text">{formatDuration(route.durationMinutes)}</strong></p>
       </div> : <p className="text-sm text-muted">Cần ít nhất 2 địa điểm có tọa độ để vẽ lộ trình</p>}
     </div>
     <RouteMap stops={stops} route={route} selected={selected} select={select} />

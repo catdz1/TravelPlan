@@ -215,3 +215,84 @@ test("Khám phá giữ chuyến hiện tại khi xem chi tiết và thêm vào g
   await expect(cart.getByText("Chưa có địa điểm nào")).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test("Lịch trình 1280×720 cuộn trong cột và cho phép trùng địa điểm trong ngày", async ({ page }) => {
+  const errors = await setup(page, true);
+  const activities: typeof SEED_DATA.activities = [];
+  const base = "**/api/trips/latest";
+  await page.route("https://router.project-osrm.org/**", route => route.fulfill({ json: { routes: [] } }));
+  await page.route(base, route => route.fulfill({ json: {
+    ...SEED_DATA, role: "EDITOR", activities, trip: { ...SEED_DATA.trip, id: "latest" },
+  } }));
+  await page.route(base + "/activities", route => {
+    const body = route.request().postDataJSON();
+    expect(route.request().method()).toBe("POST");
+    expect(body.placeId).toBe(place.id);
+    const item = {
+      id: "added-" + activities.length, day_id: body.dayId, place_id: body.placeId, title: body.title,
+      start_time: body.startTime, duration_minutes: body.durationMinutes, note: body.note,
+      cost: body.cost, category: body.category.toLowerCase(),
+      order_index: activities.filter(a => a.day_id === body.dayId).length + 1,
+    };
+    activities.push(item);
+    return route.fulfill({ json: item });
+  });
+  await page.route(base + "/activities/added-0", route => {
+    expect(route.request().method()).toBe("DELETE");
+    activities.shift();
+    return route.fulfill({ json: {} });
+  });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/workspace/itinerary");
+  const planner = page.locator("#planner");
+  const suggestions = planner.locator("section").filter({ hasText: "Địa điểm gợi ý" });
+  await expect(suggestions.locator("img")).toHaveCount(SEED_DATA.places.length);
+  await expect(planner.locator("section")).toHaveCount(3);
+  const height = () => page.evaluate(() => document.documentElement.scrollHeight);
+  expect(await height()).toBeLessThanOrEqual(722);
+
+  const add = suggestions.getByRole("button", { name: "Thêm " + place.name, exact: true });
+  const cards = planner.getByRole("article");
+  const warning = planner.getByText("Trùng trong ngày");
+  await add.click();
+  await expect(cards).toHaveCount(1);
+  await expect(warning).toHaveCount(0);
+  await add.click();
+  await expect(cards).toHaveCount(2);
+  await expect(cards.locator("img")).toHaveCount(2);
+  await expect(warning).toBeVisible();
+  expect(await height()).toBeLessThanOrEqual(722);
+  expect(await planner.evaluate(el => Array.from(el.querySelectorAll("section > div"))
+    .filter(column => getComputedStyle(column).overflowY === "auto").length)).toBe(2);
+  expect(activities.map(a => a.day_id)).toEqual([SEED_DATA.days[0].id, SEED_DATA.days[0].id]);
+  await page.reload();
+  await expect(warning).toBeVisible();
+  await planner.getByRole("button", { name: /^Ngày 2 / }).click();
+  await expect(warning).toHaveCount(0);
+  await add.click();
+  await expect(cards).toHaveCount(1);
+  await expect(warning).toHaveCount(0);
+  await planner.getByRole("button", { name: /^Ngày 1 / }).click();
+  await expect(warning).toBeVisible();
+  await cards.first().getByRole("button", { name: "Xóa " + place.name }).click();
+  await page.getByRole("button", { name: "Xác nhận xóa" }).click();
+  await expect(cards).toHaveCount(1);
+  await expect(warning).toHaveCount(0);
+  expect(await height()).toBeLessThanOrEqual(722);
+  expect(errors).toEqual([]);
+});
+
+test("Lịch trình chỉ xem có hai cột và không có hành động chỉnh sửa", async ({ page }) => {
+  await setup(page, true);
+  await page.route("https://router.project-osrm.org/**", route => route.fulfill({ json: { routes: [] } }));
+  await page.route("**/api/trips/latest", route => route.fulfill({ json: {
+    ...SEED_DATA, role: "VIEWER", trip: { ...SEED_DATA.trip, id: "latest" },
+  } }));
+  await page.goto("/workspace/itinerary");
+  const planner = page.locator("#planner");
+  await expect(planner.locator("section")).toHaveCount(2);
+  await expect(planner.getByText("Ước lượng (Haversine)")).toBeVisible();
+  await expect(planner.getByRole("article").first()).toBeVisible();
+  await expect(planner.getByRole("button", { name: /^(Thêm |Xóa |Sửa |Sắp xếp |Kéo |Hoạt động tự tạo)/ })).toHaveCount(0);
+  await expect(planner.locator("article input:not([readonly])")).toHaveCount(0);
+});

@@ -1,23 +1,22 @@
-/* Giữ thanh điều hướng dùng chung trong khung nhìn hẹp của trình lập lịch. */
-@media screen and (max-width: 1023px) {
-  body:has(header a[href$="/itinerary"][aria-current]) header > div:first-child {
-    height: auto;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    padding: 0.5rem 0.75rem 0;
+/* Chỉ chia chiều cao khi đang mở lịch trình. Navbar và thông báo xác minh
+   giữ chiều cao tự nhiên, hai danh sách cuộn trong phần còn lại. */
+@media screen and (min-width: 64rem) {
+  body:has(#planner) {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
   }
-  body:has(header a[href$="/itinerary"][aria-current]) header nav {
-    order: 3;
-    width: 100%;
-    overflow-x: auto;
-    height: 2.25rem;
+
+  body:has(#planner) > header {
+    flex-shrink: 0;
   }
-  body:has(header a[href$="/itinerary"][aria-current]) header label {
-    display: none;
+
+  main:has(#planner) {
+    flex: 1;
+    min-height: 480px;
   }
-}
-@media screen and (max-width: 480px) {
-  body:has(header a[href$="/itinerary"][aria-current]) header > div:first-child > div { gap: 0.5rem; }
-  body:has(header a[href$="/itinerary"][aria-current]) header > div:first-child > div > button:first-of-type { padding: 0.5rem; }
-  body:has(header a[href$="/itinerary"][aria-current]) header > div:first-child > div > span { display: none; }
+
+  #planner {
+    height: 100%;
+  }
 }

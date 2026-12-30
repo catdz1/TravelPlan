@@ -21,7 +21,10 @@ function fit(map: Map, coords: [number, number][]) {
   }
   const bounds = new LngLatBounds();
   for (const pair of coords) bounds.extend(pair);
-  map.fitBounds(bounds, { padding: 55, maxZoom: 15, duration: 0 });
+  // Chừa chỗ cho nguồn bản đồ có thể xuống hai dòng trên màn hình hẹp.
+  map.fitBounds(bounds, {
+    padding: { top: 50, right: 64, bottom: 84, left: 50 }, maxZoom: 15, duration: 0,
+  });
 }
 
 function content(stop: Stop) {
@@ -143,7 +146,7 @@ export default function RouteMap({ stops, route, selected, select }: RouteMapPro
     return () => { popup.remove(); };
   }, [map, current, coords]);
 
-  if (unsupported) return <div className="space-y-3 p-4">
+  if (unsupported) return <div className="space-y-3 overflow-y-auto p-4">
     <p>Trình duyệt không thể hiển thị bản đồ. Các điểm theo thứ tự di chuyển</p>
     {stops.map(s => <button key={s.id} className="block text-left text-primary" onClick={() => { select(s.id); showCard(s.id); }}>
       {s.order_index}. {s.title}
@@ -153,7 +156,7 @@ export default function RouteMap({ stops, route, selected, select }: RouteMapPro
   return <div className="relative min-h-0 flex-1 bg-primary-soft">
     <div ref={container} className="absolute! inset-0 text-primary" />
     {offline && <button onClick={() => setOffline(false)} className="absolute top-2 left-2 rounded-lg bg-card p-2 text-xs text-primary">Thiếu bản đồ nền · Thử lại</button>}
-    <div className="absolute right-3 bottom-10 flex flex-col divide-y divide-border rounded-lg border border-border bg-card shadow-sm [&_button]:p-2">
+    <div className="absolute right-3 bottom-16 flex flex-col divide-y divide-border rounded-lg border border-border bg-card shadow-sm [&_button]:p-2">
       <button aria-label="Phóng to" onClick={() => map?.zoomIn()}><Plus size={18} /></button>
       <button aria-label="Thu nhỏ" onClick={() => map?.zoomOut()}><Minus size={18} /></button>
       <button aria-label="Căn vừa lộ trình" onClick={() => { select(null); if (map) fit(map, route.coordinates.concat(JSON.parse(pins))); }}><Scan size={18} /></button>
