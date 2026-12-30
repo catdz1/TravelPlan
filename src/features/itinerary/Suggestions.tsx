@@ -36,8 +36,8 @@ function Suggestion({ place, add }: { place: Place; add: (place: Place) => void 
   </div>;
 }
 
-export function Suggestions({ places, add, create }: {
-  places: Place[]; add: (place: Place) => void; create: () => void;
+export function Suggestions({ disabled, places, add, create }: {
+  disabled: boolean; places: Place[]; add: (place: Place) => void; create: () => void;
 }) {
   const [city, setCity] = useState("");
   const [query, setQuery] = useState("");
@@ -45,7 +45,7 @@ export function Suggestions({ places, add, create }: {
   const results = places.filter(p => (!city || city === p.city) && (!category || category === p.expense_category)
     && [p.name, p.full_address].some(s => s.toLocaleLowerCase("vi").includes(query.trim().toLocaleLowerCase("vi"))));
 
-  return <Card className="flex min-h-0 min-w-0 flex-col overflow-hidden">
+  return <Card inert={disabled} className="flex min-h-0 min-w-0 flex-col overflow-hidden">
     <div className="space-y-2.5 border-b border-border p-3">
       <div className="flex flex-wrap items-center justify-between gap-1">
         <h2 className="text-base font-bold">Địa điểm gợi ý</h2>

@@ -321,6 +321,7 @@ test("Lịch trình chỉ xem có hai cột và không có hành động chỉnh
   await expect(planner.getByText("Ước lượng (Haversine)")).toBeVisible();
   await expect(planner.getByRole("article").first()).toBeVisible();
   await expect(planner.getByRole("button", { name: /^(Thêm |Xóa |Sửa |Sắp xếp |Kéo |Hoạt động tự tạo)/ })).toHaveCount(0);
+  await expect(planner.getByRole("status").filter({ hasText: /Đã lưu|Đang lưu|Lưu thất bại/ })).toHaveCount(0);
   await expect(planner.locator("article input:not([readonly])")).toHaveCount(0);
 });
 
@@ -357,4 +358,91 @@ test("Tổng quan dùng cùng quãng đường với Lịch trình và chỉ c�
   await expect(card).toContainText("Khoảng cách tự nhập");
   await expect(card).toContainText("123 km");
   expect(errors).toEqual([]);
+});
+
+test("Chèn nguyên tử, thử lại và cập nhật cảnh báo giờ", async ({ page }) => {
+  await setup(page, true);
+  const base = "**/api/trips/latest";
+  const items = SEED_DATA.activities.slice(0, 2).map((a, index) => ({
+    ...a, id: index ? "second" : "first", day_id: SEED_DATA.days[0].id, order_index: index + 1,
+    start_time: index ? "22:30" : "23:00", duration_minutes: index ? 60 : 90,
+  }));
+  const requests: string[] = [];
+  let release!: () => void;
+  const response = new Promise<void>(resolve => { release = resolve; });
+  await page.route("https://router.project-osrm.org/**", r => r.fulfill({ json: { routes: [] } }));
+  await page.route(base, r => r.fulfill({ json: {
+    ...SEED_DATA, role: "EDITOR", activities: items, trip: { ...SEED_DATA.trip, id: "latest" },
+  } }));
+  await page.route(base + "/activities/*", r => {
+    expect(r.request().method()).toBe("PATCH");
+    const item = items.find(a => r.request().url().endsWith("/" + a.id))!;
+    item.start_time = r.request().postDataJSON().startTime;
+    return r.fulfill({ json: item });
+  });
+  await page.route(base + "/activities", async r => {
+    const body = r.request().postDataJSON();
+    expect(body.beforeActivityId).toBe("second");
+    expect(body.requestId).toBeTruthy();
+    requests.push(body.requestId);
+    if (requests.length === 1) {
+      await response;
+      return r.fulfill({ status: 409, json: { message: "Vị trí chèn đã thay đổi. Hãy tải lại lịch trình." } });
+    }
+    if (requests.length === 2) {
+      items[1].order_index = 3;
+      items.splice(1, 0, { ...items[0], id: "created", title: body.title, place_id: body.placeId,
+        start_time: body.startTime, duration_minutes: body.durationMinutes, order_index: 2 });
+      return r.abort("connectionreset");
+    }
+    return r.fulfill({ json: items[1] });
+  });
+  const planner = page.locator("#planner");
+  const cards = planner.getByRole("article");
+  const status = planner.getByRole("status").filter({ hasText: /Đã lưu|Đang lưu|Lưu thất bại/ });
+  const capture = async (name: string) => {
+    if (process.env.ITINERARY_SHOTS) await page.screenshot({
+      path: "output/playwright/itinerary-batch2-" + name + ".png", fullPage: name === "390x844",
+    });
+  };
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/workspace/itinerary");
+  await expect(cards).toHaveCount(2);
+  await expect(planner.getByText("Giờ đảo thứ tự")).toBeVisible();
+  await expect(planner.getByText("Trùng lịch", { exact: true })).toHaveCount(2);
+  await expect(planner.getByText("Vượt ngày")).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  await capture("1440x900");
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await capture("390x844");
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const height = await page.evaluate(() => document.documentElement.scrollHeight);
+  expect(height).toBeLessThanOrEqual(720);
+  if (process.env.ITINERARY_SHOTS) console.log("scrollHeight", height);
+  await capture("1280x720");
+  const drag = planner.getByRole("button", { name: "Kéo " + place.name });
+  await drag.dragTo(cards.nth(1), { targetPosition: { x: 60, y: 30 }, steps: 12 });
+  await expect(status).toHaveText("Đang lưu...");
+  release();
+  await expect(status).toHaveText("Lưu thất bại");
+  await expect(cards).toHaveCount(2);
+  expect(requests).toHaveLength(1);
+  await capture("failed");
+  const retry = planner.getByRole("button", { name: "Thử lại" });
+  await retry.click();
+  await expect(planner.getByText("Kiểm tra kết nối mạng.")).toBeVisible();
+  await retry.click();
+  await expect(status).toHaveText("Đã lưu");
+  expect(requests).toEqual([requests[0], requests[0], requests[0]]);
+  await expect(cards).toHaveCount(3);
+  await expect(cards.nth(1)).toHaveId("activity-created");
+  for (const [i, time] of ["08:30", "10:00", "18:00"].entries()) {
+    const field = cards.nth(i).getByLabel(/^Giờ bắt đầu/);
+    await field.fill(time);
+    await field.press("Enter");
+    await expect.poll(() => items[i].start_time).toBe(time);
+    await expect(status).toHaveText("Đã lưu");
+  }
+  await expect(planner.getByText(/Giờ đảo thứ tự|Trùng lịch|Vượt ngày/)).toHaveCount(0);
 });

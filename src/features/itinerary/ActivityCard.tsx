@@ -14,6 +14,7 @@ interface Props {
   item: Activity;
   place?: Place;
   duplicate: boolean;
+  warnings: string[];
   selected: boolean;
   focus: () => void;
   edit: () => void;
@@ -21,7 +22,7 @@ interface Props {
   save: (patch: Partial<Fields>) => void;
 }
 
-export function ActivityCard({ item, place, duplicate, selected, focus, edit, remove, save }: Props) {
+export function ActivityCard({ item, place, duplicate, warnings, selected, focus, edit, remove, save }: Props) {
   const { viewer, placeUrl } = useWorkspace();
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } =
     useSortable({ disabled: viewer, id: item.id, data: { label: item.title } });
@@ -86,6 +87,7 @@ export function ActivityCard({ item, place, duplicate, selected, focus, edit, re
         </h3>
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge className={theme.badge + " px-2! py-0.5!"}>{theme.label}</Badge>
+          {warnings.map(label => <Badge key={label} tone="warning">{label}</Badge>)}
           {duplicate && <Badge tone="warning">Trùng trong ngày</Badge>}
         </div>
       </div>

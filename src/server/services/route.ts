@@ -54,7 +54,7 @@ async function execute(route: Route, request: Request, params: Params) {
     if (route === "notes" || route === "checklist") {
       return packing(tx, member, route, method, body, params.noteId ?? params.itemId);
     }
-    return activities(tx, trip, params.activityId ? method : route, body, params.activityId);
+    return activities(tx, trip, params.activityId ? method : route, body, params.activityId, user.id);
   });
 }
 

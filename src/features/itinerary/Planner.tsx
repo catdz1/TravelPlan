@@ -5,6 +5,9 @@ import {
 } from "@dnd-kit/core";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { Clock, ListOrdered, Plus, Wallet } from "lucide-react";
+import { interval, timeWarnings } from "@/lib/activity-time";
+import { usePlannerSave } from "./usePlannerSave";
+import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Modal } from "@/components/ui/Modal";
@@ -35,9 +38,9 @@ const collisions: CollisionDetection = args => {
 };
 
 function nextTime(last?: Activity) {
-  if (!last) return "08:00";
-  const [h,m] = last.start_time.split(":").map(Number);
-  const minutes = Math.min(1439, h * 60 + m + last.duration_minutes);
+  const span = last && interval(last);
+  if (!span) return "08:00";
+  const minutes = Math.min(1439, span.end);
   return [Math.floor(minutes / 60), minutes % 60].map(n => String(n).padStart(2, "0")).join(":");
 }
 
@@ -55,12 +58,14 @@ export function Planner({ data }: { data: TravelState }) {
   const [dragging, setDragging] = useState("");
   const list = useRef<HTMLDivElement>(null);
   const { addActivityToDay, updateActivity, reorderDayActivities, removeActivity } = useTripMutations();
+  const { save, status, message, retry } = usePlannerSave();
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
   if (!day) return <p>Chuyến đi chưa có ngày nào.</p>;
   const { items, durationMinutes, cost } = daySummary(day.id, data.activities);
+  const warnings = timeWarnings(items);
   const duplicates = duplicateActivityIds(items);
   const places = new Map(data.places.map(place => [place.id, place]));
   const ids = items.map(a => a.id);
@@ -68,32 +73,32 @@ export function Planner({ data }: { data: TravelState }) {
 
   function add(place: Place, before?: string) {
     const index = before ? ids.indexOf(before) : -1;
-    addActivityToDay.mutate({
-      day_id: day.id, place_id: place.id, title: place.name, category: toActivityCategory(place.expense_category),
-      start_time: index >= 0 ? nextTime(items[index - 1]) : time,
-      duration_minutes: place.suggested_duration_minutes, note: "",
-      cost: place.ticket_price * acceptedMembers(data.members).length,
-    }, {
-      onSuccess: item => {
-        if (index >= 0) reorderDayActivities.mutate({ dayId: day.id, ids: arrayMove([...ids, item.id], ids.length, index) });
-        toast("Đã thêm " + place.name + " vào Ngày " + day.day_number + ".");
-        requestAnimationFrame(() => document.getElementById("activity-" + item.id)?.scrollIntoView({ block: "nearest" }));
-      },
-    });
+    const requestId = crypto.randomUUID();
+    save(async () => {
+      const item = await addActivityToDay.mutateAsync({
+        requestId, beforeActivityId: before,
+        day_id: day.id, place_id: place.id, title: place.name, category: toActivityCategory(place.expense_category),
+        start_time: index >= 0 ? nextTime(items[index - 1]) : time,
+        duration_minutes: place.suggested_duration_minutes, note: "",
+        cost: place.ticket_price * acceptedMembers(data.members).length,
+      });
+      toast("Đã thêm " + place.name + " vào Ngày " + day.day_number + ".");
+      requestAnimationFrame(() => document.getElementById("activity-" + item.id)?.scrollIntoView({ block: "nearest" }));
+    }, true);
   }
 
   function drop({ active, over }: DragEndEvent) {
     setDragging("");
     if (!over || active.id === over.id) return;
     if (active.data.current?.place) {
-      add(active.data.current.place, String(over.id));
+      add(active.data.current.place, over.id === "append" ? undefined : String(over.id));
       return;
     }
     const from = ids.indexOf(String(active.id));
     const to = over.id === "append" ? ids.length - 1 : ids.indexOf(String(over.id));
     if (from >= 0 && to >= 0 && from !== to) {
       setSelected(null);
-      reorderDayActivities.mutate({ dayId: day.id, ids: arrayMove(ids, from, to) });
+      save(() => reorderDayActivities.mutateAsync({ dayId: day.id, ids: arrayMove(ids, from, to) }));
     }
   }
 
@@ -112,14 +117,26 @@ export function Planner({ data }: { data: TravelState }) {
     <div className={`grid min-h-0 grid-cols-1 gap-3 lg:flex-1 lg:grid-rows-[minmax(0,1fr)] xl:gap-4 ${viewer
       ? "lg:grid-cols-2"
       : "lg:grid-cols-[minmax(280px,29fr)_minmax(380px,40fr)_minmax(0,31fr)]"}`}>
-      {!viewer && <Suggestions places={data.places} add={add} create={() => setCustom(true)} />}
+      {!viewer && <Suggestions disabled={status !== "saved"} places={data.places} add={add} create={() => setCustom(true)} />}
       <Card className="flex min-h-0 min-w-0 flex-col overflow-hidden">
         <div className="space-y-2.5 border-b border-border p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-base font-bold">Lịch trình theo ngày</h2>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <h2 className="text-base font-bold">Lịch trình theo ngày</h2>
+              {!viewer && <span role="status">
+                <Badge tone={status === "failed" ? "error" : status === "saving" ? "info" : "success"}>
+                  {status === "failed" ? "Lưu thất bại" : status === "saving" ? "Đang lưu..." : "Đã lưu"}
+                </Badge>
+              </span>}
+            </div>
             <input type="search" aria-label="Tìm hoạt động" placeholder="Tìm hoạt động" value={keyword} onChange={e => setKeyword(e.target.value)}
-              className="h-9 w-full rounded-lg border border-border bg-canvas px-3 text-[13px] sm:w-40"/>
+              className="h-9 w-full rounded-lg border border-border bg-canvas px-3 text-[13px] sm:w-32 xl:w-40"/>
           </div>
+          {!viewer && status === "failed" && <div role="alert" className="flex items-center gap-2 text-xs text-danger">
+            <span className="min-w-0 flex-1 wrap-anywhere">{message}</span>
+            <button className="font-semibold underline" onClick={retry}>Thử lại</button>
+            <button className="font-semibold underline" onClick={() => window.location.reload()}>Tải lại</button>
+          </div>}
           <div className="flex gap-1 overflow-x-auto rounded-lg bg-surface-low p-1">
             {data.days.map(d => <button key={d.id} aria-pressed={d.id === day.id}
               className="flex-1 rounded-md px-1.5 py-1.5 text-[13px] font-semibold whitespace-nowrap text-ink aria-pressed:bg-card aria-pressed:text-primary"
@@ -133,12 +150,12 @@ export function Planner({ data }: { data: TravelState }) {
             <div className="flex items-center gap-1.5"><Wallet className="hidden sm:block" size={17} /><span>Chi phí ngày<strong className="block">{formatCurrency(cost)}</strong></span></div>
           </div>
         </div>
-        <div ref={list} className="min-h-0 space-y-2.5 p-2.5 lg:flex-1 lg:overflow-y-auto">
+        <div inert={status === "failed"} ref={list} className="min-h-0 space-y-2.5 p-2.5 lg:flex-1 lg:overflow-y-auto">
           <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-            {items.map(item => <div key={item.id} className={search && ![item.title,item.note].join(" ").toLowerCase().includes(search) ? "opacity-40" : ""}>
-              <ActivityCard item={item} place={item.place_id ? places.get(item.place_id) : undefined}
+            {items.map((item, index) => <div key={item.id} className={search && ![item.title,item.note].join(" ").toLowerCase().includes(search) ? "opacity-40" : ""}>
+              <ActivityCard warnings={warnings[index]} item={item} place={item.place_id ? places.get(item.place_id) : undefined}
                 duplicate={duplicates.has(item.id)} edit={() => setEditing(item)} selected={selected === item.id} focus={() => setSelected(item.place_id ? item.id : null)}
-                remove={() => setDeleting(item)} save={patch => updateActivity.mutate({ id: item.id, patch })} />
+                remove={() => setDeleting(item)} save={patch => save(() => updateActivity.mutateAsync({ id: item.id, patch }))} />
             </div>)}
           </SortableContext>
           {!viewer && <DropZone number={day.day_number} />}
@@ -147,15 +164,32 @@ export function Planner({ data }: { data: TravelState }) {
       <RoutePanel items={items} places={data.places} selected={selected} select={setSelected} />
     </div>
     <DragOverlay dropAnimation={null}>{dragging && <div className="rounded-xl border border-primary bg-card p-4 font-semibold text-primary shadow-md">{dragging}</div>}</DragOverlay>
-    {editing && !viewer && <CustomActivity day={day} time={time} item={editing} close={() => setEditing(undefined)} />}
-    {custom && !viewer && <CustomActivity day={day} time={time} close={() => setCustom(false)} />}
+    {editing && !viewer && <CustomActivity day={day} time={time} item={editing} submit={patch => {
+      save(async () => {
+        await updateActivity.mutateAsync({ id: editing.id, patch });
+        toast("Đã cập nhật hoạt động.");
+      });
+      setEditing(undefined);
+    }} close={() => setEditing(undefined)} />}
+    {custom && !viewer && <CustomActivity day={day} time={time} submit={values => {
+      const requestId = crypto.randomUUID();
+      if (save(async () => {
+        await addActivityToDay.mutateAsync({ ...values, day_id: day.id, place_id: null, requestId });
+        toast("Đã thêm hoạt động tự tạo.");
+      }, true)) setCustom(false);
+    }} close={() => setCustom(false)} />}
     {deleting && !viewer && <Modal open title="Xóa hoạt động" onClose={() => setDeleting(undefined)}>
       <p>Bạn muốn xóa “{deleting.title}” khỏi Ngày {day.day_number}?</p>
       <div className="mt-6 flex justify-end gap-4">
         <button onClick={() => setDeleting(undefined)}>Hủy</button>
-        <Button className="bg-danger!" onClick={() => removeActivity.mutate(deleting.id, {
-          onSuccess: () => { setDeleting(undefined); setSelected(null); toast("Đã xóa hoạt động."); },
-        })}>Xác nhận xóa</Button>
+        <Button className="bg-danger!" onClick={() => {
+          save(async () => {
+            await removeActivity.mutateAsync(deleting.id);
+            setSelected(null);
+            toast("Đã xóa hoạt động.");
+          });
+          setDeleting(undefined);
+        }}>Xác nhận xóa</Button>
       </div>
     </Modal>}
   </DndContext>;

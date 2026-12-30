@@ -37,7 +37,7 @@ const activity = z.strictObject({
   durationMinutes: z.int().min(1).max(1440), cost: money.default(0), note: z.string().max(4000).default(""),
   category: z.enum(["ACCOMMODATION", "FOOD", "TRANSPORT", "SIGHTSEEING", "SHOPPING"]),
 });
-export const addActivity = activity.extend({ dayId: idSchema });
+export const addActivity = activity.extend({ dayId: idSchema, beforeActivityId: idSchema.optional(), requestId: z.uuid().optional() });
 export const patchActivity = activity.extend({ cost: money, note: z.string().max(4000) }).partial().refine(nonempty);
 const ids = z.array(idSchema).min(1).max(500).refine(v => new Set(v).size === v.length, "Danh sách bị trùng.");
 export const batch = z.strictObject({ dayId: idSchema, placeIds: ids, startTime: time.optional() });
