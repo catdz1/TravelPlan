@@ -1,6 +1,6 @@
 import { useWorkspace } from "@/components/layout/Workspace";
 import { useState } from "react";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Modal } from "@/components/ui/Modal";
@@ -12,11 +12,7 @@ import { categoryTheme, activityCategories, toActivityCategory } from "@/lib/cat
 import { formatDate, formatCurrency } from "@/lib/format";
 import type { Expense, TravelState } from "@/types/travel";
 
-export function AddExpense({ onClick }: { onClick: () => void }) {
-  return <Button onClick={onClick}><Plus size={17} />Thêm khoản chi</Button>;
-}
-
-export function Journal({ data, edit }: { data: Pick<TravelState, "days" | "expenses" | "members">; edit?: (item?: Expense) => void }) {
+export function Journal({ data, edit }: { data: Pick<TravelState, "days" | "expenses" | "members">; edit?: (item: Expense) => void }) {
   const viewer = useWorkspace().viewer || !edit;
   const [date, setDate] = useState("");
   const [category, setCategory] = useState("");
@@ -32,9 +28,9 @@ export function Journal({ data, edit }: { data: Pick<TravelState, "days" | "expe
   ).sort((a,b) => b.date.localeCompare(a.date));
 
   return <Card className="overflow-hidden">
-    <div className="flex flex-wrap items-center gap-3 p-5">
-      <h2 className="mr-auto text-lg font-semibold">Nhật ký chi tiêu chi tiết</h2>
-      <input type="search" aria-label="Tìm khoản chi" placeholder="Tìm khoản chi" value={keyword} onChange={e => setKeyword(e.target.value)} className="w-40 rounded-lg border border-border px-3 py-2"/>
+    <div className="flex flex-wrap items-center gap-2 p-4 sm:px-5">
+      <h2 className="mr-auto text-base font-semibold">Nhật ký chi tiêu chi tiết</h2>
+      <input type="search" aria-label="Tìm khoản chi" placeholder="Tìm khoản chi" value={keyword} onChange={e => setKeyword(e.target.value)} className="w-full rounded-lg border border-border px-3 py-2 sm:w-40"/>
       <Select aria-label="Lọc ngày" value={date} onChange={e => setDate(e.target.value)}>
         <option value="">Tất cả các ngày</option>
         {dates.map(d => <option key={d} value={d}>{formatDate(d)}</option>)}
@@ -43,26 +39,25 @@ export function Journal({ data, edit }: { data: Pick<TravelState, "days" | "expe
         <option value="">Tất cả hạng mục</option>
         {activityCategories.map(c => <option key={c}>{categoryTheme[c].label}</option>)}
       </Select>
-      {!viewer && <AddExpense onClick={() => edit?.()} />}
     </div>
     <div className="overflow-x-auto">
-      <table className="w-full text-left [&_td]:px-4 [&_td]:py-4 [&_th]:px-4 [&_th]:py-3">
-        <thead className="bg-surface-low text-xs whitespace-nowrap text-muted">
+      <table className="w-full text-left max-lg:block lg:[&_td]:p-4 [&_th]:px-4 [&_th]:py-3">
+        <thead className="bg-surface-low text-xs whitespace-nowrap text-muted max-lg:sr-only">
           <tr><th>Ngày</th><th>Hạng mục</th><th>Mô tả</th><th>Người thanh toán</th><th className="text-right">Số tiền</th><th>Trạng thái</th>{!viewer && <th>Thao tác</th>}</tr>
         </thead>
-        <tbody>
-          {rows.map(e => <tr key={e.id} className="border-t border-border whitespace-nowrap hover:bg-canvas">
-            <td>{formatDate(e.date)}</td>
-            <td><Badge className={categoryTheme[toActivityCategory(e.category)].badge}>{e.category}</Badge></td>
-            <td className="min-w-48 wrap-anywhere whitespace-normal">{e.description}</td>
-            <td>{names.get(e.payer_id)}</td>
+        <tbody className="max-lg:block">
+          {rows.map(e => <tr key={e.id} className="border-t border-border hover:bg-canvas max-lg:grid max-lg:grid-cols-[1fr_auto] max-lg:items-center max-lg:gap-2 max-lg:p-4 lg:whitespace-nowrap">
+            <td className="max-lg:text-xs max-lg:text-muted">{formatDate(e.date)}</td>
+            <td className="max-lg:text-right"><Badge className={categoryTheme[toActivityCategory(e.category)].badge}>{e.category}</Badge></td>
+            <td className="col-span-2 wrap-anywhere whitespace-normal max-lg:font-semibold lg:min-w-48">{e.description}</td>
+            <td className="max-lg:text-xs max-lg:wrap-anywhere max-lg:text-muted">{names.get(e.payer_id)}<span className="lg:hidden"> đã ứng</span></td>
             <td className="text-right font-semibold tabular-nums">{formatCurrency(e.amount)}</td>
             <td>{viewer ? (e.status === "paid" ? <Badge tone="success">Đã thanh toán</Badge> : <Badge tone="warning">Chờ xác nhận</Badge>) : <button title="Đổi trạng thái xác minh" onClick={() => updateExpense.mutate({
               id: e.id, patch: { status: e.status === "paid" ? "pending" : "paid" },
             })}>
               {e.status === "paid" ? <Badge tone="success">Đã thanh toán</Badge> : <Badge tone="warning">Chờ xác nhận</Badge>}
             </button>}</td>
-            {!viewer && <td><div className="flex gap-4 text-muted">
+            {!viewer && <td><div className="flex gap-4 text-muted max-lg:justify-end max-lg:gap-1 max-lg:[&>button]:p-2.5">
               <button className="hover:text-primary" aria-label={"Sửa " + e.description} onClick={() => edit?.(e)}><Pencil size={16} /></button>
               <button className="hover:text-danger" aria-label={"Xóa " + e.description} onClick={() => setDeleting(e)}><Trash2 size={16} /></button>
             </div></td>}

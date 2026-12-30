@@ -1,4 +1,4 @@
-import type { Activity, BudgetKpi, CategoryBreakdown, ChecklistItem, Expense, Member, TravelState, Trip, TripStatus } from "@/types/travel";
+import type { Activity, BudgetKpi, CategoryBreakdown, ChecklistItem, Expense, Member, Place, TravelState, Trip, TripStatus } from "@/types/travel";
 import { activityCategories, toExpenseCategory } from "./category-theme";
 
 export function tripTiming(trip: Trip, today = new Intl.DateTimeFormat("sv-SE", {
@@ -59,6 +59,24 @@ export function categoryBreakdown(expenses: Expense[]): CategoryBreakdown[] {
 
 export function checklistProgress(items: ChecklistItem[]) {
   return { checked: items.filter(i => i.is_checked).length, total: items.length };
+}
+
+// Mỗi ngày là một lộ trình độc lập. Các ngày đi cùng tuyến dùng chung kết quả OSRM.
+export function dailyRoutes(days: { items: Activity[] }[], places: Place[]) {
+  const byId = new Map(places.map(p => [p.id, p]));
+  const routes = new Map<string, { points: Pick<Place, "lat" | "lng">[]; count: number }>();
+  for (const { items } of days) {
+    const points = items.flatMap(item => {
+      const p = item.place_id && byId.get(item.place_id);
+      return p && Number.isFinite(p.lat) && Number.isFinite(p.lng) ? [{ lng: p.lng, lat: p.lat }] : [];
+    });
+    if (points.length < 2) continue;
+    const key = JSON.stringify(points);
+    const route = routes.get(key);
+    if (route) route.count++;
+    else routes.set(key, { points, count: 1 });
+  }
+  return [...routes.values()];
 }
 
 export function sharePreview({ trip, days, activities, members }: TravelState) {

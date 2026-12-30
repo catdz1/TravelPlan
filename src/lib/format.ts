@@ -5,6 +5,12 @@ export const formatCurrency = (n: number) => money.format(n) + " đ";
 export const formatPercent = (n: number) => decimal.format(n) + "%";
 export const formatDistance = (km: number) => decimal.format(km) + " km";
 
+export function formatDayTitle(number: number, title: string) {
+  const label = "Ngày " + number;
+  const name = title.trim();
+  return !name || name === label ? label : label + " — " + name;
+}
+
 export function formatDate(iso: string, short = false) {
   const [year, month, day] = iso.split("-");
   return [day, month, ...(short ? [] : [year])].join("/");

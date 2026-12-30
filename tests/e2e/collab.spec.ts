@@ -71,6 +71,9 @@ async function mock(page: Page, role = "OWNER") {
 for (const role of ["OWNER", "EDITOR"]) test(role + " quản lý khoản chi và tất toán", async ({ page }) => {
   const calls = await mock(page, role);
   await page.goto(base + "/budget");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ngân sách chuyến đi");
+  await expect(page.getByRole("button", { name: "Thêm khoản chi", exact: true })).toHaveCount(1);
+  await expect(page.getByRole("link", { name: "Mời bạn đồng hành" })).toHaveCount(0);
   await page.getByText("Thêm khoản chi").first().click();
   const dialog = page.getByRole("dialog");
   await dialog.getByPlaceholder("Nhập nội dung khoản chi").fill("Phòng");
@@ -99,7 +102,57 @@ test("VIEWER xem ngân sách và quyền, chỉ có thể tự rời chuyến", 
   await expect(page.getByText("Rời chuyến đi")).toBeVisible();
   await expect(page.getByRole("radio")).toHaveCount(0);
   await expect(page.getByText("Gửi lời mời")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Sao chép liên kết mời" })).toHaveCount(0);
   expect(calls).not.toContain("GET " + base + "/invitations");
+});
+
+test("Chỉ chủ chuyến có thể mời khi chưa có người đồng hành", async ({ page }) => {
+  await mock(page);
+  const data = structuredClone(SEED_DATA);
+  data.expenses = [];
+  data.settlements = [];
+  data.members = [data.members[0], { ...data.members[1], invite_status: "pending" }];
+  let role = "OWNER";
+  await page.route("**/api" + base, route => route.fulfill({ json: { ...data, role } }));
+  await page.goto(base + "/budget");
+  const invite = page.getByRole("link", { name: "Mời bạn đồng hành" });
+  await expect(invite).toHaveAttribute("href", base + "/share");
+  await invite.click();
+  await expect(page.getByLabel("Email người nhận")).toBeVisible();
+  for (role of ["EDITOR", "VIEWER"]) {
+    await page.goto(base + "/budget");
+    await expect(page.getByText("Chuyến đi hiện có một thành viên")).toBeVisible();
+    await expect(invite).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Thêm khoản chi" })).toHaveCount(role === "EDITOR" ? 1 : 0);
+  }
+});
+
+test("Bản xem trước và bản in chỉ ghi số ngày một lần", async ({ page }) => {
+  await mock(page);
+  const data = structuredClone(SEED_DATA);
+  data.days[0].title = "Ngày 1";
+  data.days[1].title = "  ";
+  data.days[2].title = "Khám phá trung tâm";
+  await page.route("**/api" + base, route => route.fulfill({ json: { ...data, role: "OWNER" } }));
+  await page.goto(base + "/share");
+  const headings = page.getByRole("article", { name: "Bản xem trước" }).locator("li > div:first-child");
+  for (const media of ["screen", "print"] as const) {
+    await page.emulateMedia({ media });
+    await expect(headings.nth(0)).toHaveText(/^Ngày 1\s*09\/01$/);
+    await expect(headings.nth(1)).toHaveText(/^Ngày 2\s*10\/01$/);
+    await expect(headings.nth(2)).toHaveText(/^Ngày 3 — Khám phá trung tâm\s*11\/01$/);
+  }
+});
+
+test("Liên kết mời mở hộp thư và cho phép sao chép thủ công khi trình duyệt chặn", async ({ page }) => {
+  await mock(page);
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", { value: undefined });
+    document.execCommand = () => false;
+  });
+  await page.goto(base + "/share");
+  await page.getByRole("button", { name: "Sao chép liên kết mời" }).click();
+  await expect(page.getByLabel("Liên kết đến hộp thư lời mời")).toHaveValue(new URL("/invitations", page.url()).href);
 });
 
 test("OWNER tạo và thu hồi liên kết, mời, phân quyền và nhận lỗi công nợ", async ({ page }) => {

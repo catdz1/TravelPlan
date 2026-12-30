@@ -10,9 +10,9 @@ import { budgetKpi } from "@/lib/selectors";
 export default function Page() {
   const kpi = budgetKpi({ trip: { total_budget: 0 }, members: [], expenses: [] });
   return <div className="workspace-shell space-y-6 py-6">
-    <PageTitle>Quản lý Ngân sách Chi tiết</PageTitle>
+    <PageTitle>Ngân sách chuyến đi</PageTitle>
     <Summary budget={0} count={0} kpi={kpi}/>
-    <div className="grid grid-cols-[5fr_7fr] gap-5">
+    <div className="grid gap-4 lg:grid-cols-[5fr_7fr]">
       <Allocation expenses={[]} percentUsed={kpi.percentUsed}/>
       <EmptyPanel title="Chia tiền nhóm" icon={ArrowRightLeft}>Chưa có giao dịch cần tất toán. Tạo chuyến đi để bắt đầu chia chi phí với nhóm.</EmptyPanel>
     </div>

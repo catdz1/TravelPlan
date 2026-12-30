@@ -24,28 +24,28 @@ export function Summary({ kpi, budget, count, edit }: { kpi: BudgetKpi; budget: 
       detail: count + " thành viên đã tham gia" },
   ];
   return <section className="space-y-4">
-    <div className="grid grid-cols-4 gap-5">
-      {cards.map(({ label, value, icon: Icon, color, detail, text }) => <Card key={label} className="space-y-2 p-5">
-        <div className="flex items-center justify-between gap-1 font-medium text-muted">
-          {label}<span className={`rounded-lg p-2 ${color}`}><Icon size={19} /></span>
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+      {cards.map(({ label, value, icon: Icon, color, detail, text }) => <Card key={label} className="min-w-0 space-y-1.5 p-3 wrap-anywhere sm:p-4">
+        <div className="flex items-center justify-between gap-1 text-xs font-medium sm:text-sm text-muted">
+          {label}<span className={`rounded-lg p-1.5 sm:p-2 ${color}`}><Icon size={19} /></span>
         </div>
-        <p className={`text-2xl font-bold tabular-nums ${text ?? ""}`}>{formatCurrency(value)}</p>
-        <div className="flex min-h-6 items-center gap-2 text-xs text-muted">{detail}</div>
+        <p className={`text-base font-bold sm:text-xl xl:text-2xl tabular-nums ${text ?? ""}`}>{formatCurrency(value)}</p>
+        <div className="flex min-h-6 flex-wrap items-center gap-1 text-xs text-muted">{detail}</div>
       </Card>)}
     </div>
-    <Card className="p-5">
-      <div className="flex items-center gap-3">
+    <Card className="p-4 sm:px-5">
+      <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-base font-semibold">Tiến trình sử dụng ngân sách</h2>
         {(budget > 0 || totalSpent > 0) && <Badge tone={level.tone}>{level.label}</Badge>}
-        <div className="ml-auto tabular-nums"><strong>{formatCurrency(totalSpent)}</strong> / {formatCurrency(budget)}
+        <div className="text-xs tabular-nums sm:ml-auto sm:text-sm"><strong>{formatCurrency(totalSpent)}</strong> / {formatCurrency(budget)}
           <span className={level.text}> ({remaining >= 0 ? "Còn" : "Vượt"} {formatCurrency(Math.abs(remaining))})</span>
         </div>
       </div>
-      <div className="relative mt-5 mb-7 h-3 rounded-full bg-surface-low text-xs text-muted">
+      <div className="relative mt-4 mb-7 h-3 rounded-full bg-surface-low text-xs text-muted">
         <div className={`h-full rounded-full transition-all ${level.bar}`} style={{ width: Math.min(percentUsed, 100) + "%" }} />
         <span className="absolute top-5 left-0">0%</span>
         {[50, 80].map(mark => <div key={mark} className="absolute top-0 h-full w-px bg-text/50" style={{ left: mark + "%" }}>
-          <span className="absolute top-5 -translate-x-1/2 whitespace-nowrap">{mark === 50 ? "50%" : "80% (Cảnh báo)"}</span>
+          <span className="absolute top-5 -translate-x-1/2 whitespace-nowrap">{mark}%{mark === 80 && <span className="max-sm:sr-only"> (Cảnh báo)</span>}</span>
         </div>)}
         <span className="absolute top-5 right-0">100%</span>
       </div>
