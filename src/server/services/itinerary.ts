@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { TripMember, Trip } from "@/generated/prisma/client";
 import type { Tx } from "../auth/session";
 import { AuthError } from "../auth/guards";
@@ -17,7 +18,7 @@ async function setOrder(tx: Tx, tripId: string, dayId: string, ids: string[]) {
   return { ok: true };
 }
 
-export async function activities(tx: Tx, trip: Trip, action: string, input: unknown, id?: string) {
+export async function activities(tx: Tx, trip: Trip, action: string, input: unknown, id: string | undefined, userId: string) {
   const tripId = trip.id;
   if (id) {
     const where = { id, day: { tripId } };
@@ -38,7 +39,11 @@ export async function activities(tx: Tx, trip: Trip, action: string, input: unkn
   const day = await tx.tripDay.findUnique({
     where: { tripId, id: dayId }, include: { activities: { orderBy: { orderIndex: "asc" } } },
   });
-  if (!day) throw missing();
+  const conflict = () => new AuthError(409, "Vị trí chèn đã thay đổi. Hãy tải lại lịch trình.");
+  if (!day) {
+    if (action === "activities" && schema.addActivity.parse(input).beforeActivityId) throw conflict();
+    throw missing();
+  }
   const items = day.activities;
   if (action === "reorder") {
     const { ids } = schema.reorder.parse(input);
@@ -48,9 +53,22 @@ export async function activities(tx: Tx, trip: Trip, action: string, input: unkn
     return setOrder(tx, tripId, dayId, ids);
   }
   if (action === "batch") return addPlaces(tx, tripId, dayId, items, input);
-  const data = schema.addActivity.parse(input);
+  const { beforeActivityId, requestId, ...data } = schema.addActivity.parse(input);
+  // writeTrip đã khóa chuyến. Kiểm tra lần gửi lại trước cả khi đích chèn đã bị xóa.
+  const activityId = requestId && createHash("sha256")
+    .update(JSON.stringify([tripId, dayId, userId, requestId])).digest("hex");
+  const existing = activityId && items.find(item => item.id === activityId);
+  if (existing) return activityDto(existing);
+  const index = beforeActivityId ? items.findIndex(item => item.id === beforeActivityId) : items.length;
+  if (index < 0) throw conflict();
   await checkPlace(tx, data.placeId);
-  return activityDto(await tx.activity.create({ data: { ...data, orderIndex: items.length + 1 } }));
+  if (index < items.length) {
+    await tx.activity.updateMany({
+      where: { dayId, day: { tripId }, orderIndex: { gte: items[index].orderIndex } },
+      data: { orderIndex: { increment: 1 } },
+    });
+  }
+  return activityDto(await tx.activity.create({ data: { ...data, id: activityId, orderIndex: index + 1 } }));
 }
 
 export async function packing(tx: Tx, member: TripMember, kind: string, method: string, input: unknown, id?: string) {

@@ -22,7 +22,8 @@ export function useTripMutations() {
       endDate: t.end_date, totalBudget: t.total_budget, transportMode: t.transport_mode,
       estimatedDistanceKm: t.estimated_distance_km, coverImageUrl: t.cover_image_url,
     }),
-    addActivityToDay: (a: Omit<Activity, "id" | "order_index">) => send<Activity>("/activities", "POST", activity(a)),
+    addActivityToDay: (a: Omit<Activity, "id" | "order_index"> & { beforeActivityId?: string; requestId?: string }) =>
+      send<Activity>("/activities", "POST", { ...activity(a), beforeActivityId: a.beforeActivityId, requestId: a.requestId }),
     updateActivity: ({ id, patch }: { id: string; patch: Partial<Activity> }) => send("/activities/" + id, "PATCH", activity(patch)),
     removeActivity: (key: string) => send("/activities/" + key, "DELETE"),
     reorderDayActivities: (body: { dayId: string; ids: string[] }) => send("/activities/reorder", "POST", body),
@@ -37,10 +38,10 @@ export function useTripMutations() {
   };
   return {
     updateTrip: useTravelMutation(service.updateTrip),
-    addActivityToDay: useTravelMutation(service.addActivityToDay),
-    updateActivity: useTravelMutation(service.updateActivity),
-    removeActivity: useTravelMutation(service.removeActivity),
-    reorderDayActivities: useTravelMutation(service.reorderDayActivities),
+    addActivityToDay: useTravelMutation(service.addActivityToDay, undefined, "always"),
+    updateActivity: useTravelMutation(service.updateActivity, undefined, "always"),
+    removeActivity: useTravelMutation(service.removeActivity, undefined, "always"),
+    reorderDayActivities: useTravelMutation(service.reorderDayActivities, undefined, "always"),
     addPlacesBatchToDay: useTravelMutation(service.addPlacesBatchToDay),
     addNote: useTravelMutation(service.addNote),
     updateNote: useTravelMutation(service.updateNote),

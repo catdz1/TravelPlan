@@ -32,7 +32,7 @@ export function daySummary(dayId: string, activities: Activity[]) {
   return {
     items,
     cost: estimatedCost(items),
-    durationMinutes: items.reduce((sum, a) => sum + a.duration_minutes, 0),
+    durationMinutes: items.reduce((sum, a) => sum + (Number.isFinite(a.duration_minutes) ? a.duration_minutes : 0), 0),
   };
 }
 
