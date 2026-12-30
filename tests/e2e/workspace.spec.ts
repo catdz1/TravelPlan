@@ -68,10 +68,12 @@ test("Năm tab trống, đã lưu, chi tiết và tạo chuyến từ địa đi
   await nav.getByText("Chia sẻ").click();
   await expect(page.getByRole("button", { name: /CSV/ })).toBeDisabled();
   await nav.getByText("Khám phá").click();
-  await expect(page.getByText("Điểm thứ hai")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Điểm thứ hai" })).toBeVisible();
   await layout(page);
-  await page.getByText("Lưu yêu thích").first().click();
-  await expect(page.getByText("Bỏ lưu")).toBeVisible();
+  await page.getByRole("button", { name: "Lưu yêu thích " + place.name }).click();
+  const remove = page.getByRole("button", { name: "Bỏ lưu " + place.name });
+  await expect(remove).toBeVisible();
+  await expect(remove).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Đã lưu" }).click();
   await expect(page.getByText("Điểm thứ hai")).toBeHidden();
   await expect(page.getByRole("link", { name: "Thêm vào chuyến đi" })).toHaveAttribute("href", "/trips/new?place=" + place.slug);
@@ -179,3 +181,37 @@ for (const tab of ["itinerary", "explore", "overview", "budget", "share"]) {
     expect(errors).toEqual([]);
   });
 }
+
+test("Khám phá lọc theo giá và xóa bộ lọc trên điện thoại", async ({ page }) => {
+  const errors = await setup(page);
+  await page.route("**/api/places?*", route => route.fulfill({ json: SEED_DATA.places }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/workspace/explore");
+  const featured = page.getByRole("region", { name: "Điểm đến nổi bật" });
+  await expect(featured.getByRole("link")).toHaveCount(3);
+  const cards = page.getByRole("heading", { level: 3 });
+  await expect(cards).toHaveCount(SEED_DATA.places.length);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.getByLabel("Mức giá").selectOption({ label: "Miễn phí" });
+  await expect(featured).toHaveCount(0);
+  await expect(cards).toHaveText(SEED_DATA.places.filter(p => p.ticket_price === 0).map(p => p.name));
+  await page.getByRole("button", { name: "Đã lưu" }).click();
+  await expect(page.getByText("Không tìm thấy địa điểm phù hợp.")).toBeVisible();
+  await page.getByRole("button", { name: "Xóa bộ lọc" }).click();
+  await expect(featured).toBeVisible();
+  await expect(cards).toHaveCount(SEED_DATA.places.length);
+  expect(errors).toEqual([]);
+});
+
+test("Khám phá giữ chuyến hiện tại khi xem chi tiết và thêm vào giỏ", async ({ page }) => {
+  const errors = await setup(page, true);
+  await page.goto("/trips/latest/explore");
+  const heading = page.getByRole("heading", { name: place.name });
+  await expect(heading.getByRole("link")).toHaveAttribute("href", "/places/" + place.slug + "?tripId=latest");
+  await page.getByRole("button", { name: "Thêm vào lịch trình", exact: true }).first().click();
+  const cart = page.getByRole("complementary");
+  await expect(cart.getByText(place.name)).toBeVisible();
+  await cart.getByRole("button", { name: "Bỏ " + place.name }).click();
+  await expect(cart.getByText("Chưa có địa điểm nào")).toBeVisible();
+  expect(errors).toEqual([]);
+});
