@@ -42,7 +42,10 @@ async function mock(page: Page, role = "OWNER") {
     }
     const part = path.slice(base.length);
     if (part === "/expenses" || part === "/expenses/e") {
-      if (method === "DELETE") data.expenses = [];
+      if (method === "DELETE") {
+        expect(body).toEqual({ expectedVersion: 2 });
+        data.expenses = [];
+      }
       else {
         if (method === "PATCH") expect(body.expectedVersion).toBe(1);
         expect(body.participantMemberIds).toEqual(data.members.map(m => m.id));
@@ -328,4 +331,63 @@ test("Khoản chi báo vượt trần và giữ bản nhập khi xung đột phi
   await dialog.getByRole("button", { name: "Tải lại" }).click();
   await expect(page.getByLabel("Sửa Bản mới của nhóm")).toBeVisible();
   expect(attempts).toBe(1);
+});
+
+test("Xác nhận xóa vẫn gửi phiên bản khi mở hộp thoại sau khi dữ liệu làm mới", async ({ page }) => {
+  await page.clock.install();
+  await mock(page);
+  const expense = { ...SEED_DATA.expenses[0], description: "Vé cũ", version: 1 };
+  await page.route("**/api" + base, r => r.fulfill({ json: { ...SEED_DATA, expenses: [expense], role: "OWNER" } }));
+  await page.route("**/api" + base + "/expenses/" + expense.id, r => {
+    expect(r.request().method()).toBe("DELETE");
+    expect(r.request().postDataJSON()).toEqual({ expectedVersion: 1 });
+    return r.fulfill({ status: 409, json: { message: "Khoản chi đã thay đổi." } });
+  });
+  await page.goto(base + "/budget");
+  await page.getByLabel("Xóa Vé cũ").click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Vé cũ");
+  expense.version++;
+  expense.description = "Vé mới";
+  await page.clock.fastForward(16000);
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.locator('[aria-label="Xóa Vé mới"]')).toHaveCount(1);
+  await dialog.getByText("Xác nhận xóa").click();
+  await expect(dialog.getByRole("alert")).toContainText("Khoản chi đã thay đổi");
+  await expect(dialog.getByRole("button", { name: "Tải lại" })).toBeVisible();
+  await expect(page.getByText("Đã xóa khoản chi.")).toHaveCount(0);
+});
+
+test("Mã yêu cầu khoản chi chỉ dùng lại khi gửi lại cùng nội dung", async ({ page }) => {
+  await mock(page);
+  const keys: string[] = [];
+  await page.route("**/api" + base + "/expenses", r => {
+    keys.push(r.request().postDataJSON().requestId);
+    return r.abort("connectionreset");
+  });
+  await page.goto(base + "/budget");
+  const dialog = page.getByRole("dialog");
+  const open = async () => {
+    await page.getByRole("button", { name: "Thêm khoản chi", exact: true }).click();
+    await dialog.getByPlaceholder("Nhập nội dung khoản chi").fill("Phòng");
+    await dialog.getByRole("spinbutton").fill("90001");
+  };
+  const send = async () => {
+    const count = keys.length;
+    await dialog.getByText("Lưu thay đổi").click();
+    await expect.poll(() => keys.length).toBe(count + 1);
+    await expect(dialog.getByRole("alert")).toBeVisible();
+  };
+  await open();
+  await send();
+  await send();
+  expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/);
+  expect(keys[1]).toBe(keys[0]);
+  await dialog.getByRole("spinbutton").fill("90002");
+  await send();
+  expect(keys[2]).not.toBe(keys[1]);
+  await dialog.getByText("Hủy", { exact: true }).click();
+  await open();
+  await send();
+  expect(new Set(keys).size).toBe(3);
 });

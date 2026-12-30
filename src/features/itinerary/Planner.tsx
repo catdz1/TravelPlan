@@ -74,7 +74,7 @@ export function Planner({ data }: { data: TravelState }) {
   function add(place: Place, before?: string) {
     const index = before ? ids.indexOf(before) : -1;
     const requestId = crypto.randomUUID();
-    save(async () => {
+    save(async versions => {
       const item = await addActivityToDay.mutateAsync({
         requestId, beforeActivityId: before,
         day_id: day.id, place_id: place.id, title: place.name, category: toActivityCategory(place.expense_category),
@@ -82,6 +82,7 @@ export function Planner({ data }: { data: TravelState }) {
         duration_minutes: place.suggested_duration_minutes, note: "",
         cost: place.ticket_price * acceptedMembers(data.members).length,
       });
+      versions.set("day:" + day.id, item.dayVersion);
       toast("Đã thêm " + place.name + " vào Ngày " + day.day_number + ".");
       requestAnimationFrame(() => document.getElementById("activity-" + item.id)?.scrollIntoView({ block: "nearest" }));
     }, true);
@@ -98,7 +99,13 @@ export function Planner({ data }: { data: TravelState }) {
     const to = over.id === "append" ? ids.length - 1 : ids.indexOf(String(over.id));
     if (from >= 0 && to >= 0 && from !== to) {
       setSelected(null);
-      save(() => reorderDayActivities.mutateAsync({ dayId: day.id, ids: arrayMove(ids, from, to) }));
+      const ordered = arrayMove(ids, from, to);
+      save(async (versions, retry) => {
+        const key = "day:" + day.id;
+        const expectedDayVersion = Math.max(day.version, versions.get(key) ?? 0);
+        const result = await reorderDayActivities.mutateAsync({ dayId: day.id, ids: ordered, expectedDayVersion, retry });
+        versions.set(key, result.dayVersion);
+      });
     }
   }
 
@@ -155,9 +162,9 @@ export function Planner({ data }: { data: TravelState }) {
             {items.map((item, index) => <div key={item.id} className={search && ![item.title,item.note].join(" ").toLowerCase().includes(search) ? "opacity-40" : ""}>
               <ActivityCard warnings={warnings[index]} item={item} place={item.place_id ? places.get(item.place_id) : undefined}
                 duplicate={duplicates.has(item.id)} edit={() => setEditing(item)} selected={selected === item.id} focus={() => setSelected(item.place_id ? item.id : null)}
-                remove={() => setDeleting(item)} save={patch => save(async versions => {
+                remove={() => setDeleting({ ...item })} save={patch => save(async (versions, retry) => {
                   const expectedVersion = Math.max(item.version, versions.get(item.id) ?? 0);
-                  const updated = await updateActivity.mutateAsync({ id: item.id, expectedVersion, patch });
+                  const updated = await updateActivity.mutateAsync({ id: item.id, expectedVersion, patch, retry });
                   versions.set(item.id, updated.version);
                 })} />
             </div>)}
@@ -169,17 +176,18 @@ export function Planner({ data }: { data: TravelState }) {
     </div>
     <DragOverlay dropAnimation={null}>{dragging && <div className="rounded-xl border border-primary bg-card p-4 font-semibold text-primary shadow-md">{dragging}</div>}</DragOverlay>
     {editing && !viewer && <CustomActivity day={day} time={time} item={editing}
-      saving={status === "saving"} failure={status === "failed" ? message : undefined} submit={patch => {
-      save(async () => {
-        await updateActivity.mutateAsync({ id: editing.id, expectedVersion: editing.version, patch });
+      retry={retry} saving={status === "saving"} failure={status === "failed" ? message : undefined} submit={patch => {
+      save(async (_, retry) => {
+        await updateActivity.mutateAsync({ id: editing.id, expectedVersion: editing.version, patch, retry });
         setEditing(undefined);
         toast("Đã cập nhật hoạt động.");
       });
     }} close={() => setEditing(undefined)} />}
     {custom && !viewer && <CustomActivity day={day} time={time} submit={values => {
       const requestId = crypto.randomUUID();
-      if (save(async () => {
-        await addActivityToDay.mutateAsync({ ...values, day_id: day.id, place_id: null, requestId });
+      if (save(async versions => {
+        const added = await addActivityToDay.mutateAsync({ ...values, day_id: day.id, place_id: null, requestId });
+        versions.set("day:" + day.id, added.dayVersion);
         toast("Đã thêm hoạt động tự tạo.");
       }, true)) setCustom(false);
     }} close={() => setCustom(false)} />}
@@ -188,8 +196,9 @@ export function Planner({ data }: { data: TravelState }) {
       <div className="mt-6 flex justify-end gap-4">
         <button onClick={() => setDeleting(undefined)}>Hủy</button>
         <Button className="bg-danger!" onClick={() => {
-          save(async () => {
-            await removeActivity.mutateAsync(deleting.id);
+          save(async versions => {
+            const result = await removeActivity.mutateAsync(deleting);
+            versions.set("day:" + deleting.day_id, result.dayVersion);
             setSelected(null);
             toast("Đã xóa hoạt động.");
           });

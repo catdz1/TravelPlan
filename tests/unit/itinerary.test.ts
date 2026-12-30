@@ -27,8 +27,12 @@ function fixture() {
   const updateMany = vi.fn(({ where, data }) => {
     for (const row of rows) if (row.orderIndex >= where.orderIndex.gte) row.orderIndex += data.orderIndex.increment;
   });
+  let version = 1;
   const tx = {
-    tripDay: { findUnique: vi.fn(({ where }) => where.tripId === "trip" && where.id === "day" ? { activities: rows } : null) },
+    tripDay: {
+      updateManyAndReturn: vi.fn(() => [{ version: ++version }]),
+      findUnique: vi.fn(({ where }) => where.tripId === "trip" && where.id === "day" ? { activities: rows, version } : null),
+    },
     activity: { create, updateMany },
   };
   const insert = (beforeActivityId?: string, dayId = "day", tripId = "trip") =>
@@ -40,6 +44,7 @@ test.each([["a", 1], ["b", 2], [undefined, 3]] as const)("chèn trước %s và 
   const { insert, rows, create } = fixture();
   const result = await insert(target);
   expect(result).toMatchObject({ order_index: position });
+  expect(result).toMatchObject({ dayVersion: 2 });
   expect(await insert(target)).toEqual(result);
   expect(create).toHaveBeenCalledTimes(1);
   expect(rows.map(row => row.orderIndex).sort()).toEqual([1, 2, 3]);

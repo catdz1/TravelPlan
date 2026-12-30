@@ -1,11 +1,16 @@
+import { createHash } from "node:crypto";
 import type { TripMember } from "@/generated/prisma/client";
-import { expensePatch, expenseSchema, transferSchema, withinTripLimit, totalLimitMessage } from "@/lib/validation/collab";
-import { dbDate } from "@/lib/validation/trip";
+import { expensePatch, createExpense, transferSchema, withinTripLimit, totalLimitMessage } from "@/lib/validation/collab";
+import { dbDate, deleteVersion } from "@/lib/validation/trip";
 import { canSettle } from "@/lib/split-cost";
 import { AuthError } from "../auth/guards";
 import type { Tx } from "../auth/session";
 import { requireVersion } from "./version";
 import { tripDetail } from "./trips";
+
+export function expenseId(userId: string, tripId: string, requestId: string) {
+  return createHash("sha256").update(JSON.stringify([userId, tripId, requestId])).digest("hex");
+}
 
 // writeTrip giữ khóa chuyến cho đến khi cả kiểm tra và ghi hoàn tất.
 async function checkTotal(tx: Tx, tripId: string, amount: number, excludeId?: string) {
@@ -25,7 +30,12 @@ export async function expense(tx: Tx, actor: TripMember, method: string, input: 
   const { tripId, userId } = actor;
   if (id) {
     const where = { tripId, id };
-    if (method === "DELETE") return tx.expense.delete({ where, select: { id: true } });
+    if (method === "DELETE") {
+      const { expectedVersion } = deleteVersion.parse(input);
+      const { count } = await tx.expense.deleteMany({ where: { ...where, version: expectedVersion } });
+      requireVersion(count);
+      return { id };
+    }
     const { expectedVersion, participantMemberIds, date, ...patch } = expensePatch.parse(input);
     const match = { ...where, version: expectedVersion };
     const current = requireVersion(await tx.expense.findUnique({ where: match, select: { amount: true } }));
@@ -44,11 +54,19 @@ export async function expense(tx: Tx, actor: TripMember, method: string, input: 
     }
     return updated;
   }
-  const { participantMemberIds, date, ...data } = expenseSchema.parse(input);
+  const { requestId, participantMemberIds, date, ...data } = createExpense.parse(input);
+  // Khóa chuyến trong writeTrip tuần tự hóa cả các POST có cùng mã yêu cầu.
+  const key = requestId && expenseId(userId, tripId, requestId);
+  if (key) {
+    const existing = await tx.expense.findUnique({
+      where: { id: key, tripId, createdByUserId: userId }, select: { id: true, version: true },
+    });
+    if (existing) return existing;
+  }
   await validateMembers(tx, tripId, [data.payerMemberId, ...participantMemberIds]);
   await checkTotal(tx, tripId, data.amount);
   const row = await tx.expense.create({
-    data: { ...data, tripId, date: dbDate(date), createdByUserId: userId }, select: { id: true, version: true },
+    data: { ...data, id: key, tripId, date: dbDate(date), createdByUserId: userId }, select: { id: true, version: true },
   });
   await tx.expenseParticipant.createMany({ data: participantMemberIds.map(memberId => ({ tripId, expenseId: row.id, memberId })) });
   return row;

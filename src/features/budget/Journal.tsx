@@ -65,7 +65,7 @@ export function Journal({ data, edit }: { data: Pick<TravelState, "days" | "expe
             </button>}</td>
             {!viewer && <td><div className="flex gap-4 text-muted max-lg:justify-end max-lg:gap-1 max-lg:[&>button]:p-2.5">
               <button className="hover:text-primary" aria-label={"Sửa " + e.description} onClick={() => edit?.(e)}><Pencil size={16} /></button>
-              <button className="hover:text-danger" aria-label={"Xóa " + e.description} onClick={() => setDeleting(e)}><Trash2 size={16} /></button>
+              <button className="hover:text-danger" aria-label={"Xóa " + e.description} onClick={() => { removeExpense.reset(); setDeleting({ ...e }); }}><Trash2 size={16} /></button>
             </div></td>}
           </tr>)}
         </tbody>
@@ -74,10 +74,11 @@ export function Journal({ data, edit }: { data: Pick<TravelState, "days" | "expe
     </div>
     {!viewer && deleting && <Modal open title="Xóa khoản chi" onClose={() => setDeleting(undefined)}>
       <p>Bạn có muốn xóa “{deleting.description}” trị giá {formatCurrency(deleting.amount)}?</p>
+      <ExpenseError error={removeExpense.error} />
       <div className="mt-6 flex justify-end gap-4">
         <button onClick={() => setDeleting(undefined)}>Hủy</button>
         <Button className="bg-danger! hover:opacity-90" disabled={removeExpense.isPending} onClick={() =>
-          removeExpense.mutate(deleting.id, { onSuccess: () => {
+          removeExpense.mutate(deleting, { onSuccess: () => {
             setDeleting(undefined);
             toast("Đã xóa khoản chi.");
           } })}>Xác nhận xóa</Button>

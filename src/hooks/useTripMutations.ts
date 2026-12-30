@@ -2,12 +2,28 @@
 
 import { useTravelMutation, useTripState } from "./useTripState";
 
-import { api } from "@/services/api";
-import type { Activity, Trip } from "@/types/travel";
+import { activityBody, patchResult, orderResult } from "@/lib/planner-retry";
+import { api, ApiError, deleteVersioned } from "@/services/api";
+import type { Activity, Trip, TravelState } from "@/types/travel";
 
-function activity(a: Partial<Activity>) {
-  return { title: a.title, cost: a.cost, category: a.category?.toUpperCase(), note: a.note,
-    dayId: a.day_id, placeId: a.place_id, durationMinutes: a.duration_minutes, startTime: a.start_time };
+// Chỉ đối chiếu thao tác đang thử lại. GET và lần ghi lại có thể cách nhau một lượt sửa khác.
+async function recover<T>(retry: boolean, inspect: () => Promise<T | undefined>, write: () => Promise<T>) {
+  if (!retry) return write();
+  const saved = await inspect();
+  if (saved) return saved;
+  try {
+    return await write();
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 409) {
+      const latest = await inspect();
+      if (latest) return latest;
+    }
+    throw error;
+  }
+}
+
+function conflict() {
+  return new ApiError(409, "Lịch trình đã thay đổi. Vui lòng tải lại trước khi lưu.");
 }
 
 export function useTripMutations() {
@@ -23,11 +39,27 @@ export function useTripMutations() {
       estimatedDistanceKm: t.estimated_distance_km, coverImageUrl: t.cover_image_url,
     }),
     addActivityToDay: (a: Omit<Activity, "id" | "order_index" | "version"> & { beforeActivityId?: string; requestId?: string }) =>
-      send<Activity>("/activities", "POST", { ...activity(a), beforeActivityId: a.beforeActivityId, requestId: a.requestId }),
-    updateActivity: ({ id, expectedVersion, patch }: { id: string; expectedVersion: number; patch: Partial<Activity> }) =>
-      send<Activity>("/activities/" + id, "PATCH", { ...activity(patch), expectedVersion }),
-    removeActivity: (key: string) => send("/activities/" + key, "DELETE"),
-    reorderDayActivities: (body: { dayId: string; ids: string[] }) => send("/activities/reorder", "POST", body),
+      send<Activity & { dayVersion: number }>("/activities", "POST", { ...activityBody(a), beforeActivityId: a.beforeActivityId, requestId: a.requestId }),
+    updateActivity: ({ id, expectedVersion, patch, retry = false }: {
+      id: string; expectedVersion: number; patch: Partial<Activity>; retry?: boolean;
+    }) => recover(retry, async () => {
+      const item = (await send<TravelState>("", "GET")).activities.find(a => a.id === id);
+      const result = patchResult(item, expectedVersion, patch);
+      if (result === "conflict") throw conflict();
+      return result === "saved" ? item : undefined;
+    }, () => send<Activity>("/activities/" + id, "PATCH", { ...activityBody(patch), expectedVersion })),
+    removeActivity: (snapshot: Pick<Activity, "id" | "version">) => {
+      if (!id) throw new Error("Vui lòng chọn chuyến đi.");
+      return deleteVersioned<{ dayVersion: number }>("trips/" + id + "/activities", snapshot);
+    },
+    reorderDayActivities: ({ retry = false, ...body }: {
+      dayId: string; ids: string[]; expectedDayVersion: number; retry?: boolean;
+    }) => recover(retry, async () => {
+      const state = await send<TravelState>("", "GET");
+      const result = orderResult(state, body.dayId, body.expectedDayVersion, body.ids);
+      if (result === "conflict") throw conflict();
+      return result === "saved" ? { dayVersion: state.days.find(d => d.id === body.dayId)!.version } : undefined;
+    }, () => send<{ dayVersion: number }>("/activities/reorder", "POST", body)),
     addPlacesBatchToDay: (body: { dayId: string; placeIds: string[]; startTime?: string }) => send("/activities/batch", "POST", body),
     addNote: (content: string) => send("/notes", "POST", { content }),
     updateNote: ({ id, content }: { id: string; content: string }) => send("/notes/" + id, "PATCH", { content }),

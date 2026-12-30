@@ -266,6 +266,7 @@ test("Lịch trình 1280×720 cuộn trong cột và cho phép trùng địa đi
   });
   await page.route(base + "/activities/added-0", route => {
     expect(route.request().method()).toBe("DELETE");
+    expect(route.request().postDataJSON()).toEqual({ expectedVersion: 1 });
     activities.shift();
     return route.fulfill({ json: {} });
   });
@@ -512,4 +513,74 @@ test("Sửa nhanh hai ô dùng phiên bản vừa lưu trong cùng hàng đợi"
   await expect.poll(() => versions).toEqual([1, 2]);
   await expect.poll(() => item.note).toBe("Mang nước");
   expect(item.duration_minutes).toBe(73);
+});
+
+test("Thử lại PATCH mất phản hồi nhận ra bản đã lưu, không gửi đúp", async ({ page }) => {
+  await setup(page, true);
+  const item = { ...SEED_DATA.activities[0], version: 1 };
+  const path = "**/api/trips/latest";
+  await page.route(path, r => r.fulfill({ json: {
+    ...SEED_DATA, activities: [item], role: "EDITOR", trip: { ...SEED_DATA.trip, id: "latest" },
+  } }));
+  const versions: number[] = [];
+  await page.route(path + "/activities/" + item.id, r => {
+    const body = r.request().postDataJSON();
+    versions.push(body.expectedVersion);
+    item.version++;
+    item.note = body.note;
+    return versions.length === 1 ? r.abort("connectionreset") : r.fulfill({ json: item });
+  });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/workspace/itinerary");
+  const planner = page.locator("#planner");
+  const note = planner.getByLabel(/^Ghi chú/);
+  await note.fill("Mang ô");
+  await note.press("Enter");
+  await expect(planner.getByText("Lưu thất bại")).toBeVisible();
+  await planner.getByRole("button", { name: "Thử lại" }).click();
+  await expect(planner.getByText("Đã lưu", { exact: true })).toBeVisible();
+  await expect(note).toHaveValue("Mang ô");
+  expect(versions).toEqual([1]);
+  await note.fill("Mang áo");
+  await note.press("Enter");
+  await expect.poll(() => versions).toEqual([1, 2]);
+  await expect(planner.getByText("Đã lưu", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(720);
+});
+
+test("Khôi phục thứ tự đã lưu sau lỗi 502 và chặn lần kéo xung đột", async ({ page }) => {
+  await setup(page, true);
+  const day = { ...SEED_DATA.days[0], version: 1 };
+  const items = SEED_DATA.activities.slice(0, 2).map(a => ({ ...a }));
+  const path = "**/api/trips/latest";
+  await page.route(path, r => r.fulfill({ json: {
+    ...SEED_DATA, days: [day], activities: items, role: "EDITOR", trip: { ...SEED_DATA.trip, id: "latest" },
+  } }));
+  const versions: number[] = [];
+  await page.route(path + "/activities/reorder", r => {
+    const body = r.request().postDataJSON();
+    versions.push(body.expectedDayVersion);
+    if (versions.length === 1) {
+      day.version++;
+      for (const a of items) a.order_index = body.ids.indexOf(a.id) + 1;
+      return r.fulfill({ status: 502, json: { message: "Mất phản hồi" } });
+    }
+    return r.fulfill({ status: 409, json: { message: "Danh sách hoạt động đã thay đổi." } });
+  });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/workspace/itinerary");
+  const planner = page.locator("#planner");
+  const cards = planner.getByRole("article");
+  const drag = () => cards.first().getByRole("button", { name: /^Sắp xếp/ }).dragTo(cards.nth(1), { steps: 15 });
+  await drag();
+  await expect(planner.getByText("Mất phản hồi")).toBeVisible();
+  await planner.getByRole("button", { name: "Thử lại" }).click();
+  await expect(planner.getByText("Đã lưu", { exact: true })).toBeVisible();
+  await expect(cards.first()).toHaveId("activity-" + items[1].id);
+  await drag();
+  await expect(planner.getByText("Lưu thất bại")).toBeVisible();
+  await expect(planner.getByRole("button", { name: "Tải lại" })).toBeVisible();
+  expect(versions).toEqual([1, 2]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });

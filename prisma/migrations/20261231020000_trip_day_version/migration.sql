@@ -1,0 +1,1 @@
+ALTER TABLE "trip_days" ADD COLUMN "version" INTEGER NOT NULL DEFAULT 1;

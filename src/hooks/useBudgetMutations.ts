@@ -2,7 +2,7 @@
 
 import { amountSchema } from "@/lib/validation/collab";
 import { useTravelMutation, useTripState } from "./useTripState";
-import { api } from "@/services/api";
+import { api, deleteVersioned } from "@/services/api";
 import { toActivityCategory } from "@/lib/category-theme";
 import type { Expense, SplitCostResult } from "@/types/travel";
 
@@ -19,14 +19,14 @@ export function useBudgetMutations() {
   const { id } = useTripState();
   const base = "trips/" + id;
   return {
-    addExpense: useTravelMutation(async (input: Input) => {
-      await api(base + "/expenses", "POST", expenseBody(input));
+    addExpense: useTravelMutation(async (input: Input & { requestId: string }) => {
+      await api(base + "/expenses", "POST", { ...expenseBody(input), requestId: input.requestId });
     }),
     updateExpense: useTravelMutation(async (args: { id: string; expectedVersion: number; patch: Partial<Input> }) => {
       await api(base + "/expenses/" + args.id, "PATCH", { ...expenseBody(args.patch), expectedVersion: args.expectedVersion });
     }),
-    removeExpense: useTravelMutation(async (key: string) => {
-      await api(base + "/expenses/" + key, "DELETE");
+    removeExpense: useTravelMutation(async (snapshot: Pick<Expense, "id" | "version">) => {
+      await deleteVersioned(base + "/expenses", snapshot);
     }),
     toggleSettlement: useTravelMutation(async (t: SplitCostResult["transactions"][number]) => {
       if (t.is_settled) await api(base + "/settlements/" + t.settlement_id, "DELETE");

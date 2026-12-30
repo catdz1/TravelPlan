@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 
-type Write = (versions: Map<string, number>) => Promise<unknown>;
+type Write = (versions: Map<string, number>, retry: boolean) => Promise<unknown>;
 
 // Giữ thứ tự khi người dùng sửa liên tiếp nhiều ô. Khi lỗi, giữ nguyên thao tác đầu hàng để thử lại.
 export function usePlannerSave() {
@@ -14,10 +14,12 @@ export function usePlannerSave() {
   async function flush() {
     if (running.current) return;
     running.current = true;
+    let retrying = status === "failed";
     setStatus("saving");
     try {
       while (queue.current.length) {
-        await queue.current[0](versions.current);
+        await queue.current[0](versions.current, retrying);
+        retrying = false;
         queue.current.shift();
       }
       versions.current.clear();

@@ -1,3 +1,4 @@
+import { bumpDay } from "./version";
 import type { Tx } from "../auth/session";
 import { AuthError } from "../auth/guards";
 import * as schema from "@/lib/validation/trip";
@@ -22,5 +23,6 @@ export async function addPlaces(tx: Tx, tripId: string, dayId: string,
       durationMinutes: p.suggestedDurationMinutes, cost: p.ticketPrice * count,
     }), orderIndex: items.length + i + 1 };
   });
-  return tx.activity.createMany({ data });
+  const result = await tx.activity.createMany({ data });
+  return { ...result, dayVersion: await bumpDay(tx, tripId, dayId) };
 }
