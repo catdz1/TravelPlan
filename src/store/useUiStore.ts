@@ -3,7 +3,6 @@ import { create } from "zustand";
 type Toast = { id: string; message: string; tone: "info" | "error" | "itinerary" };
 interface UiState {
   selectedDayId: string | null;
-  activeTripId: string | null;
   activeModals: string[];
   toasts: Toast[];
   selectDay: (id: string | null) => void;
@@ -15,7 +14,7 @@ interface UiState {
 const toggle = (list: string[], id: string) => list.includes(id) ? list.filter(x => x !== id) : [...list, id];
 
 export const useUiStore = create<UiState>(set => ({
-  selectedDayId: null, activeTripId: null, activeModals: [], toasts: [],
+  selectedDayId: null, activeModals: [], toasts: [],
   selectDay: selectedDayId => set({ selectedDayId }),
   toggleModal: name => set(s => ({ activeModals: toggle(s.activeModals, name) })),
   toast: (message, tone = "info") => set(s => ({

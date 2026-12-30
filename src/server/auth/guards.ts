@@ -24,7 +24,7 @@ export async function userForAccessToken(token?: string) {
     where: { id: claims.userId, refreshTokens: { some: {
       familyId: claims.familyId, revokedAt: null, expiresAt: { gt: new Date() },
     } } },
-    select: safeUser,
+    select: { ...safeUser, lastTripId: true },
   });
 }
 

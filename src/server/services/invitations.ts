@@ -7,6 +7,7 @@ import { AuthError, requireAuth } from "../auth/guards";
 import type { Tx } from "../auth/session";
 import { missing } from "./catalog";
 import { writeTrip } from "./trips";
+import { rememberTrip } from "./workspace";
 
 const fields = { id: true, tripId: true, role: true, status: true, expiresAt: true, createdAt: true } as const;
 const active = (now: Date) => ({ status: "PENDING" as const, expiresAt: { gt: now } });
@@ -76,7 +77,10 @@ export async function inbox(action: "inbox" | "accept" | "decline", input: unkno
       data: action === "accept" ? { status: "ACCEPTED", acceptedAt: now, acceptedByUserId: user.id } : { status: "REVOKED" },
     });
     if (result.count !== 1) throw invalid();
-    if (action === "accept") await tx.tripMember.create({ data: { tripId, role, userId: user.id } });
+    if (action === "accept") {
+      await tx.tripMember.create({ data: { tripId, role, userId: user.id } });
+      await rememberTrip(tx, user.id, tripId);
+    }
     return { tripId };
   });
 }
@@ -92,6 +96,9 @@ export async function manageMember(tx: Tx, actor: TripMember, method: string, in
   if (method === "PATCH") return tx.tripMember.update({ where, data: roleSchema.parse(input), select: { id: true, role: true } });
   try {
     await tx.tripMember.delete({ where });
+    await tx.user.updateMany({
+      where: { id: member.userId, lastTripId: actor.tripId }, data: { lastTripId: null },
+    });
     return { ok: true };
   } catch (error) {
     if (error && typeof error === "object" && "code" in error && error.code === "P2003") {

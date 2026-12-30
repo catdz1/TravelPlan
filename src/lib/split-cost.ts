@@ -8,7 +8,7 @@ export function sameTransfer(a: Transfer, b: Transfer) {
 export function splitCost(
   members: Member[], expenses: Expense[], settlements: SettlementRecord[] = [], tripId?: string,
 ): SplitCostResult {
-  const resolvedTripId = tripId ?? members[0]?.trip_id;
+  const resolvedTripId = tripId ?? members.find(m => m.invite_status === "accepted")?.trip_id;
   const balances = acceptedMembers(members).map(({ id }) => ({ memberId: id, paid: 0, owed: 0, balance: 0 }));
   const transactions: SplitCostResult["transactions"] = [];
   if (!balances.length) return { balances, transactions };
@@ -33,22 +33,45 @@ export function splitCost(
   largest.balance -= difference;
   largest.owed += difference;
 
+  // Khoản chuyển thực tế làm thay đổi số dư, không thay đổi chi phí đã ứng hay phần chịu.
+  const byMember = new Map(balances.map(b => [b.memberId, b]));
+  const receipts = new Map<string, SettlementRecord | null>();
+  for (const record of settlements) {
+    if (record.trip_id !== resolvedTripId) continue;
+    const prior = receipts.get(record.id);
+    // Cùng mã chỉ tính một lần. Bỏ qua mã có dữ liệu mâu thuẫn.
+    if (prior === undefined) receipts.set(record.id, record);
+    else if (prior && !sameTransfer(prior, record)) receipts.set(record.id, null);
+  }
+  for (const record of receipts.values()) {
+    if (!record) continue;
+    const { from_member_id, to_member_id, amount } = record;
+    const from = byMember.get(from_member_id);
+    const to = byMember.get(to_member_id);
+    if (!from || !to || from === to || !Number.isSafeInteger(amount) || amount <= 0) continue;
+    from.balance += amount;
+    to.balance -= amount;
+    transactions.push({ from_member_id, to_member_id, amount, is_settled: true, settlement_id: record.id });
+  }
+
   const open = balances.map(b => ({ ...b }));
   while (true) {
     const from = open.reduce((a, b) => b.balance < a.balance ? b : a);
     if (from.balance >= 0) break;
     const to = open.reduce((a, b) => b.balance > a.balance ? b : a);
     const amount = Math.min(-from.balance, to.balance);
-    const transfer = { from_member_id: from.memberId, to_member_id: to.memberId, amount };
-    transactions.push({ ...transfer, is_settled: settlements.some(s =>
-      s.trip_id === resolvedTripId && sameTransfer(s, transfer)) });
+    transactions.push({ from_member_id: from.memberId, to_member_id: to.memberId, amount, is_settled: false });
     from.balance += amount;
     to.balance -= amount;
   }
   return { balances, transactions };
 }
 
-export function canSettle(state: Pick<TravelState, "members" | "expenses" | "settlements" | "trip">, transfer: Transfer) {
+export function canSettle(
+  state: Pick<TravelState, "members" | "expenses" | "settlements" | "trip">, transfer: Transfer, allowPartial = false,
+) {
   const { transactions } = splitCost(state.members, state.expenses, state.settlements, state.trip.id);
-  return transactions.some(t => !t.is_settled && sameTransfer(t, transfer));
+  return Number.isSafeInteger(transfer.amount) && transfer.amount > 0 && transactions.some(t =>
+    !t.is_settled && t.from_member_id === transfer.from_member_id && t.to_member_id === transfer.to_member_id &&
+    (allowPartial ? transfer.amount <= t.amount : transfer.amount === t.amount));
 }

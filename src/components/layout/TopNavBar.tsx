@@ -1,18 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Bell, ChevronDown, Map, Menu, Plus, Briefcase } from "lucide-react";
 import { BrandMark } from "@/components/auth/BrandMark";
 import { useAuth } from "../providers/AuthProvider";
 import { SafeImage } from "../ui/SafeImage";
 import { VerificationNotice } from "@/features/workspace/VerificationNotice";
-import { useTrips } from "@/hooks/useAccount";
+import { useRememberTrip, useTrips } from "@/hooks/useAccount";
 import { formatDate } from "@/lib/format";
 import { tabs, workspacePath, type WorkspaceTab } from "@/lib/page-access";
 import { covers } from "@/lib/validation/trip";
-import { useUiStore } from "@/store/useUiStore";
 import { LandingHeader } from "./LandingHeader";
 import { AccountMenu } from "./AccountMenu";
 
@@ -41,13 +40,10 @@ function WorkspaceNav({ path }: { path: string }) {
   const params = useSearchParams();
   const place = path.startsWith("/places/");
   const routeId = path.match(/^\/trips\/([^/]+)\//)?.[1] ?? (place ? params.get("tripId") : null);
-  const lastId = useUiStore(s => s.activeTripId);
-  useEffect(() => {
-    if (routeId) useUiStore.setState({ activeTripId: routeId });
-  }, [routeId]);
   const trips = data?.trips ?? [];
   const empty = path.startsWith("/workspace/");
-  const current = empty ? undefined : trips.find(t => t.id === (routeId || lastId)) ?? (!routeId ? trips[0] : undefined);
+  const current = empty ? undefined : trips.find(t => t.id === (routeId || data?.lastTripId)) ?? (!routeId ? trips[0] : undefined);
+  useRememberTrip(routeId ? current?.id : undefined);
   const id = empty ? undefined : routeId ?? current?.id;
   const active = place || path === "/favorites" ? "explore" : tabKeys.find(key => path.endsWith("/" + key));
   const count = data?.pendingInvitationsCount ?? 0;
@@ -64,7 +60,7 @@ function WorkspaceNav({ path }: { path: string }) {
       <button className="grid size-9 shrink-0 place-items-center lg:hidden" popoverTarget="mobile-tabs" aria-label="Mở điều hướng"><Menu size={20}/></button>
       <nav popover="auto" id="mobile-tabs" aria-label="Điều hướng trên điện thoại"
         className="top-16 left-4 w-52 rounded-xl border border-border bg-card px-5 py-2 shadow-sm lg:hidden">{links}</nav>
-      <Link href={workspacePath(trips[0]?.id)} className="flex items-center gap-1.5 text-lg font-extrabold tracking-tight text-primary sm:text-xl">
+      <Link href={workspacePath(current?.id)} className="flex items-center gap-1.5 text-lg font-extrabold tracking-tight text-primary sm:text-xl">
         <BrandMark className="size-8"/><span className="max-[360px]:sr-only">TravelPlan</span>
       </Link>
       <nav aria-label="Điều hướng chính" className="hidden h-full gap-4 lg:flex xl:gap-6">{links}</nav>
