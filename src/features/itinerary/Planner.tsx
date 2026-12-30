@@ -12,7 +12,7 @@ import { useDay } from "@/features/places/DaySelect";
 import { useWorkspace } from "@/components/layout/Workspace";
 import { useUiStore } from "@/store/useUiStore";
 import { useTripMutations } from "@/hooks/useTripMutations";
-import { acceptedMembers, daySummary } from "@/lib/selectors";
+import { acceptedMembers, daySummary, duplicateActivityIds } from "@/lib/selectors";
 import { formatCurrency, formatDate, formatDuration } from "@/lib/format";
 import { toActivityCategory } from "@/lib/category-theme";
 import type { Activity, Place, TravelState } from "@/types/travel";
@@ -61,6 +61,8 @@ export function Planner({ data }: { data: TravelState }) {
   );
   if (!day) return <p>Chuyến đi chưa có ngày nào.</p>;
   const { items, durationMinutes, cost } = daySummary(day.id, data.activities);
+  const duplicates = duplicateActivityIds(items);
+  const places = new Map(data.places.map(place => [place.id, place]));
   const ids = items.map(a => a.id);
   const time = nextTime(items.at(-1));
 
@@ -107,29 +109,35 @@ export function Planner({ data }: { data: TravelState }) {
         onDragCancel: () => "Đã hủy kéo thả",
       },
     }}>
-    <div className={viewer ? "grid min-h-0 flex-1 grid-cols-2 gap-4" : "grid min-h-0 flex-1 gap-4 md:grid-cols-[2fr_3fr] lg:grid-cols-[minmax(265px,3fr)_minmax(370px,5fr)_minmax(0,4fr)]"}>
+    <div className={`grid min-h-0 grid-cols-1 gap-3 lg:flex-1 lg:grid-rows-[minmax(0,1fr)] xl:gap-4 ${viewer
+      ? "lg:grid-cols-2"
+      : "lg:grid-cols-[minmax(280px,29fr)_minmax(380px,40fr)_minmax(0,31fr)]"}`}>
       {!viewer && <Suggestions places={data.places} add={add} create={() => setCustom(true)} />}
       <Card className="flex min-h-0 min-w-0 flex-col overflow-hidden">
-        <div className="space-y-3 border-b border-border p-4">
-          <h2 className="text-base font-semibold">Lịch trình theo ngày</h2>
-          <input type="search" aria-label="Tìm hoạt động" placeholder="Tìm hoạt động" value={keyword} onChange={e => setKeyword(e.target.value)} className="w-full rounded-lg border border-border px-3 py-2"/>
+        <div className="space-y-2.5 border-b border-border p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-bold">Lịch trình theo ngày</h2>
+            <input type="search" aria-label="Tìm hoạt động" placeholder="Tìm hoạt động" value={keyword} onChange={e => setKeyword(e.target.value)}
+              className="h-9 w-full rounded-lg border border-border bg-canvas px-3 text-[13px] sm:w-40"/>
+          </div>
           <div className="flex gap-1 overflow-x-auto rounded-lg bg-surface-low p-1">
             {data.days.map(d => <button key={d.id} aria-pressed={d.id === day.id}
-              className="flex-1 rounded-md px-2 py-2 text-xs font-semibold whitespace-nowrap text-muted aria-pressed:bg-card aria-pressed:text-primary"
+              className="flex-1 rounded-md px-1.5 py-1.5 text-[13px] font-semibold whitespace-nowrap text-ink aria-pressed:bg-card aria-pressed:text-primary"
               onClick={() => { selectDay(d.id); setSelected(null); list.current?.scrollTo(0,0); }}>
               Ngày {d.day_number} ({formatDate(d.date,true)})
             </button>)}
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-primary-soft p-3 text-xs text-primary">
-            <span className="flex items-center gap-1"><ListOrdered size={16} />{items.length} hoạt động</span>
-            <div className="flex items-center gap-1.5"><Clock size={16} /><span>Tổng thời gian<strong className="block">{formatDuration(durationMinutes)}</strong></span></div>
-            <div className="flex items-center gap-1.5"><Wallet size={16} /><span>Chi phí ngày<strong className="block">{formatCurrency(cost)}</strong></span></div>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-primary-soft px-2 py-2 text-xs text-primary sm:px-3 sm:text-[13px]">
+            <span className="flex items-center gap-1"><ListOrdered className="hidden sm:block" size={16} />{items.length} hoạt động</span>
+            <div className="flex items-center gap-1.5"><Clock className="hidden sm:block" size={17} /><span>Tổng thời gian<strong className="block">{formatDuration(durationMinutes)}</strong></span></div>
+            <div className="flex items-center gap-1.5"><Wallet className="hidden sm:block" size={17} /><span>Chi phí ngày<strong className="block">{formatCurrency(cost)}</strong></span></div>
           </div>
         </div>
-        <div ref={list} className="flex-1 space-y-3 overflow-y-auto p-3">
+        <div ref={list} className="min-h-0 space-y-2.5 p-2.5 lg:flex-1 lg:overflow-y-auto">
           <SortableContext items={ids} strategy={verticalListSortingStrategy}>
             {items.map(item => <div key={item.id} className={search && ![item.title,item.note].join(" ").toLowerCase().includes(search) ? "opacity-40" : ""}>
-              <ActivityCard item={item} edit={() => setEditing(item)} selected={selected === item.id} focus={() => setSelected(item.place_id ? item.id : null)}
+              <ActivityCard item={item} place={item.place_id ? places.get(item.place_id) : undefined}
+                duplicate={duplicates.has(item.id)} edit={() => setEditing(item)} selected={selected === item.id} focus={() => setSelected(item.place_id ? item.id : null)}
                 remove={() => setDeleting(item)} save={patch => updateActivity.mutate({ id: item.id, patch })} />
             </div>)}
           </SortableContext>

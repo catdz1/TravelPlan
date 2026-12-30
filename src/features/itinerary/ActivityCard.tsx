@@ -2,15 +2,18 @@ import { useWorkspace } from "@/components/layout/Workspace";
 import Link from "next/link";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { GripVertical, Pencil, MapPinOff, Trash2 } from "lucide-react";
+import { PlaceImage } from "@/features/places/PlaceImage";
+import { Clock, GripVertical, Pencil, MapPinOff, Timer, Trash2, Wallet } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { categoryTheme } from "@/lib/category-theme";
 import { useUiStore } from "@/store/useUiStore";
-import type { Activity } from "@/types/travel";
+import type { Activity, Place } from "@/types/travel";
 
 type Fields = Pick<Activity, "duration_minutes" | "cost" | "note" | "start_time">;
 interface Props {
   item: Activity;
+  place?: Place;
+  duplicate: boolean;
   selected: boolean;
   focus: () => void;
   edit: () => void;
@@ -18,7 +21,7 @@ interface Props {
   save: (patch: Partial<Fields>) => void;
 }
 
-export function ActivityCard({ item, selected, focus, edit, remove, save }: Props) {
+export function ActivityCard({ item, place, duplicate, selected, focus, edit, remove, save }: Props) {
   const { viewer, placeUrl } = useWorkspace();
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } =
     useSortable({ disabled: viewer, id: item.id, data: { label: item.title } });
@@ -65,33 +68,53 @@ export function ActivityCard({ item, selected, focus, edit, remove, save }: Prop
   return <article ref={setNodeRef} id={"activity-" + item.id} data-selected={selected}
     style={{ transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.35 : 1 }}
     onClick={e => { if (!(e.target as HTMLElement).closest("input,button,a,label")) focus(); }}
-    className={`rounded-xl border border-border bg-card p-3 data-[selected=true]:border-primary data-[selected=true]:bg-primary-soft ${item.place_id ? "cursor-pointer hover:border-primary" : ""}`}>
-    <div className="flex items-start gap-2">
+    className={`space-y-1.5 rounded-xl border border-border bg-card px-2.5 py-2 data-[selected=true]:border-primary data-[selected=true]:bg-primary-soft ${place ? "cursor-pointer hover:border-primary" : ""}`}>
+    <div className="flex items-center gap-2">
       {!viewer && <button ref={setActivatorNodeRef} {...attributes} {...listeners} aria-label={"Sắp xếp " + item.title}
-        className="mt-1 touch-none cursor-grab! text-muted hover:text-primary active:cursor-grabbing!"><GripVertical size={18} /></button>}
-      <button aria-label={"Xem trên bản đồ " + item.title} disabled={!item.place_id} onClick={focus}
-        style={{ backgroundColor: theme.color }} className="grid size-7 shrink-0 place-items-center rounded-full text-xs font-bold text-card">
-        {item.order_index}
+        className="touch-none cursor-grab! text-ink hover:text-primary active:cursor-grabbing!"><GripVertical size={18}/></button>}
+      <button aria-label={place ? "Xem trên bản đồ " + item.title : "Không có tọa độ"} disabled={!place} onClick={focus}
+        className="relative grid size-12 shrink-0 place-items-center rounded-lg bg-primary-soft text-primary">
+        {place ? <PlaceImage place={place} className="size-full rounded-lg"/> : <MapPinOff size={19}/>}
+        <span style={{ backgroundColor: theme.color }}
+          className="absolute -top-1 -left-1 grid size-5 place-items-center rounded-full text-xs font-bold text-card ring-2 ring-card">
+          {item.order_index}
+        </span>
       </button>
-      <div className="min-w-0 flex-1 space-y-2.5">
-        <div className="flex items-start gap-2">
-          <input key={item.start_time} className="w-15 rounded-lg border border-border bg-canvas px-1 py-1 text-center text-xs font-semibold tabular-nums"
-            maxLength={5} {...editor("start_time", "Giờ bắt đầu")} />
-          <h3 className="flex-1 pt-0.5 font-semibold wrap-anywhere">
-            {item.place_id ? <Link className="hover:text-primary hover:underline" href={placeUrl(item.place_id)}>{item.title}</Link> : item.title}
-          </h3>
-          {!viewer && <button aria-label={"Sửa " + item.title} className="p-1 text-muted hover:text-primary" onClick={edit}><Pencil size={16}/></button>}
-          {!viewer && <button aria-label={"Xóa " + item.title} className="p-1 text-muted hover:text-danger" onClick={remove}><Trash2 size={16} /></button>}
+      <div className="min-w-0 flex-1 space-y-1">
+        <h3 className="leading-snug font-bold wrap-anywhere">
+          {item.place_id ? <Link className="hover:text-primary hover:underline" href={placeUrl(item.place_id)}>{item.title}</Link> : item.title}
+        </h3>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Badge className={theme.badge + " px-2! py-0.5!"}>{theme.label}</Badge>
+          {duplicate && <Badge tone="warning">Trùng trong ngày</Badge>}
         </div>
-        <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-          <Badge className={theme.badge}>{theme.label}</Badge>
-          <label><input key={item.duration_minutes} inputMode="numeric" className="w-12 rounded-md border border-border bg-card p-1 text-right text-text" {...editor("duration_minutes", "Thời lượng")} /> phút</label>
-          <label><input key={item.cost} inputMode="numeric" className="w-22 rounded-md border border-border bg-card p-1 text-right font-semibold text-mint" {...editor("cost", "Chi phí")} /> đ</label>
-          {!item.place_id && <span className="flex items-center gap-1"><MapPinOff size={16} />Không có tọa độ</span>}
-        </div>
-        <input key={item.note} className="w-full rounded-lg border border-border bg-canvas px-3 py-1.5 text-xs text-muted"
-          placeholder="Thêm ghi chú nhanh..." {...editor("note", "Ghi chú")} />
       </div>
+      {!viewer && <div className="flex shrink-0 gap-1">
+        <button aria-label={"Sửa " + item.title} title="Sửa hoạt động" onClick={edit}
+          className="grid size-8 place-items-center rounded-lg bg-primary-soft text-primary hover:bg-primary hover:text-card">
+          <Pencil size={17}/>
+        </button>
+        <button aria-label={"Xóa " + item.title} title="Xóa hoạt động" onClick={remove}
+          className="grid size-8 place-items-center rounded-lg bg-danger-soft/50 text-danger hover:bg-danger hover:text-card">
+          <Trash2 size={17}/>
+        </button>
+      </div>}
     </div>
+    <div className="flex flex-wrap items-center justify-between gap-1.5 text-[13px] font-medium leading-4 text-ink tabular-nums">
+      <label className="flex items-center gap-1"><Clock size={16}/>
+        <input key={item.start_time} className="w-14 rounded-md border border-border bg-canvas py-1 text-center font-semibold"
+          maxLength={5} {...editor("start_time", "Giờ bắt đầu")}/>
+      </label>
+      <label className="flex items-center gap-1"><Timer size={16}/>
+        <input key={item.duration_minutes} inputMode="numeric" className="w-11 rounded-md border border-border bg-canvas px-1 py-1 text-right"
+          {...editor("duration_minutes", "Thời lượng")}/>phút
+      </label>
+      <label className="flex items-center gap-1"><Wallet size={16}/>
+        <input key={item.cost} inputMode="numeric" className="w-22 rounded-md border border-border bg-canvas px-1 py-1 text-right font-bold text-mint sm:w-26"
+          {...editor("cost", "Chi phí")}/>đ
+      </label>
+    </div>
+    {(!viewer || item.note) && <input key={item.note} className="h-6 w-full rounded-md border border-transparent bg-canvas px-2 text-[13px] text-ink hover:border-border focus:border-primary"
+      placeholder="Thêm ghi chú nhanh..." {...editor("note", "Ghi chú")}/>}
   </article>;
 }

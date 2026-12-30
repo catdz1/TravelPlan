@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Bell, ChevronDown, Map, Menu, Plus, Briefcase } from "lucide-react";
 import { BrandMark } from "@/components/auth/BrandMark";
@@ -19,11 +19,16 @@ import { AccountMenu } from "./AccountMenu";
 const tabKeys = Object.keys(tabs) as WorkspaceTab[];
 const statuses = { upcoming: "Sắp diễn ra", ongoing: "Đang diễn ra", completed: "Đã kết thúc" };
 
+// Phiên có thể tải xong trước khi React hydrate riêng phần navbar.
+// Lần hydrate đầu phải khớp HTML chưa có phiên từ máy chủ.
+const subscribe = () => () => {};
+
 export function TopNavBar() {
+  const hydrated = useSyncExternalStore(subscribe, () => true, () => false);
   const path = usePathname();
   const { user } = useAuth();
   if (path === "/") return <LandingHeader/>;
-  if (!user || !/^\/(workspace|trips|places|explore|favorites|invitations)(\/|$)/.test(path)) return null;
+  if (!hydrated || !user || !/^\/(workspace|trips|places|explore|favorites|invitations)(\/|$)/.test(path)) return null;
   return <>
     <WorkspaceNav path={path}/>
     {user.email && !user.emailVerifiedAt && path !== "/workspace/itinerary" && path !== "/trips/new" &&

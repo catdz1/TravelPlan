@@ -17,21 +17,21 @@ export default function Page() {
   const { trip, members, activities } = data;
   const { status, daysUntilStart } = tripTiming(trip);
   return <>
-    <div id="planner" className="mx-auto flex max-w-[1800px] flex-col gap-4 p-3 sm:px-6 lg:h-[calc(100dvh-64px)] lg:min-h-[690px] print:hidden">
-      <div className="flex flex-wrap items-center justify-between gap-3 py-1">
-        <div className="space-y-2">
+    <div id="planner" className="mx-auto flex max-w-[1800px] flex-col gap-3 p-3 text-navy sm:px-6 print:hidden">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 lg:flex-nowrap">
+        <div className="min-w-0 space-y-1.5">
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-2xl font-bold wrap-anywhere">{trip.title}</h1>
+            <h1 title={trip.title} className="text-2xl font-bold tracking-tight wrap-anywhere lg:line-clamp-2">{trip.title}</h1>
             <Badge tone="success">{status === "completed" ? "Đã kết thúc" : status === "ongoing" ? "Đang diễn ra" : `Sắp khởi hành • Còn ${daysUntilStart} ngày`}</Badge>
           </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-ink">
             <span className="flex items-center gap-1.5"><CalendarDays size={16} />{formatDate(trip.start_date)} – {formatDate(trip.end_date)}</span>
             <span className="flex items-center gap-1.5"><Users size={16} />{acceptedMembers(members).length} thành viên</span>
-            <span className="flex items-center gap-1.5"><MapPin size={16} />Khởi hành từ {trip.departure_city}</span>
+            <span className="flex min-w-0 items-center gap-1.5"><MapPin size={16} className="shrink-0"/><span className="truncate">Khởi hành từ {trip.departure_city}</span></span>
           </div>
         </div>
-        <div className="flex items-center gap-3">
-          <div className="rounded-xl border border-border bg-card px-4 py-2">
+        <div className="flex flex-wrap items-center gap-3 sm:shrink-0">
+          <div className="rounded-xl border border-border bg-card px-4 py-1.5">
             <div className="text-xs text-muted">Tổng dự kiến</div>
             <strong className="text-lg text-primary tabular-nums">{formatCurrency(estimatedCost(activities))}</strong>
           </div>
