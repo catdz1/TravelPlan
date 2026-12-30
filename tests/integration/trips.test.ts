@@ -1,0 +1,142 @@
+import { randomUUID } from "node:crypto";
+import { expect, test, vi } from "vitest";
+import { exportIcs } from "@/lib/export-ics";
+import { splitCost } from "@/lib/split-cost";
+import { budgetKpi } from "@/lib/selectors";
+import { account, createPlace, createTrip, db, request, setup } from "./fixture";
+
+test("P0 1. Tạo chuyến, ngày, chủ chuyến và chuyến truy cập gần nhất", async () => {
+  const { tripId, days, owner } = await setup();
+  const trip = await db.trip.findUniqueOrThrow({ where: { id: tripId }, include: { members: true } });
+  expect(trip.title).toBe("Hành trình Huế");
+  expect(trip.members).toMatchObject([{ role: "OWNER", userId: owner.id }]);
+  expect(days.map(d => [d.dayNumber, d.date.toISOString().slice(0, 10)])).toEqual([
+    [1, "2027-01-01"], [2, "2027-01-02"], [3, "2027-01-03"],
+  ]);
+  expect((await db.user.findUniqueOrThrow({ where: { id: owner.id } })).lastTripId).toBe(tripId);
+});
+
+test("P0 2. Người ứng ngoài nhóm không chịu phần dư", async () => {
+  const { owner, payer, join, expense, detail, tripId } = await setup();
+  const ids = [];
+  for (const name of ["B", "C", "D"]) ids.push((await join(name)).member.id);
+  ids.sort();
+  for (const amount of [100001, 100000]) {
+    const { id } = await expense(amount, [...ids].reverse());
+    const state = await detail();
+    const { balances } = splitCost(state.members, state.expenses);
+    expect(balances.find(b => b.memberId === payer.id)).toMatchObject({ owed: 0, balance: amount });
+    expect(ids.map(id => balances.find(b => b.memberId === id)?.owed))
+      .toEqual([33334, amount === 100001 ? 33334 : 33333, 33333]);
+    expect(balances.reduce((sum, b) => sum + b.balance, 0)).toBe(0);
+    await request(owner, "expenses", "DELETE", { tripId, expenseId: id });
+  }
+});
+
+test("P0 3. Chờ xác nhận, trả từng phần, tất toán, hoàn tác theo ID và chặn trả dư", async () => {
+  const { owner, tripId, payer, join, detail, expense } = await setup();
+  const { member } = await join("B");
+  const bill = await expense(120000, [payer.id, member.id], "PENDING");
+  const pay = (amount: number, status = 200) => request(owner, "settlements", "POST", { tripId },
+    { fromMemberId: member.id, toMemberId: payer.id, amount }, status);
+  async function check(due: number, receipts: string[], spent = 120000) {
+    const state = await detail();
+    expect(budgetKpi(state).totalSpent).toBe(spent);
+    expect(state.settlements.map(s => s.id).sort()).toEqual([...receipts].sort());
+    const { balances } = splitCost(state.members, state.expenses, state.settlements, tripId);
+    expect(balances.find(b => b.memberId === payer.id)?.balance).toBe(due);
+    expect(balances.find(b => b.memberId === member.id)?.balance).toBe(-due || 0);
+  }
+  await pay(60000, 409);
+  await check(0, [], 0);
+  await request(owner, "expenses", "PATCH", { tripId, expenseId: bill.id }, { status: "PAID" });
+  await check(60000, []);
+  const first = await pay(40000);
+  await check(20000, [first.id]);
+  const second = await pay(20000);
+  await check(0, [first.id, second.id]);
+  await request(owner, "settlements", "DELETE", { tripId, settlementId: first.id });
+  await pay(40001, 409);
+  await check(40000, [second.id]);
+});
+
+test("P1 4. Hai người thêm đồng thời và gửi lặp cùng requestId", async () => {
+  const { join, days, add } = await setup();
+  const { actor } = await join("Biên tập");
+  const rows = () => db.activity.findMany({ where: { dayId: days[0].id }, orderBy: { orderIndex: "asc" } });
+  await Promise.all([add("Chủ chuyến"), add("Biên tập", {}, actor)]);
+  const pair = await rows();
+  expect(pair.map(a => a.title).sort()).toEqual(["Biên tập", "Chủ chuyến"]);
+  expect(pair.map(a => a.orderIndex)).toEqual([1, 2]);
+  const requestId = randomUUID();
+  const [a, b] = await Promise.all([add("Chỉ một", { requestId }), add("Chỉ một", { requestId })]);
+  expect(a.id).toBe(b.id);
+  expect((await rows()).map(a => a.orderIndex)).toEqual([1, 2, 3]);
+});
+
+test("P1 5. Chèn đầu, giữa, cuối và từ chối đích đã xóa, sai ngày hoặc sai chuyến", async () => {
+  const { owner, tripId, days, add } = await setup();
+  const placeId = await createPlace();
+  const end = await add("Cuối", { placeId });
+  const first = await add("Đầu", { placeId, beforeActivityId: end.id });
+  const middle = await add("Giữa", { placeId, beforeActivityId: end.id });
+  const rows = () => db.activity.findMany({ where: { day: { tripId } }, orderBy: [{ dayId: "asc" }, { orderIndex: "asc" }] });
+  expect((await rows()).map(a => [a.id, a.orderIndex, a.placeId])).toEqual([
+    [first.id, 1, placeId], [middle.id, 2, placeId], [end.id, 3, placeId],
+  ]);
+  await request(owner, "activities", "DELETE", { tripId, activityId: middle.id });
+  const otherDay = await add("Ngày sau", { dayId: days[1].id });
+  const otherTrip = await createTrip(owner);
+  const day = await db.tripDay.findFirstOrThrow({ where: { tripId: otherTrip } });
+  const foreign = await request(owner, "activities", "POST", { tripId: otherTrip }, {
+    title: "Chuyến khác", dayId: day.id, category: "FOOD", startTime: "12:00", durationMinutes: 30,
+  });
+  const before = await rows();
+  for (const target of [middle, otherDay, foreign]) {
+    await add("Không được lưu", { placeId, beforeActivityId: target.id }, owner, 409);
+    expect(await rows()).toEqual(before);
+  }
+});
+
+test("P1 6. Không cắt ngày cuối khi vẫn còn hoạt động", async () => {
+  const { owner, tripId, days, add, detail } = await setup();
+  const item = await add("Ra sân bay", { dayId: days[2].id });
+  const result = await request<{ message: string }>(owner, "trip", "PATCH", { tripId }, { endDate: "2027-01-02" }, 400);
+  expect(result.message).toContain("Ngày bị cắt còn hoạt động");
+  const state = await detail();
+  expect(state.trip.end_date).toBe("2027-01-03");
+  expect(state.days.map(d => d.id)).toEqual(days.map(d => d.id));
+  expect(state.activities).toMatchObject([{ id: item.id, day_id: days[2].id }]);
+});
+
+test("P1 7. Chỉ đúng người nhận được chấp nhận lời mời một lần", async () => {
+  const { owner, tripId, detail } = await setup();
+  const guest = await account("Khách");
+  await createTrip(guest);
+  // Không đưa liên kết mời thử nghiệm vào log CI.
+  const log = vi.spyOn(console, "info").mockImplementation(() => {});
+  const invite = await request(owner, "invites", "POST", { tripId }, { email: guest.email, role: "EDITOR" });
+  log.mockRestore();
+  const params = { invitationId: invite.id };
+  await request(owner, "accept", "POST", params, {}, 403);
+  expect((await detail()).members).toHaveLength(1);
+  await request(guest, "accept", "POST", params, {});
+  await request(guest, "accept", "POST", params, {}, 409);
+  expect((await detail()).members).toHaveLength(2);
+  expect(await db.tripMember.findUnique({ where: { tripId_userId: { tripId, userId: guest.id } } }))
+    .toMatchObject({ role: "EDITOR" });
+  expect((await db.user.findUniqueOrThrow({ where: { id: guest.id } })).lastTripId).toBe(tripId);
+});
+
+test("P2 8. Xuất ICS đúng giờ, tiêu đề và ký tự đặc biệt", async () => {
+  const { add, detail } = await setup();
+  const activity = await add("Ngày 1, Huế; Việt Nam", { note: "A\\B\nC", startTime: "23:30" });
+  const state = await detail();
+  const ics = exportIcs(state.days, state.activities);
+  expect(ics.startsWith("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n")).toBe(true);
+  expect(ics.endsWith("END:VEVENT\r\nEND:VCALENDAR\r\n")).toBe(true);
+  expect(ics).toContain("BEGIN:VEVENT\r\nUID:" + activity.id + "@travelplan.vn");
+  expect(ics).toContain("DTSTART:20270101T233000\r\nDTEND:20270102T001500");
+  expect(ics).toContain("SUMMARY:Ngày 1\\, Huế\\; Việt Nam\r\nDESCRIPTION:A\\\\B\\nC\r\n");
+  expect(ics).not.toContain("Ngày 1 Ngày 1");
+});
