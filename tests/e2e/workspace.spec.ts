@@ -101,6 +101,31 @@ test("Bỏ qua địa điểm không tồn tại", async ({ page }) => {
   await expect(page.getByRole("checkbox")).toHaveCount(0);
 });
 
+test("Chỉ lưu lượt mở khi đổi chuyến, không ghi lại khi đổi tab hoặc tải lại", async ({ page }) => {
+  const errors = await setup(page, true);
+  let lastTripId = "latest";
+  const visits: string[] = [];
+  await page.route("**/api/trips", route => route.fulfill({ json: { trips, lastTripId, pendingInvitationsCount: 0 } }));
+  await page.route("**/api/trips/*/visit", route => {
+    expect(route.request().method()).toBe("PUT");
+    lastTripId = new URL(route.request().url()).pathname.split("/")[3];
+    visits.push(lastTripId);
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.goto("/workspace/budget");
+  await page.getByLabel("Chọn chuyến đi").click();
+  await page.getByText("Chuyến thứ hai").click();
+  await expect.poll(() => visits).toEqual(["second"]);
+  await page.getByRole("navigation").getByText("Tổng quan").click();
+  await expect(page).toHaveURL("/trips/second/overview");
+  await page.reload();
+  await expect(page.getByLabel("Chọn chuyến đi")).toHaveText("Chuyến thứ hai");
+  await page.goto("/favorites");
+  await expect(page.getByLabel("Chọn chuyến đi")).toHaveText("Chuyến thứ hai");
+  expect(visits).toEqual(["second"]);
+  expect(errors).toEqual([]);
+});
+
 test("Đi thẳng vào chuyến cập nhật gần nhất, giữ tab và đổi chuyến", async ({ page }) => {
   await setup(page, true);
   for (const path of ["/", "/dashboard", "/workspace", "/workspace/itinerary", "/login", "/register"]) {

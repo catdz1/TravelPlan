@@ -26,6 +26,34 @@ test("Sau xác thực không quay lại trang cũ hoặc chuyển ra ngoài", ()
   expect(authNext("/invitations?token=abc")).toBe("/invitations?token=abc");
 });
 
+test("chuyến ưu tiên tách theo tài khoản và vẫn phải là thành viên", async () => {
+  const user = { id: "u1", emailVerifiedAt: new Date(), lastTripId: "older" };
+  findFirst.mockResolvedValueOnce({ id: "older" });
+  expect(await workspaceDestination(user, "share")).toBe("/trips/older/share");
+  expect(findFirst).toHaveBeenLastCalledWith({
+    where: { id: "older", isTemplate: false, members: { some: { userId: "u1" } } }, select: { id: true },
+  });
+  findFirst.mockResolvedValueOnce({ id: "newer" });
+  expect(await workspaceDestination({ ...user, id: "u2", lastTripId: "newer" })).toBe("/trips/newer/itinerary");
+  expect(findFirst).toHaveBeenLastCalledWith({
+    where: { id: "newer", isTemplate: false, members: { some: { userId: "u2" } } }, select: { id: true },
+  });
+});
+
+test("mất quyền hoặc chuyến bị xóa thì chọn chuyến hợp lệ gần nhất rồi tới trang trống", async () => {
+  const user = { id: "u", emailVerifiedAt: new Date(), lastTripId: "revoked" };
+  findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: "fallback" });
+  expect(await workspaceDestination(user, "budget")).toBe("/trips/fallback/budget");
+  expect(findFirst).toHaveBeenLastCalledWith({
+    where: { isTemplate: false, members: { some: { userId: "u" } } },
+    orderBy: [{ updatedAt: "desc" }, { id: "asc" }], select: { id: true },
+  });
+  findFirst.mockResolvedValueOnce(null);
+  expect(await workspaceDestination({ ...user, lastTripId: null })).toBe("/workspace/itinerary");
+  findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+  expect(await workspaceDestination(user)).toBe("/workspace/itinerary");
+});
+
 test("Chỉ nhận slug địa điểm an toàn", () => {
   expect(placeSlug.parse("pho-co-hoi-an")).toBe("pho-co-hoi-an");
   for (const raw of ["", "a/b", "../bad", "//test", "%2Fbad", "a?b", "a".repeat(161)]) {

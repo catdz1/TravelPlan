@@ -8,10 +8,11 @@ import { AuthError, requireAuth, requireTripRole } from "../auth/guards";
 import { idSchema } from "@/lib/validation/trip";
 import * as catalog from "./catalog";
 import * as trips from "./trips";
+import { rememberTrip } from "./workspace";
 import { activities, packing } from "./itinerary";
 
 type Route = "places" | "place" | "favorites" | "favorite" | "trips" | "trip"
-  | "activities" | "batch" | "reorder" | "notes" | "checklist"
+  | "visit" | "activities" | "batch" | "reorder" | "notes" | "checklist"
   | "expenses" | "settlements" | "members" | "invites" | "inbox" | "accept" | "decline" | "share" | "publicShare";
 type Params = Record<string, string>;
 
@@ -36,12 +37,15 @@ async function execute(route: Route, request: Request, params: Params) {
   }
   const ownerOnly = route === "invites" || route === "share" || (route === "members" && method === "PATCH")
     || (route === "trip" && method !== "GET");
-  const { member } = await requireTripRole(params.tripId, ownerOnly ? ["OWNER"] :
-    method === "GET" || route === "members" ? ["OWNER", "EDITOR", "VIEWER"] : ["OWNER", "EDITOR"]);
+  const { member, user } = await requireTripRole(params.tripId, ownerOnly ? ["OWNER"] :
+    method === "GET" || route === "members" || route === "visit" ? ["OWNER", "EDITOR", "VIEWER"] : ["OWNER", "EDITOR"]);
   if (route === "invites") return manageInvites(member, method, method === "POST" ? await request.json() : undefined, params.invitationId);
   if (method === "GET") return trips.tripDetail(member);
-  const body = method === "DELETE" ? undefined : await request.json();
+  const body = method === "DELETE" || route === "visit" ? undefined : await request.json();
   return trips.writeTrip<object>(member, async (tx, trip) => {
+    const removing = method === "DELETE" && (route === "trip" || route === "members");
+    if (!removing && (route === "visit" || user.lastTripId !== trip.id)) await rememberTrip(tx, user.id, trip.id);
+    if (route === "visit") return { ok: true };
     if (route === "members") return manageMember(tx, member, method, body, params.memberId);
     if (route === "expenses") return expense(tx, member, method, body, params.expenseId);
     if (route === "settlements") return settlement(tx, member, body, params.settlementId);

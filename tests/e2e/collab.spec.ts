@@ -93,6 +93,41 @@ for (const role of ["OWNER", "EDITOR"]) test(role + " quản lý khoản chi và
   expect(calls).toContain("DELETE " + base + "/settlements/s");
 });
 
+test("Hai lần trả cùng số tiền vẫn tất toán và hoàn tác đúng bản ghi", async ({ page }) => {
+  await mock(page);
+  const members = SEED_DATA.members.slice(0, 2);
+  const [to, from] = members;
+  const expense = { ...SEED_DATA.expenses[0], amount: 200000, payer_id: to.id, participant_ids: [from.id, to.id] };
+  const half = { id: "first", trip_id: trip, from_member_id: from.id, to_member_id: to.id,
+    amount: 50000, settled_at: "2027-01-01" };
+  const settlements = [half];
+  await page.route("**/api" + base, route => route.fulfill({
+    json: { ...SEED_DATA, role: "OWNER", members, expenses: [expense], settlements },
+  }));
+  await page.route("**/api" + base + "/settlements", route => {
+    expect(route.request().method()).toBe("POST");
+    expect(route.request().postDataJSON()).toEqual({ fromMemberId: from.id, toMemberId: to.id, amount: 50000 });
+    settlements.unshift({ ...half, id: "second" });
+    return route.fulfill({ json: { id: "second" } });
+  });
+  await page.route("**/api" + base + "/settlements/second", route => {
+    expect(route.request().method()).toBe("DELETE");
+    settlements.shift();
+    return route.fulfill({ json: { id: "second" } });
+  });
+  await page.goto(base + "/budget");
+  const due = page.getByText("Cần nhận lại: 50.000 đ", { exact: true });
+  const pay = page.getByRole("button", { name: "Đánh dấu đã trả" });
+  await expect(due).toBeVisible();
+  await pay.click();
+  await expect(page.getByText("Không có khoản nào cần chuyển.")).toBeVisible();
+  await expect(pay).toHaveCount(0);
+  await expect(page.getByText("Cần nhận lại: 0 đ", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Hoàn tác" }).first().click();
+  await expect(due).toBeVisible();
+  expect(settlements).toEqual([half]);
+});
+
 test("VIEWER xem ngân sách và quyền, chỉ có thể tự rời chuyến", async ({ page }) => {
   const calls = await mock(page, "VIEWER");
   await page.goto(base + "/budget");

@@ -46,7 +46,7 @@ export async function settlement(tx: Tx, actor: TripMember, input: unknown, id?:
   const { fromMemberId, toMemberId, amount } = transfer;
   await validateMembers(tx, tripId, [fromMemberId, toMemberId]);
   const state = await tripDetail(actor, tx);
-  if (!canSettle(state, { from_member_id: fromMemberId, to_member_id: toMemberId, amount })) {
+  if (!canSettle(state, { from_member_id: fromMemberId, to_member_id: toMemberId, amount }, true)) {
     throw new AuthError(409, "Giao dịch đã được thanh toán hoặc không khớp công nợ hiện tại.");
   }
   return tx.settlementRecord.create({

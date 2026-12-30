@@ -154,5 +154,5 @@ export type Transfer = Pick<SettlementRecord, "from_member_id" | "to_member_id" 
 
 export interface SplitCostResult {
   balances: { memberId: string; paid: number; owed: number; balance: number }[];
-  transactions: (Transfer & { is_settled: boolean })[];
+  transactions: (Transfer & ({ is_settled: false } | { is_settled: true; settlement_id: string }))[];
 }

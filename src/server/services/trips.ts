@@ -5,7 +5,7 @@ import { createTrip, patchTrip, tripSchema, covers, dayCount, dbDate, isoDay, sh
 import { toExpenseCategory } from "@/lib/category-theme";
 import { addPlaces } from "./add-places";
 import { tripTiming } from "@/lib/selectors";
-import { recentFirst } from "./workspace";
+import { recentFirst, rememberTrip } from "./workspace";
 import { appOrigin } from "../env";
 import { getDb } from "../db";
 import { AuthError } from "../auth/guards";
@@ -24,7 +24,7 @@ export const activityDto = (a: Activity): TravelState["activities"][number] => (
   category: a.category.toLowerCase() as ActivityCategory,
 });
 
-export async function listTrips(user: { id: string; email: string | null; emailVerifiedAt: Date | null }) {
+export async function listTrips(user: { id: string; email: string | null; emailVerifiedAt: Date | null; lastTripId: string | null }) {
   const db = getDb();
   const [rows, pendingInvitationsCount] = await Promise.all([
     db.tripMember.findMany({
@@ -43,7 +43,8 @@ export async function listTrips(user: { id: string; email: string | null; emailV
     destinationCount: new Set(trip.days.flatMap(d => d.activities.map(a => a.placeId)).filter(Boolean)).size,
     status: tripTiming(tripDto(trip)).status,
   }));
-  return { trips, pendingInvitationsCount };
+  const lastTripId = trips.find(t => t.id === user.lastTripId)?.id ?? null;
+  return { trips, lastTripId, pendingInvitationsCount };
 }
 
 export async function tripDetail(member: TripMember, tx?: Tx) {
@@ -56,7 +57,8 @@ export async function tripDetail(member: TripMember, tx?: Tx) {
         days: { orderBy: { dayNumber: "asc" }, include: { activities: { orderBy: { orderIndex: "asc" } } } },
         members: { orderBy: [{ joinedAt: "asc" }, { id: "asc" }], include: { user: { select: { name: true, avatarUrl: true, email: true } } } },
         checklist: { orderBy: { createdAt: "asc" } }, notes: { orderBy: { createdAt: "asc" } },
-        expenses: { orderBy: [{ createdAt: "asc" }, { id: "asc" }], include: { participants: true } }, settlements: true,
+        expenses: { orderBy: [{ createdAt: "asc" }, { id: "asc" }], include: { participants: true } },
+        settlements: { orderBy: [{ settledAt: "desc" }, { id: "asc" }] },
       },
     }), tx ? [] : db.place.findMany(),
   ]);
@@ -113,6 +115,7 @@ export async function newTrip(userId: string, input: unknown) {
         await addPlaces(tx, trip.id, day.id, [], { dayId: day.id, placeIds: [selected.id] });
       }
     }
+    await rememberTrip(tx, userId, trip.id);
     return trip;
   });
 }

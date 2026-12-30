@@ -2,7 +2,7 @@
 
 ## 1. Phân luồng
 
-`src/proxy.ts` xác minh phiên qua `src/server/auth/guards.ts`. Khách vào trang riêng được chuyển sang đăng nhập với đích nội bộ đã kiểm tra. Nếu không có đích nội bộ hợp lệ, máy chủ chọn lịch trình của chuyến cập nhật gần nhất theo quyền thành viên. Khi chưa có chuyến, năm tab ở `/workspace/*` dùng danh mục địa điểm thật và các khung trống. `/dashboard` chỉ chuyển hướng để tương thích đường dẫn cũ. Các API tự kiểm tra phiên, vai trò và phạm vi chuyến đi. Trang công khai chỉ lấy các trường lịch trình được phép từ API chia sẻ.
+`src/proxy.ts` xác minh phiên qua `src/server/auth/guards.ts`. Khách vào trang riêng được chuyển sang đăng nhập với đích nội bộ đã kiểm tra. Nếu không có đích nội bộ hợp lệ, máy chủ ưu tiên `User.lastTripId` sau khi kiểm tra lại quyền thành viên, rồi mới chọn chuyến được cập nhật gần nhất còn truy cập được. Khi đổi chuyến, giao diện gọi `PUT /api/trips/[tripId]/visit` để ghi nhớ theo tài khoản. Tạo chuyến và chấp nhận lời mời cũng cập nhật trường này trong cùng giao dịch. Khi chưa có chuyến, năm tab ở `/workspace/*` dùng danh mục địa điểm thật và các khung trống. `/dashboard` chỉ chuyển hướng để tương thích đường dẫn cũ. Các API tự kiểm tra phiên, vai trò và phạm vi chuyến đi. Trang công khai chỉ lấy các trường lịch trình được phép từ API chia sẻ.
 
 ## 2. Dữ liệu
 
@@ -44,9 +44,9 @@ Không lưu các trường dẫn xuất (`estimated_cost`, `daily_cost`, `total_
   1. Lọc `acceptedMembers = members.filter(m => m.invite_status === 'accepted')`.
   2. Tính `paid[m]` (tổng chi người đó ứng) và `owed[m]` (phần chia theo `participant_ids`, rỗng thì chia đều `acceptedMembers`).
   3. Tính `balance[m] = paid[m] - owed[m]`.
-  4. Dùng thuật toán greedy khớp người âm lớn nhất với người dương lớn nhất → tối đa `N - 1` giao dịch chuyển tiền.
-  5. Trừ/gắn trạng thái đã trả theo `SettlementRecord` khi user bấm *"Đánh dấu đã trả"* (có nút *"Hoàn tác"*).
-  6. Làm tròn số dư về số nguyên đồng (`Math.round`), dồn sai số ±1 đ (nếu có) vào người nhận lớn nhất để tổng nợ === tổng cần nhận.
+  4. Làm tròn số dư đến đồng bằng `Math.round`, bù chênh lệch vào người có số dư lớn nhất để tổng số dư bằng 0.
+  5. Với mỗi `SettlementRecord` hợp lệ của chuyến, cộng số tiền vào số dư người trả và trừ khỏi số dư người nhận. Giữ nguyên khoản đã ứng và phần chịu. Hoàn tác xóa đúng bản ghi theo ID.
+  6. Ghép số dư âm lớn nhất về độ lớn với số dư dương lớn nhất cho đến khi cân bằng. Chỉ các khoản còn thiếu mới tính vào giới hạn `N - 1` giao dịch đề xuất.
 - **SCR-01 / SCR-03 Bản đồ (`geo.ts`):**
   - Mặc định tính nhanh khoảng cách đường chim bay bằng **Haversine** (`× 1,25` để ước lượng đường bộ).
   - Thử gọi **OSRM** để vẽ polyline & thời gian lái xe thật; nếu bị rate-limit/offline thì fallback đường nối nét đứt + Haversine kèm nhãn *"Ước lượng"*.
