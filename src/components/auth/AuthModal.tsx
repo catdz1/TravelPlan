@@ -3,12 +3,12 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { X } from "lucide-react";
-import { useModalSession } from "@/components/providers/AuthProvider";
+import { useHomeSession } from "@/components/providers/AuthProvider";
 import { authNext } from "@/lib/page-access";
 import { AuthForm } from "./AuthForm";
 import { changeAuthMode, type ModalMode } from "./AuthLink";
 import { VietnamMap } from "./VietnamMap";
-import { screens, oauthErrors } from "./screens";
+import { screens } from "./screens";
 import "./auth-modal.css";
 
 function trapTab(event: KeyboardEvent<HTMLDialogElement>) {
@@ -24,8 +24,8 @@ function trapTab(event: KeyboardEvent<HTMLDialogElement>) {
   }
 }
 
-function Dialog({ mode, next, error }: { mode: ModalMode; next: string; error: string | null }) {
-  const session = useModalSession();
+function Dialog({ mode, next }: { mode: ModalMode; next: string }) {
+  const session = useHomeSession();
   const dialog = useRef<HTMLDialogElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const [email, setEmail] = useState("");
@@ -79,9 +79,6 @@ function Dialog({ mode, next, error }: { mode: ModalMode; next: string; error: s
         <div className="my-auto w-full">
           <h2 id="auth-title" className="pr-6 text-[29px] leading-tight font-extrabold tracking-tight">{title}</h2>
           <p id="auth-description" className="mt-1.5 text-sm leading-relaxed text-[#566077]">{description}</p>
-          {error && <p role="alert" className="mt-3 rounded-lg bg-danger-soft p-3 text-sm text-danger">
-            {oauthErrors.get(error) ?? "Không thể đăng nhập. Vui lòng thử lại."}
-          </p>}
           <AuthForm key={mode} mode={screen} next={next} token={null} modal={{ email, setEmail, setBusy }}/>
         </div>
       </div>
@@ -89,9 +86,19 @@ function Dialog({ mode, next, error }: { mode: ModalMode; next: string; error: s
   </dialog>;
 }
 
-export function AuthModal() {
+function RestoreSession() {
+  const session = useHomeSession();
+  useEffect(() => {
+    if (session.isFetchedAfterMount && session.isSuccess && !session.isFetching && session.data.user) {
+      window.location.replace("/workspace");
+    }
+  }, [session.isFetchedAfterMount, session.isSuccess, session.isFetching, session.data]);
+  return null;
+}
+
+export function AuthModal({ restoreSession }: { restoreSession: boolean }) {
   const params = useSearchParams();
   const mode = params.get("auth");
-  if (mode !== "login" && mode !== "register" && mode !== "forgot") return null;
-  return <Dialog mode={mode} next={authNext(params.get("next"))} error={params.get("error")}/>;
+  if (mode !== "login" && mode !== "register" && mode !== "forgot") return restoreSession ? <RestoreSession/> : null;
+  return <Dialog mode={mode} next={authNext(params.get("next"))}/>;
 }

@@ -30,6 +30,7 @@ test("khôi phục mật khẩu, liên kết thiếu token và bổ sung hồ s�
   await page.getByRole("textbox", { name: "Email" }).fill("qa@example.com");
   await page.getByRole("button", { name: "Gửi liên kết đặt lại" }).click();
   await expect(page.getByText(/kiểm tra hộp thư/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Kiểm tra email của bạn" })).toBeFocused();
   await page.goto("/reset-password");
   await expect(page.getByRole("main").getByRole("alert")).toContainText("Liên kết không hợp lệ");
   await page.goto("/verify-email");
@@ -38,4 +39,17 @@ test("khôi phục mật khẩu, liên kết thiếu token và bổ sung hồ s�
   await expect(page.getByRole("textbox", { name: "Email" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Lưu và tiếp tục" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Đăng xuất" })).toBeVisible();
+});
+
+test("Đăng nhập lại trên trang dự phòng chỉ hiện lỗi mới và giữ đích đến", async ({ page }) => {
+  await page.route("**/api/auth/login", r => r.fulfill({ status: 401, json: {} }));
+  await page.goto("/login?error=oauth_cancelled&provider=google&next=%2Finvitations");
+  const alerts = page.getByRole("main").getByRole("alert");
+  await expect(alerts).toContainText("Bạn đã hủy đăng nhập");
+  await page.getByLabel("Email", { exact: true }).fill("qa@example.com");
+  await page.getByLabel("Mật khẩu", { exact: true }).fill("SaiMatKhau1");
+  await page.getByRole("button", { name: "Đăng nhập" }).click();
+  await expect(alerts).toHaveText(["Email hoặc mật khẩu không đúng."]);
+  await expect(page).toHaveURL("/login?next=%2Finvitations");
+  await expect(page.getByRole("link", { name: /Google/ })).toHaveAttribute("href", "/api/auth/google?next=%2Finvitations");
 });

@@ -61,7 +61,7 @@ test.each([true, false])("Hủy Google giữ đúng nguồn đã ký, modal %s",
   expect(target.searchParams.get("error")).toBe("oauth_cancelled");
   expect(target.searchParams.get("provider")).toBe("google");
   expect(target.searchParams.get("auth")).toBe(modal ? "login" : null);
-  expect(target.searchParams.get("next")).toBe(modal ? "/invitations" : null);
+  expect(target.searchParams.get("next")).toBe("/invitations");
   const again = await callback(state, { source: "modal" });
   expect(again.pathname).toBe("/login");
   expect(again.searchParams.get("error")).toBe("oauth_state");
@@ -77,8 +77,17 @@ test("Trạng thái không khớp không cho phép điều hướng theo callbac
   expect(setSession).not.toHaveBeenCalled();
 });
 
-test("Không phản chiếu liên kết riêng khi Google gặp lỗi", async () => {
-  const state = await begin(true, "/invitations?token=private");
+test.each([true, false])("Hủy Google không giữ đích ngoài ứng dụng, modal %s", async modal => {
+  const state = await begin(modal, "https://evil.example");
+  const target = await callback(state, { error: "access_denied", next: "https://evil.example" });
+  expect(target.pathname).toBe(modal ? "/" : "/login");
+  expect(target.searchParams.get("error")).toBe("oauth_cancelled");
+  expect(target.searchParams.has("next")).toBe(false);
+  expect(setSession).not.toHaveBeenCalled();
+});
+
+test.each([true, false])("Không phản chiếu liên kết riêng khi Google gặp lỗi, modal %s", async modal => {
+  const state = await begin(modal, "/invitations?token=private");
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({}, { status: 400 })));
   const target = await callback(state, { code: "sample" });
   expect(target.searchParams.get("error")).toBe("oauth_failed");

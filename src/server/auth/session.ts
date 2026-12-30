@@ -26,11 +26,21 @@ export async function issue(tx: Tx, userId: string, meta: Metadata, familyId: st
   return { access, refresh, id: row.id };
 }
 
+// Trang chủ chỉ cần biết có thể thử khôi phục, không nhận token hay thông tin tài khoản.
+export const refreshHint = "tp_refresh_hint";
+
+export function setRefreshHint(jar: Awaited<ReturnType<typeof cookies>>, maxAge: number) {
+  jar.set(refreshHint, maxAge ? "1" : "", {
+    httpOnly: true, secure: secureCookie(), sameSite: "lax", path: "/", maxAge,
+  });
+}
+
 export async function setSession(pair?: Awaited<ReturnType<typeof issue>>) {
   const jar = await cookies();
   const options = { httpOnly: true, secure: secureCookie(), sameSite: "lax" } as const;
   jar.set("tp_access_token", pair?.access.token ?? "", { ...options, path: "/", maxAge: pair?.access.ttl ?? 0 });
   jar.set("tp_refresh_token", pair?.refresh.token ?? "", { ...options, path: "/api/auth", maxAge: pair?.refresh.ttl ?? 0 });
+  setRefreshHint(jar, pair?.refresh.ttl ?? 0);
 }
 
 export async function rotate(meta: Metadata) {

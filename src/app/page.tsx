@@ -1,4 +1,6 @@
 import { Suspense } from "react";
+import { cookies } from "next/headers";
+import { refreshHint } from "@/server/auth/session";
 import { AuthModal } from "@/components/auth/AuthModal";
 import { ArrowDown, ArrowRight } from "lucide-react";
 import { AuthLink } from "@/components/auth/AuthLink";
@@ -8,6 +10,11 @@ import { Features, Steps } from "@/components/landing/Features";
 import { Showcases } from "@/components/landing/Showcases";
 import { FAQ, Footer } from "@/components/landing/Support";
 import "@/components/landing/landing.css";
+
+async function HomeAuth() {
+  const jar = await cookies();
+  return <AuthModal restoreSession={jar.get(refreshHint)?.value === "1"}/>;
+}
 
 export default function Home() {
   return <div className="landing bg-white text-base text-navy">
@@ -39,6 +46,6 @@ export default function Home() {
       <Flight/>
     </section>
     <Footer/>
-    <Suspense><AuthModal/></Suspense>
+    <Suspense><HomeAuth/></Suspense>
   </div>;
 }

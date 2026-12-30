@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { session } from "../fixtures/session";
+import { signToken } from "../../src/server/auth/jwt";
 
 const guest = { user: null, providers: ["GOOGLE"] };
 const user = { id: "u", name: "Hà", email: "me@example.org", emailVerifiedAt: null, avatarUrl: "" };
@@ -10,6 +11,67 @@ const submit = (page: Page) => dialog(page).locator("button[type=submit]");
 
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/auth/me", route => route.fulfill({ json: guest }));
+});
+
+test("Trang chủ của khách mới không gọi API xác thực", async ({ page }) => {
+  const calls: string[] = [];
+  page.on("request", req => {
+    if (new URL(req.url()).pathname.startsWith("/api/auth/")) calls.push(req.url());
+  });
+  await page.goto("/");
+  await page.getByRole("link", { name: "Câu hỏi thường gặp" }).click();
+  await expect(page.locator("#faq")).toBeInViewport();
+  expect(calls).toEqual([]);
+});
+
+test("Trang chủ tự khôi phục khi cookie access hết hạn, refresh chỉ gửi tới API auth", async ({ page }) => {
+  await page.unroute("**/api/auth/me");
+  await session(page);
+  const refresh = await signToken("refresh", "u", "active");
+  await page.context().addCookies([{
+    name: "tp_refresh_token", value: refresh.token, domain: "127.0.0.1", path: "/api/auth", httpOnly: true,
+  }]);
+  // Máy chủ bổ sung dấu hiệu cho phiên cũ. Trình duyệt loại cookie access khi hết hạn.
+  const me = await page.request.get("/api/auth/me");
+  expect((await me.json()).user.id).toBe("u");
+  await page.context().clearCookies({ name: "tp_access_token" });
+  const homeCookies = await page.context().cookies(new URL("/", me.url()).href);
+  expect(homeCookies).toContainEqual(expect.objectContaining({ name: "tp_refresh_hint", httpOnly: true }));
+  expect(homeCookies.some(c => c.name === "tp_refresh_token")).toBe(false);
+  let refreshed = 0;
+  await page.route("**/api/auth/refresh", async route => {
+    expect(route.request().method()).toBe("POST");
+    expect(await route.request().headerValue("cookie")).toContain("tp_refresh_token=" + refresh.token);
+    refreshed++;
+    await session(page);
+    await route.fulfill({ json: { ok: true } });
+  });
+  await page.route("**/api/trips", r => r.fulfill({ json: { trips: [], pendingInvitationsCount: 0 } }));
+  await page.route("**/api/places", r => r.fulfill({ json: [] }));
+  await page.route("**/api/favorites", r => r.fulfill({ json: [] }));
+  await page.goto("/");
+  await expect(page).toHaveURL("/workspace/itinerary");
+  await expect(page.getByLabel("Menu tài khoản")).toBeVisible();
+  expect(refreshed).toBe(1);
+});
+
+test("Refresh không hợp lệ được dọn một lần, tải lại trang chủ không thử lại", async ({ page }) => {
+  await page.unroute("**/api/auth/me");
+  await page.context().addCookies([
+    { name: "tp_refresh_token", value: "invalid", domain: "127.0.0.1", path: "/api/auth", httpOnly: true },
+    { name: "tp_refresh_hint", value: "1", domain: "127.0.0.1", path: "/", httpOnly: true },
+  ]);
+  let refreshes = 0;
+  page.on("request", req => { if (req.url().endsWith("/api/auth/refresh")) refreshes++; });
+  const response = page.waitForResponse(res => res.url().endsWith("/api/auth/refresh"));
+  await page.goto("/");
+  expect((await response).status()).toBe(401);
+  await expect.poll(async () => (await page.context().cookies()).filter(c => c.name.startsWith("tp_refresh"))).toHaveLength(0);
+  await page.reload();
+  await expect(page).toHaveURL("/");
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(page.locator("#hero")).toBeVisible();
+  expect(refreshes).toBe(1);
 });
 
 test("Mở từ các liên kết dự phòng và quay về đúng vị trí", async ({ page }) => {
@@ -96,6 +158,9 @@ test("Quên mật khẩu, tải lại và đóng khi mở từ URL", async ({ pa
   await email(page).fill(user.email);
   await submit(page).click();
   await expect(dialog(page).getByRole("status")).toContainText("Đã tiếp nhận");
+  await expect(dialog(page).getByRole("heading", { name: "Kiểm tra email của bạn" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(dialog(page).getByText("Quay lại đăng nhập")).toBeFocused();
   await dialog(page).getByText("Quay lại đăng nhập").click();
   await expect(email(page)).toHaveValue(user.email);
   await expect(dialog(page).getByRole("link", { name: /Google/ })).toHaveAttribute("href", /next=%2Finvitations/);
@@ -156,6 +221,18 @@ test("Khóa khi gửi, lọc lỗi HTTP và cho thử lại", async ({ page }) =
   await expect(dialog(page).getByRole("alert")).toHaveText("Email hoặc mật khẩu không đúng.");
   await expect(submit(page)).toBeEnabled();
   expect(calls).toBe(1);
+});
+
+test("Lỗi mật khẩu thay thông báo hủy Google trong hộp thoại", async ({ page }) => {
+  await page.route("**/api/auth/login", r => r.fulfill({ status: 401, json: {} }));
+  await page.goto("/?auth=login&error=oauth_cancelled&provider=google&next=%2Finvitations");
+  const alerts = dialog(page).getByRole("alert");
+  await expect(alerts).toContainText("Bạn đã hủy đăng nhập");
+  await email(page).fill(user.email);
+  await password(page).fill("SaiMatKhau1");
+  await submit(page).click();
+  await expect(alerts).toHaveText(["Email hoặc mật khẩu không đúng."]);
+  await expect(page).toHaveURL("/?auth=login&next=%2Finvitations");
 });
 
 test("Lỗi phiên, thử lại và khả năng sử dụng Google, Facebook", async ({ page }) => {
