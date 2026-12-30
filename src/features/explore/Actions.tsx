@@ -9,11 +9,15 @@ import { useTrips } from "@/hooks/useAccount";
 import { useFavorites } from "../places/useFavorites";
 import type { Place } from "@/types/travel";
 
-export function Favorite({ id }: { id: string }) {
+export function Favorite({ id, placeName }: { id: string; placeName?: string }) {
   const { favorite, toggle, pending } = useFavorites(id);
-  return <button disabled={pending} aria-pressed={favorite} onClick={() => toggle()}
-    className="flex items-center justify-center gap-2 font-semibold text-primary aria-pressed:text-danger">
-    <Heart size={16} fill={favorite ? "currentColor" : "none"}/>{favorite ? "Bỏ lưu" : "Lưu yêu thích"}
+  const label = favorite ? "Bỏ lưu" : "Lưu yêu thích";
+  return <button type="button" disabled={pending} aria-pressed={favorite} onClick={() => toggle()}
+    aria-label={placeName ? label + " " + placeName : undefined}
+    className={placeName
+      ? "absolute top-3 right-3 grid size-10 place-items-center rounded-full bg-card/95 text-navy hover:text-debt disabled:opacity-70 aria-pressed:text-debt sm:size-9"
+      : "flex items-center justify-center gap-2 font-semibold text-primary aria-pressed:text-danger"}>
+    <Heart size={placeName ? 18 : 16} fill={favorite ? "currentColor" : "none"}/>{!placeName && label}
   </button>;
 }
 

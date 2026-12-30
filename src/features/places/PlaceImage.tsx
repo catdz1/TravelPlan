@@ -4,7 +4,8 @@ import type { Place } from "@/types/travel";
 
 // Chỉ yêu cầu những tệp đã có trong public để tránh lỗi 404.
 const files = new Set(["hoi-an-1", "hoi-an-2", "hoi-an-3", "hoi-an-4", "rung-dua-1", "cho-dem-hoi-an-1",
-  "my-khe-1", "cau-rong-1", "ba-na-1"]
+  "my-khe-1", "my-khe-2", "cau-rong-1", "ba-na-1", "ba-na-2",
+  "be-man-1", "mi-quang-1", "ngu-hanh-son-1", "cho-han-1"]
   .map(name => "/images/places/" + name + ".jpg"));
 
 export function localPhoto(place: Place) {
