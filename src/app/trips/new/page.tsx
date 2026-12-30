@@ -16,6 +16,7 @@ import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { FormField } from "@/components/ui/FormField";
 import { SafeImage } from "@/components/ui/SafeImage";
+import { VerificationNotice } from "@/features/workspace/VerificationNotice";
 
 const fields = [
   ["title", "Tên chuyến đi", "text"], ["destination", "Điểm đến", "text"], ["departureCity", "Điểm xuất phát", "text"],
@@ -49,7 +50,10 @@ function TripForm({ place }: { place?: Place }) {
       router.replace("/trips/" + id + "/itinerary");
     },
   });
-  return <form onSubmit={handleSubmit(v => create.mutate(v))} className="space-y-5" noValidate>
+  return <form onSubmit={handleSubmit(v => {
+    if (user?.emailVerifiedAt) create.mutate(v);
+  })} className="space-y-5" noValidate>
+    <VerificationNotice/>
     <div className="grid grid-cols-2 gap-4">{fields.map(([key,label,type]) =>
       <FormField key={key} label={label} error={errors[key]?.message}>
         <Input type={type} step={key === "estimatedDistanceKm" ? "any" : undefined}
@@ -65,9 +69,8 @@ function TripForm({ place }: { place?: Place }) {
         className="rounded-xl aria-pressed:ring-2 aria-pressed:ring-primary aria-pressed:ring-offset-2">
         <SafeImage className="h-24 rounded-xl" src={src} alt={["Đà Nẵng","Sông Hoài","Phố cổ"][i]}/></button>)}</div>
     </fieldset>
-    {!user?.emailVerifiedAt && <p className="rounded-lg bg-amber-soft p-3 text-amber">Hãy xác minh email trước khi tạo chuyến. Bạn có thể gửi lại liên kết từ menu tài khoản.</p>}
     {create.error && <p role="alert" className="text-danger">{create.error.message}</p>}
-    <Button type="submit" disabled={create.isPending}>Tạo chuyến đi</Button>
+    <Button type="submit" disabled={!user?.emailVerifiedAt || create.isPending}>Tạo chuyến đi</Button>
   </form>;
 }
 

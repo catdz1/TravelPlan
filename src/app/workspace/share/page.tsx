@@ -4,7 +4,7 @@ import { Card } from "@/components/ui/Card";
 
 export default function Page() {
   const files = [[CalendarDays, "Lịch (.ics)"], [FileText, "Báo cáo chi tiêu (CSV)"], [Printer, "In / Lưu PDF"]] as const;
-  return <div className="site">
+  return <div className="workspace-shell space-y-7 py-8">
     <PageTitle>Chia sẻ &amp; Cộng tác</PageTitle>
     <div className="grid grid-cols-[7fr_5fr] gap-5">
       <div className="space-y-5">

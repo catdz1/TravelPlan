@@ -9,7 +9,7 @@ import { budgetKpi } from "@/lib/selectors";
 
 export default function Page() {
   const kpi = budgetKpi({ trip: { total_budget: 0 }, members: [], expenses: [] });
-  return <div className="mx-auto max-w-[1440px] space-y-6 p-6">
+  return <div className="workspace-shell space-y-6 py-6">
     <PageTitle>Quản lý Ngân sách Chi tiết</PageTitle>
     <Summary budget={0} count={0} kpi={kpi}/>
     <div className="grid grid-cols-[5fr_7fr] gap-5">

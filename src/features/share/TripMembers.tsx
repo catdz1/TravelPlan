@@ -12,7 +12,7 @@ import { Card } from "@/components/ui/Card";
 import { Select } from "@/components/ui/Select";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
-import { SafeImage } from "@/components/ui/SafeImage";
+import { UserAvatar } from "@/components/ui/UserAvatar";
 import { invitationSchema } from "@/lib/validation/collab";
 import { api, roles } from "@/services/api";
 import type { Member, TravelState } from "@/types/travel";
@@ -66,7 +66,7 @@ export function TripMembers({ data }: { data: TravelState }) {
     </form>}
     {(action.error || invites.error) && <p role="alert" className="text-danger">{(action.error || invites.error)?.message}</p>}
     {data.members.map(m => <div key={m.id} className="flex items-center gap-3 border-t border-border pt-4">
-      <SafeImage src={m.avatar_url} alt={m.name} className="size-10 rounded-full"/>
+      <UserAvatar src={m.avatar_url} name={m.name} className="size-10"/>
       <div className="min-w-0 flex-1 wrap-anywhere"><strong>{m.name}{m.is_current_user && " (Bạn)"}</strong>
         {m.email && <p className="text-xs text-muted">{m.email}</p>}</div>
       {owner && m.role !== "owner" ? <>

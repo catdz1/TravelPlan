@@ -33,7 +33,7 @@ export default function Page() {
   const saved = useSaved();
   const sorted = sort === "duration" ? results?.toSorted((a,b) => a.suggested_duration_minutes - b.suggested_duration_minutes) : results;
   const places = savedOnly ? sorted?.filter(p => saved.data?.some(s => s.id === p.id)) : sorted;
-  return <div className="mx-auto max-w-[1440px] space-y-5 p-6">
+  return <div className="workspace-shell space-y-5 py-6">
     <div className="flex items-end justify-between gap-4">
       <div><h1 className="mb-1 text-[28px] font-bold">Khám phá Điểm đến</h1>
         <p className="text-muted">Tìm địa điểm nổi bật, trải nghiệm bản địa và thêm nhanh vào lịch trình chuyến đi.</p>

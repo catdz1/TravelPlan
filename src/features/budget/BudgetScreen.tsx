@@ -24,7 +24,7 @@ export default function Page() {
   const { trip, expenses } = data;
   const kpi = budgetKpi(data);
   const members = acceptedMembers(data.members);
-  return <div className="mx-auto max-w-[1440px] space-y-6 p-6">
+  return <div className="workspace-shell space-y-6 py-6">
     <div className="flex items-center justify-between gap-4">
       <div className="space-y-1">
         <div className="flex items-center gap-2 text-xs text-muted">
