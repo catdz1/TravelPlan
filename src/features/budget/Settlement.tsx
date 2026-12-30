@@ -1,6 +1,7 @@
 import { useWorkspace } from "@/components/layout/Workspace";
 import { useState } from "react";
-import { ArrowRight, Check, Info, Shuffle, Undo2 } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, Check, Info, Shuffle, Undo2, UserPlus, Users } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { UserAvatar } from "@/components/ui/UserAvatar";
@@ -12,10 +13,21 @@ import { formatCurrency } from "@/lib/format";
 import type { TravelState } from "@/types/travel";
 
 export function Settlement({ data }: { data: TravelState }) {
-  const { viewer } = useWorkspace();
+  const { viewer, owner, base } = useWorkspace();
   const [open, setOpen] = useState(false);
   const { toggleSettlement } = useBudgetMutations();
   const { balances, transactions } = splitCost(data.members, data.expenses, data.settlements, data.trip.id);
+  if (balances.length === 1) return <Card className="flex min-w-0 flex-col gap-4 p-5">
+    <h2 className="text-base font-semibold">Chia tiền nhóm</h2>
+    <div className="my-auto flex flex-col items-center gap-3 py-4 text-center">
+      <span className="rounded-full bg-primary-soft p-3 text-primary"><Users size={20}/></span>
+      <div className="max-w-sm space-y-1">
+        <h3 className="font-semibold">Chuyến đi hiện có một thành viên</h3>
+        <p className="text-sm leading-6 text-muted">Khi có thêm người tham gia, bạn có thể xem phần chi phí của từng người tại đây.</p>
+      </div>
+      {owner && <Link className="primary-link h-10" href={base + "/share"}><UserPlus size={17}/>Mời bạn đồng hành</Link>}
+    </div>
+  </Card>;
   const members = new Map(data.members.map(m => [m.id, m]));
   const creditors = outstandingByCreditor({ balances, transactions });
   return <Card className="flex min-w-0 flex-col gap-4 p-5">
@@ -29,16 +41,16 @@ export function Settlement({ data }: { data: TravelState }) {
         const from = members.get(t.from_member_id)!;
         const to = members.get(t.to_member_id)!;
         const payer = balances.find(b => b.memberId === from.id)!;
-        return <div key={from.id + ":" + to.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-surface-low p-4">
-          <div className={`flex flex-1 items-center gap-3 ${t.is_settled ? "opacity-50" : ""}`}>
+        return <div key={from.id + ":" + to.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-canvas p-3">
+          <div className={`flex w-full min-w-0 items-center gap-2 sm:w-auto sm:flex-1 ${t.is_settled ? "opacity-50" : ""}`}>
             <UserAvatar src={from.avatar_url} name={from.name} className="size-10" />
-            <div className="mr-auto">
+            <div className="mr-auto min-w-0 wrap-anywhere">
               <div className="flex flex-wrap items-center gap-1 font-semibold">{from.name}<ArrowRight size={16} className="text-muted" /><span className="text-primary">{to.name}</span></div>
               <p className="mt-1 text-xs text-muted">Đã ứng {formatCurrency(payer.paid)} · Thiếu {formatCurrency(-payer.balance)}</p>
             </div>
             <strong className="whitespace-nowrap text-debt tabular-nums">{formatCurrency(t.amount)}</strong>
           </div>
-          <div className="flex w-36 items-center justify-end gap-2 text-xs">
+          <div className="ml-auto flex items-center justify-end gap-2 text-xs sm:w-36">
             {t.is_settled && <Badge tone="success">Đã trả</Badge>}
             {!viewer && <button disabled={toggleSettlement.isPending} onClick={() => toggleSettlement.mutate(t)}
               className="flex items-center gap-1 rounded-lg border border-border bg-card px-2 py-2 font-semibold whitespace-nowrap text-primary hover:bg-primary-soft">
@@ -51,7 +63,7 @@ export function Settlement({ data }: { data: TravelState }) {
     </div>
     <p className="flex gap-2 text-xs leading-5 text-muted">
       <Info size={16} className="mt-0.5 shrink-0" />
-      Khoản chờ xác nhận vẫn được tính vào tổng chi &amp; chia tiền; trạng thái chỉ dùng để xác minh chứng từ.
+      Khoản chờ xác nhận vẫn được tính vào tổng chi và chia tiền. Trạng thái chỉ dùng để xác minh chứng từ.
     </p>
     <div className="mt-auto space-y-2">
       {creditors.map(b => {

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Printer, MapPin, Clock } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import type { PublicItinerary } from "@/lib/public-itinerary";
-import { formatDate, formatDuration } from "@/lib/format";
+import { formatDate, formatDayTitle, formatDuration } from "@/lib/format";
 import { SafeImage } from "@/components/ui/SafeImage";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -31,7 +31,7 @@ export default function SharedItinerary() {
       <Button className="shrink-0 print:hidden" onClick={() => window.print()}><Printer size={16}/>In / Lưu PDF</Button>
     </div>
     {data.days.map(day => <Card key={day.dayNumber} className="divide-y divide-border px-6 print:break-inside-avoid">
-      <h2 className="py-4 text-lg font-semibold">Ngày {day.dayNumber} · {formatDate(day.date)} · {day.title}</h2>
+      <h2 className="py-4 text-lg font-semibold">{formatDayTitle(day.dayNumber, day.title)} · {formatDate(day.date)}</h2>
       {day.activities.map((item, index) => <div key={index} className="flex items-center gap-5 py-4">
         <strong className="text-primary">{item.startTime}</strong><span className="flex-1 wrap-anywhere">{item.title}</span>
         <span className="flex items-center gap-2 text-muted"><Clock size={16}/>{formatDuration(item.durationMinutes)}</span>

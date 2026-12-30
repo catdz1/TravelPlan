@@ -1,6 +1,8 @@
 import { test, expect, type Page } from "@playwright/test";
 import { session } from "../fixtures/session";
 import { SEED_DATA } from "../fixtures/trip";
+import { estimateRoute } from "../../src/lib/geo";
+import { formatDistance } from "../../src/lib/format";
 
 const place = { ...SEED_DATA.places.find(p => p.id === "place-pho-co-hoi-an")!, slug: "pho-co-hoi-an" };
 const user = { id: "u", name: "Hà", email: "me@example.org", emailVerifiedAt: "2026-01-01", avatarUrl: "" };
@@ -295,4 +297,39 @@ test("Lịch trình chỉ xem có hai cột và không có hành động chỉnh
   await expect(planner.getByRole("article").first()).toBeVisible();
   await expect(planner.getByRole("button", { name: /^(Thêm |Xóa |Sửa |Sắp xếp |Kéo |Hoạt động tự tạo)/ })).toHaveCount(0);
   await expect(planner.locator("article input:not([readonly])")).toHaveCount(0);
+});
+
+test("Tổng quan dùng cùng quãng đường với Lịch trình và chỉ cộng chặng trong ngày", async ({ page }) => {
+  const errors = await setup(page, true);
+  const data = structuredClone(SEED_DATA);
+  data.trip.id = "latest";
+  data.trip.estimated_distance_km = 123;
+  data.activities = data.activities.slice(0, 3);
+  await page.route("**/api/trips/latest", route => route.fulfill({ json: { ...data, role: "OWNER" } }));
+  const points = data.activities.flatMap(a => data.places.filter(p => p.id === a.place_id));
+  const coordinates = estimateRoute(points).coordinates;
+  let offline = false;
+  await page.route("https://router.project-osrm.org/**", route => route.fulfill({
+    json: { routes: offline ? [] : [{ distance: 27900, duration: 2100, geometry: { coordinates } }] },
+  }));
+  await page.goto("/workspace/itinerary");
+  await expect(page.getByText("Đường bộ (OSRM)")).toBeVisible();
+  await expect(page.getByText("27,9 km", { exact: true })).toBeVisible();
+  await page.getByRole("navigation", { name: "Điều hướng chính" }).getByText("Tổng quan").click();
+  await expect(page).toHaveURL("/trips/latest/overview");
+  const card = page.locator("main section").filter({ has: page.getByText("Tổng quãng đường", { exact: true }) });
+  await expect(card).toContainText("Đường bộ theo lịch trình");
+  await expect(card).toContainText("27,9 km");
+  data.activities.push(...data.activities.map(a => ({ ...a, id: "copy-" + a.id, day_id: data.days[1].id })));
+  await page.reload();
+  await expect(card).toContainText("55,8 km");
+  offline = true;
+  await page.reload();
+  await expect(card).toContainText("Ước tính từ lịch trình");
+  await expect(card).toContainText(formatDistance(2 * estimateRoute(points).distanceKm));
+  data.activities = [];
+  await page.reload();
+  await expect(card).toContainText("Khoảng cách tự nhập");
+  await expect(card).toContainText("123 km");
+  expect(errors).toEqual([]);
 });

@@ -1,11 +1,24 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { SEED_DATA as seed } from "../fixtures/trip";
 import {
-  budgetKpi, categoryBreakdown, checklistProgress, daySummary, estimatedCost, sharePreview,
+  budgetKpi, categoryBreakdown, checklistProgress, dailyRoutes, daySummary, estimatedCost, sharePreview,
   totalDestinations, tripTiming,
 } from "@/lib/selectors";
 
 afterEach(() => { vi.useRealTimers(); });
+
+test("lộ trình giữ thứ tự hoạt động, bỏ ngày thiếu tọa độ và đếm đủ các ngày đi cùng tuyến", () => {
+  const [a, b] = seed.places;
+  const first = { ...seed.activities[0], place_id: a.id, order_index: 1 };
+  const last = { ...first, place_id: b.id, order_index: 3 };
+  const missing = { ...first, place_id: "unknown", order_index: 2 };
+  const day = daySummary(first.day_id, [last, missing, first]);
+  const single = { items: [last] };
+  expect(dailyRoutes([single, { items: [first] }], seed.places)).toEqual([]);
+  expect(dailyRoutes([day, single, day], seed.places)).toEqual([
+    { count: 2, points: [{ lat: a.lat, lng: a.lng }, { lat: b.lat, lng: b.lng }] },
+  ]);
+});
 
 test("đếm ngày theo giờ Việt Nam và tính cả hai ngày biên", () => {
   vi.useFakeTimers();

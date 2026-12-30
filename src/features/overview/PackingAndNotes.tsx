@@ -12,7 +12,7 @@ import type { Note, TravelState } from "@/types/travel";
 
 function QuickAdd({ placeholder, add }: { placeholder: string; add: (value: string, done: () => void) => void }) {
   const [value, setValue] = useState("");
-  return <form className="mt-4 flex gap-2" onSubmit={e => {
+  return <form className="mt-3 flex gap-2" onSubmit={e => {
     e.preventDefault();
     if (value.trim()) add(value.trim(), () => setValue(""));
   }}>
@@ -36,7 +36,7 @@ function NoteRow({ note, index, save, remove }: {
   }, []);
   return <div className="flex items-start gap-2 rounded-lg bg-canvas p-3">
     <textarea aria-label={`Ghi chú ${index + 1}`} defaultValue={note.content} rows={2}
-      className="field-sizing-content min-h-10 flex-1 resize-y leading-5"
+      className="field-sizing-content min-h-10 min-w-0 flex-1 resize-y leading-5"
       onBlur={() => flush.current?.()}
       onChange={e => {
         const text = e.target.value;
@@ -57,31 +57,31 @@ export function PackingAndNotes({ notes, checklist }: Pick<TravelState, "notes" 
   const { updateChecklistItem, addNote, updateNote, removeNote, toggleChecklistItem, addChecklistItem, removeChecklistItem } = useTripMutations();
   const { checked, total } = checklistProgress(checklist);
   return <>
-    <Card className="p-6">
-      <div className="mb-4 flex items-center gap-2">
+    <Card className="p-4 sm:p-5">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
         <NotebookPen size={19} className="text-primary" />
-        <h2 className="mr-auto text-lg font-semibold">Ghi chú chuyến đi</h2>
+        <h2 className="mr-auto text-base font-semibold">Ghi chú chuyến đi</h2>
         {!viewer && <span title="Lưu vào chuyến đi">
           <Badge tone="success"><CheckCheck size={16} />{updateNote.isPending ? "Đang lưu" : "Tự động lưu"}</Badge>
         </span>}
       </div>
       <div className="space-y-2">
-        {notes.map((note, index) => viewer ? <p key={note.id} className="whitespace-pre-wrap">{note.content}</p> : <NoteRow key={note.id} note={note} index={index}
+        {notes.map((note, index) => viewer ? <p key={note.id} className="wrap-anywhere whitespace-pre-wrap">{note.content}</p> : <NoteRow key={note.id} note={note} index={index}
           save={content => updateNote.mutate({ id: note.id, content })} remove={() => removeNote.mutate(note.id)} />)}
       </div>
       {!viewer && <QuickAdd placeholder="Thêm ghi chú nhanh..." add={(v, done) => addNote.mutate(v, { onSuccess: done })} />}
     </Card>
-    <Card className="p-6">
-      <div className="mb-4 flex items-center gap-2">
+    <Card className="p-4 sm:p-5">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
         <ListChecks size={20} className="text-primary" />
-        <h2 className="mr-auto text-lg font-semibold">Danh sách đồ cần mang</h2>
+        <h2 className="mr-auto text-base font-semibold">Danh sách đồ cần mang</h2>
         <Badge>{checked} / {total}</Badge>
       </div>
       <div className="mb-4 h-2 overflow-hidden rounded-full bg-surface-low">
         <div className="h-full bg-primary transition-all" style={{ width: (total ? checked * 100 / total : 0) + "%" }} />
       </div>
-      {checklist.map(item => <div key={item.id} className="flex items-center gap-2 py-2">
-        <div className="flex flex-1 items-center gap-3">
+      {checklist.map(item => <div key={item.id} className="flex items-center gap-2 py-1">
+        <div className="flex min-w-0 flex-1 items-center gap-3 wrap-anywhere">
           <Checkbox aria-label={item.label} disabled={viewer} checked={item.is_checked} onChange={() => toggleChecklistItem.mutate(item.id)} />
           {viewer ? <span>{item.label}</span> : <Input aria-label={"Tên vật dụng " + item.label}
             className={"flex-1 border-none! p-1! " + (item.is_checked ? "text-muted line-through" : "")}

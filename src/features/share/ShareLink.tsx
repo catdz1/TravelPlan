@@ -45,24 +45,24 @@ export function ShareLink({ trip }: { trip: Trip }) {
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setCopied(false), 2000);
   }
-  return <Card className="space-y-5 p-6">
-    <h2 className="flex items-center gap-2 text-lg font-semibold"><Link2 className="text-primary" size={20} />Liên kết chia sẻ chuyến đi</h2>
+  return <Card className="space-y-4 p-4 sm:p-5">
+    <h2 className="flex items-center gap-2 text-base font-semibold"><Link2 className="text-primary" size={20} />Liên kết chia sẻ chuyến đi</h2>
     {!owner ? <p>Trạng thái chia sẻ · {trip.share_access === "public" ? "Công khai" : "Riêng tư"}</p> :
-    <div className="grid grid-cols-2 gap-3">
+    <div className="grid gap-3 sm:grid-cols-2">
       {modes.map(([mode, Icon, title, hint]) => <label key={mode}
-        className="flex cursor-pointer items-start gap-3 rounded-xl border border-border p-4 has-checked:border-primary has-checked:bg-primary-soft">
+        className="flex cursor-pointer items-start gap-2 rounded-xl border border-border p-3 has-checked:border-primary has-checked:bg-primary-soft">
         <Icon size={19} className="shrink-0 text-primary" />
         <span><strong>{title}</strong><span className="mt-1 block text-xs leading-5 text-muted">{hint}</span></span>
-        <input disabled={updateShareAccess.isPending} type="radio" name="access" aria-label={title} className="size-4 shrink-0 accent-primary"
+        <input disabled={updateShareAccess.isPending} type="radio" name="access" aria-label={title} className="ml-auto size-4 shrink-0 accent-primary"
           checked={trip.share_access === mode} onChange={() => { setCopied(false); updateShareAccess.mutate(mode); }} />
       </label>)}
     </div>}
-    {owner && trip.share_url && <>
-      <div className="flex gap-3">
-        <Input ref={url} readOnly aria-label="Liên kết chuyến đi" className="flex-1 bg-surface-low! text-muted" value={trip.share_url} />
+    {owner && trip.share_access === "public" && trip.share_url && <>
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Input ref={url} readOnly aria-label="Liên kết chuyến đi" className="sm:flex-1 bg-surface-low! text-muted" value={trip.share_url} />
         <Button onClick={copy}>{copied ? <><Check size={16} />Đã sao chép</> : <><Copy size={16} />Sao chép liên kết</>}</Button>
       </div>
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
         <a className="secondary-link" href={trip.share_url} target="_blank" rel="noreferrer">Mở bản xem công khai</a>
         <button className="font-semibold text-primary" onClick={() => setConfirm(true)}>Tạo lại liên kết</button>
         {confirm && <Modal open title="Tạo lại liên kết" onClose={() => setConfirm(false)}>

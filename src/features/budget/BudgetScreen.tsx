@@ -2,13 +2,15 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ChevronRight, Download } from "lucide-react";
+import { Download, MapPin, Plus } from "lucide-react";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
 import { Loading } from "@/components/layout/Screen";
 import { TripDialog } from "@/features/overview/TripDialogs";
 import { Summary } from "@/features/budget/Summary";
 import { Allocation } from "@/features/budget/Allocation";
 import { Settlement } from "@/features/budget/Settlement";
-import { Journal, AddExpense } from "@/features/budget/Journal";
+import { Journal } from "@/features/budget/Journal";
 import { ExpenseDialog } from "@/features/budget/ExpenseDialog";
 import { useTripState } from "@/hooks/useTripState";
 import { acceptedMembers, budgetKpi } from "@/lib/selectors";
@@ -24,30 +26,31 @@ export default function Page() {
   const { trip, expenses } = data;
   const kpi = budgetKpi(data);
   const members = acceptedMembers(data.members);
-  return <div className="workspace-shell space-y-6 py-6">
-    <div className="flex items-center justify-between gap-4">
-      <div className="space-y-1">
-        <div className="flex items-center gap-2 text-xs text-muted">
-          <Link href={base + "/overview"} className="hover:underline">{trip.title}</Link>
-          <ChevronRight size={16} /><span className="text-primary">Quản lý Ngân sách</span>
+  return <div className="workspace-shell space-y-4 py-5">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="min-w-0 space-y-1">
+        <Link href={base + "/overview"} className="flex items-center gap-1.5 text-xs font-semibold wrap-anywhere text-primary hover:underline">
+          <MapPin size={16} className="shrink-0"/>{trip.title}
+        </Link>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <h1 className="text-2xl font-bold sm:text-[26px]">Ngân sách chuyến đi</h1>
+          <Badge tone="success">Đã lưu trên máy chủ</Badge>
         </div>
-        <h1 className="text-[26px] font-bold">Quản lý Ngân sách Chi tiết</h1>
-        <p className="text-xs font-semibold text-mint">Đã lưu trên máy chủ</p>
-        <p className="text-muted">Theo dõi chi tiêu và chia tiền cho {members.length} thành viên đã tham gia · {formatDate(trip.start_date)} – {formatDate(trip.end_date)}</p>
+        <p className="text-[13px] text-muted">{members.length} thành viên đã tham gia · {formatDate(trip.start_date)} – {formatDate(trip.end_date)}</p>
       </div>
-      <div className="flex shrink-0 gap-3">
-        <button onClick={() => downloadExpenses(data)} className="flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-2 font-semibold hover:bg-surface-low">
+      <div className="flex flex-wrap gap-2">
+        <button onClick={() => downloadExpenses(data)} className="secondary-link h-10">
           <Download size={17} />Xuất báo cáo
         </button>
-        {!viewer && <AddExpense onClick={() => setEditing("new")} />}
+        {!viewer && <Button onClick={() => setEditing("new")}><Plus size={17}/>Thêm khoản chi</Button>}
       </div>
     </div>
     <Summary budget={trip.total_budget} kpi={kpi} count={members.length} edit={owner ? () => setEditTrip(true) : undefined} />
-    <div className="grid gap-5 lg:grid-cols-[5fr_7fr]">
+    <div className="grid gap-4 lg:grid-cols-[5fr_7fr]">
       <Allocation expenses={expenses} percentUsed={kpi.percentUsed} />
       <Settlement data={data} />
     </div>
-    <Journal data={data} edit={item => setEditing(item ?? "new")} />
+    <Journal data={data} edit={viewer ? undefined : setEditing} />
     {!viewer && editing && <ExpenseDialog expense={editing === "new" ? undefined : editing} members={members}
       date={trip.start_date} onClose={() => setEditing(null)} />}
     {owner && editTrip && <TripDialog trip={trip} onClose={() => setEditTrip(false)} />}
