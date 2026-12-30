@@ -35,9 +35,9 @@ test("ảnh bìa chỉ dùng đường dẫn ảnh nội bộ an toàn hoặc HT
 test("hoạt động đúng giờ, bản vá không ghi đè chi phí và ghi chú", () => {
   const input = { dayId: "d1", title: "Ăn tối", category: "FOOD", startTime: "19:00", durationMinutes: 60 };
   expect(addActivity.parse(input)).toMatchObject({ note: "", cost: 0 });
-  expect(patchActivity.parse({ startTime: "08:00" })).toEqual({ startTime: "08:00" });
+  expect(patchActivity.parse({ startTime: "08:00", expectedVersion: 1 })).toEqual({ startTime: "08:00", expectedVersion: 1 });
   for (const patch of [{ startTime: "24:00" }, { durationMinutes: 0 }, { dayId: "other" }, { orderIndex: 4 }])
-    expect(patchActivity.safeParse(patch).success).toBe(false);
+    expect(patchActivity.safeParse({ ...patch, expectedVersion: 1 }).success).toBe(false);
   expect(reorder.safeParse({ dayId: "d1", ids: ["x","x"] }).success).toBe(false);
 });
 

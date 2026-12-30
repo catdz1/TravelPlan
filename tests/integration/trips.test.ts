@@ -1,3 +1,4 @@
+import { MAX_TRIP_TOTAL_AMOUNT } from "@/lib/validation/collab";
 import { randomUUID } from "node:crypto";
 import { expect, test, vi } from "vitest";
 import { exportIcs } from "@/lib/export-ics";
@@ -49,7 +50,7 @@ test("P0 3. Chờ xác nhận, trả từng phần, tất toán, hoàn tác theo
   }
   await pay(60000, 409);
   await check(0, [], 0);
-  await request(owner, "expenses", "PATCH", { tripId, expenseId: bill.id }, { status: "PAID" });
+  await request(owner, "expenses", "PATCH", { tripId, expenseId: bill.id }, { status: "PAID", expectedVersion: 1 });
   await check(60000, []);
   const first = await pay(40000);
   await check(20000, [first.id]);
@@ -139,4 +140,54 @@ test("P2 8. Xuất ICS đúng giờ, tiêu đề và ký tự đặc biệt", as
   expect(ics).toContain("DTSTART:20270101T233000\r\nDTEND:20270102T001500");
   expect(ics).toContain("SUMMARY:Ngày 1\\, Huế\\; Việt Nam\r\nDESCRIPTION:A\\\\B\\nC\r\n");
   expect(ics).not.toContain("Ngày 1 Ngày 1");
+});
+
+test("Activity chỉ cho phép người đầu tiên ghi cùng phiên bản", async () => {
+  const { owner, tripId, join, add, detail } = await setup();
+  const { actor } = await join("Biên tập");
+  const created = await add("Đi bộ");
+  const params = { tripId, activityId: created.id };
+  const [a, b] = await Promise.all([detail(), request<Awaited<ReturnType<typeof detail>>>(actor, "trip", "GET", { tripId })]);
+  for (const item of [created, a.activities[0], b.activities[0]]) expect(item).toMatchObject({ version: 1 });
+  await request(actor, "activities", "PATCH", params, { title: "Thiếu phiên bản" }, 400);
+  const saved = await request(owner, "activities", "PATCH", params, { expectedVersion: a.activities[0].version, title: "Đi xe" });
+  expect(saved).toMatchObject({ version: 2, title: "Đi xe" });
+  await request(actor, "activities", "PATCH", params, { expectedVersion: b.activities[0].version, title: "Ghi đè" }, 409);
+  expect((await detail()).activities).toMatchObject([{ title: "Đi xe", version: 2 }]);
+  await request(owner, "activities", "DELETE", params);
+  await request(actor, "activities", "PATCH", params, { expectedVersion: 2, title: "Đã xóa" }, 409);
+});
+
+test("Expense chặn sửa trạng thái và nhóm chia trên bản cũ", async () => {
+  const { owner, tripId, join, payer, expense, detail } = await setup();
+  const { actor, member } = await join("Biên tập");
+  const created = await expense(120000, [payer.id], "PENDING");
+  const params = { tripId, expenseId: created.id };
+  const [a, b] = await Promise.all([detail(), request<Awaited<ReturnType<typeof detail>>>(actor, "trip", "GET", { tripId })]);
+  for (const item of [created, a.expenses[0], b.expenses[0]]) expect(item).toMatchObject({ version: 1 });
+  await request(actor, "expenses", "PATCH", params, { status: "PAID" }, 400);
+  expect(await request(owner, "expenses", "PATCH", params, { expectedVersion: a.expenses[0].version, status: "PAID" }))
+    .toMatchObject({ version: 2 });
+  await request(actor, "expenses", "PATCH", params, {
+    expectedVersion: b.expenses[0].version, amount: 1, status: "PENDING", participantMemberIds: [member.id],
+  }, 409);
+  expect((await detail()).expenses).toMatchObject([{ status: "paid", version: 2, amount: 120000, participant_ids: [payer.id] }]);
+  await request(owner, "expenses", "DELETE", params);
+  await request(actor, "expenses", "PATCH", params, { expectedVersion: 2, status: "PENDING" }, 409);
+});
+
+test("trần chuyến gồm cả khoản chờ, từ chối thêm hoặc tăng mà không ghi dở", async () => {
+  const { owner, tripId, payer, expense, detail } = await setup();
+  await expense(MAX_TRIP_TOTAL_AMOUNT - 10, [payer.id], "PENDING");
+  const bill = await expense(9, [payer.id]);
+  const params = { tripId, expenseId: bill.id };
+  await request(owner, "expenses", "PATCH", params, { expectedVersion: 1, amount: 10 });
+  const before = (await detail()).expenses;
+  expect(before.reduce((sum, e) => sum + e.amount, 0)).toBe(MAX_TRIP_TOTAL_AMOUNT);
+  for (const status of ["PAID", "PENDING"]) {
+    await request(owner, "expenses", "POST", { tripId }, { amount: 1, date: "2027-01-01", status,
+      payerMemberId: payer.id, participantMemberIds: [payer.id], category: "FOOD", description: "Vượt trần" }, 400);
+  }
+  await request(owner, "expenses", "PATCH", params, { expectedVersion: 2, amount: 11, status: "PENDING" }, 400);
+  expect((await detail()).expenses).toEqual(before);
 });

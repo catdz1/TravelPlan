@@ -1,3 +1,4 @@
+import { requireVersion } from "./version";
 import { createHash } from "node:crypto";
 import type { TripMember, Trip } from "@/generated/prisma/client";
 import type { Tx } from "../auth/session";
@@ -22,13 +23,17 @@ export async function activities(tx: Tx, trip: Trip, action: string, input: unkn
   const tripId = trip.id;
   if (id) {
     const where = { id, day: { tripId } };
+    if (action === "PATCH") {
+      const { expectedVersion, ...patch } = schema.patchActivity.parse(input);
+      await checkPlace(tx, patch.placeId);
+      const [updated] = await tx.activity.updateManyAndReturn({
+        where: { ...where, version: expectedVersion },
+        data: { ...patch, version: { increment: 1 } },
+      });
+      return activityDto(requireVersion(updated));
+    }
     const item = await tx.activity.findUnique({ where });
     if (!item) throw missing();
-    if (action === "PATCH") {
-      const data = schema.patchActivity.parse(input);
-      await checkPlace(tx, data.placeId);
-      return activityDto(await tx.activity.update({ where, data }));
-    }
     await tx.activity.delete({ where });
     const remaining = await tx.activity.findMany({
       where: { dayId: item.dayId, day: { tripId } }, orderBy: { orderIndex: "asc" }, select: { id: true },

@@ -1,10 +1,12 @@
 import { useRef, useState } from "react";
 
-type Write = () => Promise<unknown>;
+type Write = (versions: Map<string, number>) => Promise<unknown>;
 
 // Giữ thứ tự khi người dùng sửa liên tiếp nhiều ô. Khi lỗi, giữ nguyên thao tác đầu hàng để thử lại.
 export function usePlannerSave() {
   const queue = useRef<Write[]>([]);
+  // Chỉ nối phiên bản đã lưu thành công trong cùng hàng đợi chỉnh sửa nhanh.
+  const versions = useRef(new Map<string, number>());
   const running = useRef(false);
   const [status, setStatus] = useState<"saving" | "saved" | "failed">("saved");
   const [message, setMessage] = useState("");
@@ -15,9 +17,10 @@ export function usePlannerSave() {
     setStatus("saving");
     try {
       while (queue.current.length) {
-        await queue.current[0]();
+        await queue.current[0](versions.current);
         queue.current.shift();
       }
+      versions.current.clear();
       setStatus("saved");
     } catch (error) {
       setMessage(error instanceof Error && !(error instanceof TypeError)

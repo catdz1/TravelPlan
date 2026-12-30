@@ -44,8 +44,9 @@ async function mock(page: Page, role = "OWNER") {
     if (part === "/expenses" || part === "/expenses/e") {
       if (method === "DELETE") data.expenses = [];
       else {
+        if (method === "PATCH") expect(body.expectedVersion).toBe(1);
         expect(body.participantMemberIds).toEqual(data.members.map(m => m.id));
-        data.expenses = [{ id: "e", trip_id: trip, description: body.description, date: body.date,
+        data.expenses = [{ id: "e", version: method === "PATCH" ? 2 : 1, trip_id: trip, description: body.description, date: body.date,
           payer_id: body.payerMemberId, participant_ids: body.participantMemberIds, amount: body.amount,
           status: "paid", category: "Lưu trú" }];
       }
@@ -103,7 +104,8 @@ test("Khoản chờ chỉ có trong nhật ký cho đến khi xác nhận", asyn
   }));
   await page.route("**/api" + base + "/expenses/" + expense.id, route => {
     expect(route.request().method()).toBe("PATCH");
-    expect(route.request().postDataJSON()).toEqual({ status: "PAID" });
+    expect(route.request().postDataJSON()).toEqual({ status: "PAID", expectedVersion: 1 });
+    expense.version++;
     expense.status = "paid";
     return route.fulfill({ json: { id: expense.id } });
   });
@@ -288,4 +290,42 @@ test("Khách chỉ xem lịch trình và được báo khi liên kết hết hi�
   expect((await page.goto("/s/invalid"))?.status()).toBe(404);
   await expect(page.getByText("Không tìm thấy lịch trình")).toBeVisible();
   await expect(page.getByText("Về trang chủ")).toBeVisible();
+});
+
+test("Khoản chi báo vượt trần và giữ bản nhập khi xung đột phiên bản", async ({ page }) => {
+  await mock(page);
+  const members = SEED_DATA.members.slice(0, 2);
+  const expense = { ...SEED_DATA.expenses[0], version: 4, amount: 500, description: "Bữa trưa",
+    payer_id: members[0].id, participant_ids: members.map(m => m.id) };
+  const waiting = { ...expense, id: "pending", amount: 1000, description: "Chờ duyệt", status: "pending" };
+  await page.route("**/api" + base, r => r.fulfill({ json: {
+    ...SEED_DATA, role: "OWNER", members, expenses: [expense, waiting],
+  } }));
+  let attempts = 0;
+  await page.route("**/api" + base + "/expenses/" + expense.id, r => {
+    attempts++;
+    expect(r.request().postDataJSON()).toMatchObject({ expectedVersion: 4, amount: 600 });
+    expense.version++;
+    expense.description = "Bản mới của nhóm";
+    return r.fulfill({ status: 409, json: { message: "Dữ liệu đã được thành viên khác cập nhật." } });
+  });
+  await page.goto(base + "/budget");
+  await page.getByLabel("Sửa Bữa trưa").click();
+  const dialog = page.getByRole("dialog");
+  const amount = dialog.getByRole("spinbutton");
+  const save = dialog.getByText("Lưu thay đổi");
+  await amount.fill("2147483648");
+  await save.click();
+  await expect(dialog.getByRole("alert")).toContainText("2.147.483.647");
+  await amount.fill("2147483647");
+  await save.click();
+  await expect(dialog.getByRole("alert")).toContainText("kể cả chờ xác nhận");
+  expect(attempts).toBe(0);
+  await amount.fill("600");
+  await save.click();
+  await expect(dialog.getByRole("alert")).toContainText("thành viên khác");
+  await expect(amount).toHaveValue("600");
+  await dialog.getByRole("button", { name: "Tải lại" }).click();
+  await expect(page.getByLabel("Sửa Bản mới của nhóm")).toBeVisible();
+  expect(attempts).toBe(1);
 });

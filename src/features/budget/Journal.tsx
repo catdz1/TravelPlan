@@ -1,3 +1,4 @@
+import { ExpenseError } from "./ExpenseError";
 import { useWorkspace } from "@/components/layout/Workspace";
 import { useState } from "react";
 import { Pencil, Trash2 } from "lucide-react";
@@ -29,6 +30,7 @@ export function Journal({ data, edit }: { data: Pick<TravelState, "days" | "expe
   ).sort((a,b) => b.date.localeCompare(a.date));
 
   return <Card className="overflow-hidden">
+    <ExpenseError error={updateExpense.error} />
     {waiting.length > 0 && <p className="bg-amber-soft px-5 py-3 text-sm text-amber">
       Chờ xác nhận · {waiting.length} khoản · {formatCurrency(waiting.reduce((sum, e) => sum + e.amount, 0))} — chưa tính vào tổng đã chi và công nợ.
     </p>}
@@ -56,8 +58,8 @@ export function Journal({ data, edit }: { data: Pick<TravelState, "days" | "expe
             <td className="col-span-2 wrap-anywhere whitespace-normal max-lg:font-semibold lg:min-w-48">{e.description}</td>
             <td className="max-lg:text-xs max-lg:wrap-anywhere max-lg:text-muted">{names.get(e.payer_id)}<span className="lg:hidden"> đã ứng</span></td>
             <td className="text-right font-semibold tabular-nums">{formatCurrency(e.amount)}</td>
-            <td>{viewer ? (e.status === "paid" ? <Badge tone="success">Đã thanh toán</Badge> : <Badge tone="warning">Chờ xác nhận</Badge>) : <button title="Đổi trạng thái xác minh" onClick={() => updateExpense.mutate({
-              id: e.id, patch: { status: e.status === "paid" ? "pending" : "paid" },
+            <td>{viewer ? (e.status === "paid" ? <Badge tone="success">Đã thanh toán</Badge> : <Badge tone="warning">Chờ xác nhận</Badge>) : <button disabled={updateExpense.isPending} title="Đổi trạng thái xác minh" onClick={() => updateExpense.mutate({
+              id: e.id, expectedVersion: e.version, patch: { status: e.status === "paid" ? "pending" : "paid" },
             })}>
               {e.status === "paid" ? <Badge tone="success">Đã thanh toán</Badge> : <Badge tone="warning">Chờ xác nhận</Badge>}
             </button>}</td>
