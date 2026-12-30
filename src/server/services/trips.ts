@@ -19,7 +19,7 @@ const tripDto = (t: Trip): TravelState["trip"] => ({
   share_access: t.shareAccess === "PUBLIC" ? "public" : "private", share_url: "",
 });
 export const activityDto = (a: Activity): TravelState["activities"][number] => ({
-  id: a.id, title: a.title, day_id: a.dayId, place_id: a.placeId, order_index: a.orderIndex,
+  id: a.id, version: a.version, title: a.title, day_id: a.dayId, place_id: a.placeId, order_index: a.orderIndex,
   start_time: a.startTime, duration_minutes: a.durationMinutes, note: a.note, cost: a.cost,
   category: a.category.toLowerCase() as ActivityCategory,
 });
@@ -78,7 +78,7 @@ export async function tripDetail(member: TripMember, tx?: Tx) {
     notes: t.notes.map(n => ({ id: n.id, trip_id: tripId, content: n.content, created_at: n.createdAt.toISOString() })),
     checklist: t.checklist.map(i => ({ id: i.id, trip_id: tripId, label: i.label, is_checked: i.isChecked })),
     expenses: t.expenses.map(e => ({
-      id: e.id, trip_id: tripId, date: isoDay(e.date), category: toExpenseCategory(e.category.toLowerCase() as ActivityCategory),
+      id: e.id, version: e.version, trip_id: tripId, date: isoDay(e.date), category: toExpenseCategory(e.category.toLowerCase() as ActivityCategory),
       amount: e.amount, description: e.description, payer_id: e.payerMemberId, participant_ids: e.participants.map(p => p.memberId),
       status: e.status === "PAID" ? "paid" : "pending",
     })),

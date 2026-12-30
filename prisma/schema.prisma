@@ -231,6 +231,7 @@ model TripDay {
 
 model Activity {
   id              String           @id @default(cuid())
+  version         Int                  @default(1)
   dayId           String
   day             TripDay          @relation(fields: [dayId], references: [id], onDelete: Cascade)
   placeId         String?
@@ -277,6 +278,7 @@ model ChecklistItem {
 
 model Expense {
   id              String               @id @default(cuid())
+  version         Int              @default(1)
   tripId          String
   trip            Trip                 @relation(fields: [tripId], references: [id], onDelete: Cascade)
   date            DateTime             @db.Date

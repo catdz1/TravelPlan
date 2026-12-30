@@ -34,6 +34,7 @@ export interface Day extends TripItem {
 }
 
 export interface Activity {
+  version: number;
   id: string;
   day_id: string;
   place_id: string | null;
@@ -87,6 +88,7 @@ export interface Review {
 }
 
 export interface Expense extends TripItem {
+  version: number;
   date: string;
   category: ExpenseCategory;
   description: string;

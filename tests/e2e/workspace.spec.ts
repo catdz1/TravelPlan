@@ -256,7 +256,7 @@ test("Lịch trình 1280×720 cuộn trong cột và cho phép trùng địa đi
     expect(route.request().method()).toBe("POST");
     expect(body.placeId).toBe(place.id);
     const item = {
-      id: "added-" + activities.length, day_id: body.dayId, place_id: body.placeId, title: body.title,
+      version: 1, id: "added-" + activities.length, day_id: body.dayId, place_id: body.placeId, title: body.title,
       start_time: body.startTime, duration_minutes: body.durationMinutes, note: body.note,
       cost: body.cost, category: body.category.toLowerCase(),
       order_index: activities.filter(a => a.day_id === body.dayId).length + 1,
@@ -377,6 +377,8 @@ test("Chèn nguyên tử, thử lại và cập nhật cảnh báo giờ", async
   await page.route(base + "/activities/*", r => {
     expect(r.request().method()).toBe("PATCH");
     const item = items.find(a => r.request().url().endsWith("/" + a.id))!;
+    expect(r.request().postDataJSON().expectedVersion).toBe(item.version);
+    item.version++;
     item.start_time = r.request().postDataJSON().startTime;
     return r.fulfill({ json: item });
   });
@@ -445,4 +447,69 @@ test("Chèn nguyên tử, thử lại và cập nhật cảnh báo giờ", async
     await expect(status).toHaveText("Đã lưu");
   }
   await expect(planner.getByText(/Giờ đảo thứ tự|Trùng lịch|Vượt ngày/)).toHaveCount(0);
+});
+
+test("Hoạt động bị sửa ở phiên khác vẫn giữ bản nhập trong hộp thoại", async ({ page }) => {
+  await setup(page, true);
+  const item = { ...SEED_DATA.activities[0], version: 5 };
+  const path = "**/api/trips/latest";
+  await page.route(path, r => r.fulfill({ json: {
+    ...SEED_DATA, activities: [item], role: "EDITOR", trip: { ...SEED_DATA.trip, id: "latest" },
+  } }));
+  let attempts = 0;
+  await page.route(path + "/activities/" + item.id, r => {
+    attempts++;
+    expect(r.request().postDataJSON()).toMatchObject({ title: "Bản đang nhập", expectedVersion: 5 });
+    item.version++;
+    item.title = "Tên mới từ nhóm";
+    return r.fulfill({ status: 409, json: { message: "Dữ liệu đã được thành viên khác cập nhật." } });
+  });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/workspace/itinerary");
+  await page.getByRole("button", { name: "Sửa " + item.title }).click();
+  const dialog = page.getByRole("dialog");
+  const field = dialog.getByLabel("Tên hoạt động");
+  await field.fill("Bản đang nhập");
+  await dialog.getByText("Lưu thay đổi").click();
+  await expect(dialog.getByRole("alert")).toContainText("thành viên khác");
+  await expect(field).toHaveValue("Bản đang nhập");
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await dialog.getByRole("button", { name: "Tải lại" }).click();
+  await expect(page.getByRole("article").getByText("Tên mới từ nhóm")).toBeVisible();
+  expect(attempts).toBe(1);
+});
+
+test("Sửa nhanh hai ô dùng phiên bản vừa lưu trong cùng hàng đợi", async ({ page }) => {
+  await setup(page, true);
+  const item = { ...SEED_DATA.activities[0], version: 1 };
+  const path = "**/api/trips/latest";
+  await page.route(path, r => r.fulfill({ json: {
+    ...SEED_DATA, activities: [item], role: "EDITOR", trip: { ...SEED_DATA.trip, id: "latest" },
+  } }));
+  const versions: number[] = [];
+  let release!: () => void;
+  const first = new Promise<void>(resolve => { release = resolve; });
+  await page.route(path + "/activities/" + item.id, async r => {
+    const body = r.request().postDataJSON();
+    versions.push(body.expectedVersion);
+    if (versions.length === 1) await first;
+    expect(body.expectedVersion).toBe(item.version);
+    item.version++;
+    item.note = body.note ?? item.note;
+    item.duration_minutes = body.durationMinutes ?? item.duration_minutes;
+    await r.fulfill({ json: item });
+  });
+  await page.goto("/workspace/itinerary");
+  const card = page.locator("#planner article");
+  const duration = card.getByLabel(/^Thời lượng/);
+  await duration.fill("73");
+  await duration.press("Enter");
+  const note = card.getByLabel(/^Ghi chú/);
+  await note.fill("Mang nước");
+  await note.press("Enter");
+  release();
+  await expect.poll(() => versions).toEqual([1, 2]);
+  await expect.poll(() => item.note).toBe("Mang nước");
+  expect(item.duration_minutes).toBe(73);
 });

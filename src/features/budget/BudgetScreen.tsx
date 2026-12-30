@@ -51,7 +51,7 @@ export default function Page() {
       <Settlement data={data} />
     </div>
     <Journal data={data} edit={viewer ? undefined : setEditing} />
-    {!viewer && editing && <ExpenseDialog expense={editing === "new" ? undefined : editing} members={members}
+    {!viewer && editing && <ExpenseDialog expenses={expenses} expense={editing === "new" ? undefined : editing} members={members}
       date={trip.start_date} onClose={() => setEditing(null)} />}
     {owner && editTrip && <TripDialog trip={trip} onClose={() => setEditTrip(false)} />}
   </div>;

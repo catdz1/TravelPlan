@@ -1,11 +1,19 @@
 import type { TripMember } from "@/generated/prisma/client";
-import { expensePatch, expenseSchema, transferSchema } from "@/lib/validation/collab";
+import { expensePatch, expenseSchema, transferSchema, withinTripLimit, totalLimitMessage } from "@/lib/validation/collab";
 import { dbDate } from "@/lib/validation/trip";
 import { canSettle } from "@/lib/split-cost";
 import { AuthError } from "../auth/guards";
 import type { Tx } from "../auth/session";
-import { missing } from "./catalog";
+import { requireVersion } from "./version";
 import { tripDetail } from "./trips";
+
+// writeTrip giữ khóa chuyến cho đến khi cả kiểm tra và ghi hoàn tất.
+async function checkTotal(tx: Tx, tripId: string, amount: number, excludeId?: string) {
+  const { _sum } = await tx.expense.aggregate({
+    where: { tripId, ...(excludeId && { id: { not: excludeId } }) }, _sum: { amount: true },
+  });
+  if (!withinTripLimit(_sum.amount ?? 0, amount)) throw new AuthError(400, totalLimitMessage);
+}
 
 async function validateMembers(tx: Tx, tripId: string, ids: string[]) {
   const unique = [...new Set(ids)];
@@ -18,22 +26,29 @@ export async function expense(tx: Tx, actor: TripMember, method: string, input: 
   if (id) {
     const where = { tripId, id };
     if (method === "DELETE") return tx.expense.delete({ where, select: { id: true } });
-    if (!await tx.expense.count({ where })) throw missing();
-    const { participantMemberIds, date, ...patch } = expensePatch.parse(input);
+    const { expectedVersion, participantMemberIds, date, ...patch } = expensePatch.parse(input);
+    const match = { ...where, version: expectedVersion };
+    const current = requireVersion(await tx.expense.findUnique({ where: match, select: { amount: true } }));
+    if (patch.amount !== undefined && patch.amount > current.amount) await checkTotal(tx, tripId, patch.amount, id);
     const ids = [...(participantMemberIds ?? [])];
     if (patch.payerMemberId) ids.push(patch.payerMemberId);
     if (ids.length) await validateMembers(tx, tripId, ids);
-    await tx.expense.update({ where, data: { ...patch, date: date ? dbDate(date) : undefined } });
+    const [updated] = await tx.expense.updateManyAndReturn({
+      where: match, data: { ...patch, date: date ? dbDate(date) : undefined, version: { increment: 1 } },
+      select: { id: true, version: true },
+    });
+    requireVersion(updated);
     if (participantMemberIds) {
       await tx.expenseParticipant.deleteMany({ where: { tripId, expenseId: id } });
       await tx.expenseParticipant.createMany({ data: participantMemberIds.map(memberId => ({ tripId, expenseId: id, memberId })) });
     }
-    return { id };
+    return updated;
   }
   const { participantMemberIds, date, ...data } = expenseSchema.parse(input);
   await validateMembers(tx, tripId, [data.payerMemberId, ...participantMemberIds]);
+  await checkTotal(tx, tripId, data.amount);
   const row = await tx.expense.create({
-    data: { ...data, tripId, date: dbDate(date), createdByUserId: userId }, select: { id: true },
+    data: { ...data, tripId, date: dbDate(date), createdByUserId: userId }, select: { id: true, version: true },
   });
   await tx.expenseParticipant.createMany({ data: participantMemberIds.map(memberId => ({ tripId, expenseId: row.id, memberId })) });
   return row;

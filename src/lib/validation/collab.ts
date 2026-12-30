@@ -1,14 +1,26 @@
 import { z } from "zod";
-import { idSchema } from "./trip";
+import { expectedVersion, idSchema } from "./trip";
 
-export const amountSchema = z.int("Nhập số nguyên đồng.").positive("Số tiền phải lớn hơn 0.").max(2147483647, "Số tiền quá lớn.");
+// PostgreSQL INTEGER. Giới hạn tổng bao gồm cả chứng từ chờ xác nhận.
+export const MAX_EXPENSE_AMOUNT = 2_147_483_647;
+export const MAX_TRIP_TOTAL_AMOUNT = 2_147_483_647;
+export const totalLimitMessage = "Tổng khoản chi kể cả chờ xác nhận không được vượt 2.147.483.647 đ.";
+export const amountSchema = z.number("Nhập số tiền.").refine(
+  value => Number.isSafeInteger(value) && value > 0 && value <= MAX_EXPENSE_AMOUNT,
+  "Số tiền phải là số nguyên từ 1 đến 2.147.483.647 đ.",
+);
+
+export function withinTripLimit(otherExpenses: number, amount: number) {
+  const total = otherExpenses + amount;
+  return Number.isSafeInteger(total) && total <= MAX_TRIP_TOTAL_AMOUNT;
+}
 export const expenseSchema = z.strictObject({
   date: z.iso.date(), category: z.enum(["ACCOMMODATION", "FOOD", "TRANSPORT", "SIGHTSEEING", "SHOPPING"]),
   description: z.string().trim().min(1).max(500), amount: amountSchema,
   status: z.enum(["PAID", "PENDING"]).optional(),
   payerMemberId: idSchema, participantMemberIds: z.array(idSchema).min(1).transform(ids => [...new Set(ids)]),
 });
-export const expensePatch = expenseSchema.partial().refine(v => Object.keys(v).length > 0, "Chưa có thay đổi.");
+export const expensePatch = expenseSchema.partial().extend({ expectedVersion }).refine(v => Object.keys(v).length > 1, "Chưa có thay đổi.");
 export const transferSchema = z.strictObject({
   fromMemberId: idSchema, toMemberId: idSchema, amount: amountSchema,
 }).refine(v => v.fromMemberId !== v.toMemberId, "Người trả và người nhận phải khác nhau.");

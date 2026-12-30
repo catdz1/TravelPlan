@@ -1,4 +1,5 @@
-import { amountSchema } from "@/lib/validation/collab";
+import { ExpenseError } from "./ExpenseError";
+import { amountSchema, withinTripLimit, totalLimitMessage } from "@/lib/validation/collab";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -23,12 +24,12 @@ const schema = z.object({
   participant_ids: z.array(z.string()).min(1, "Chọn ít nhất một thành viên."),
 });
 
-export function ExpenseDialog({ expense, date, members, onClose }: {
-  expense?: Expense; date: string; members: Member[]; onClose: () => void;
+export function ExpenseDialog({ expense, date, members, expenses, onClose }: {
+  expense?: Expense; expenses: Expense[]; date: string; members: Member[]; onClose: () => void;
 }) {
   const { addExpense, updateExpense } = useBudgetMutations();
   const toast = useUiStore(s => s.toast);
-  const { control, register, handleSubmit, formState: { errors } } = useForm<z.infer<typeof schema>>({
+  const { control, register, handleSubmit, setError, formState: { errors } } = useForm<z.infer<typeof schema>>({
     resolver: zodResolver(schema),
     defaultValues: expense ?? {
       date, category: categories[0], payer_id: members.find(m => m.is_current_user)?.id ?? members[0]?.id,
@@ -41,7 +42,12 @@ export function ExpenseDialog({ expense, date, members, onClose }: {
   };
   return <Modal open title={expense ? "Sửa khoản chi" : "Thêm khoản chi"} onClose={onClose}>
     <form noValidate className="space-y-4" onSubmit={handleSubmit(patch => {
-      if (expense) updateExpense.mutate({ id: expense.id, patch }, { onSuccess });
+      const others = expenses.reduce((sum, e) => e.id === expense?.id ? sum : sum + e.amount, 0);
+      if ((!expense || patch.amount > expense.amount) && !withinTripLimit(others, patch.amount)) {
+        setError("amount", { message: totalLimitMessage });
+        return;
+      }
+      if (expense) updateExpense.mutate({ id: expense.id, expectedVersion: expense.version, patch }, { onSuccess });
       else addExpense.mutate(patch, { onSuccess });
     })}>
       <div className="grid grid-cols-2 gap-4">
@@ -76,6 +82,7 @@ export function ExpenseDialog({ expense, date, members, onClose }: {
           </div>}/>
         {errors.participant_ids && <p role="alert" className="text-danger">{errors.participant_ids.message}</p>}
       </fieldset>
+      <ExpenseError error={updateExpense.error ?? addExpense.error} />
       <FormActions pending={addExpense.isPending || updateExpense.isPending} onClose={onClose} />
     </form>
   </Modal>;

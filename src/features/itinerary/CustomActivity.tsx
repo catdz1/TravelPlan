@@ -17,7 +17,8 @@ const schema = z.object({
   note: z.string().trim(),
 });
 
-export function CustomActivity({ day, time, close, item, submit }: {
+export function CustomActivity({ day, time, close, item, submit, saving, failure }: {
+  saving?: boolean; failure?: string;
   item?: Activity; day: Day; time: string; close: () => void;
   submit: (values: z.infer<typeof schema>) => void;
 }) {
@@ -46,7 +47,11 @@ export function CustomActivity({ day, time, close, item, submit }: {
         </FormField>
       </div>
       <FormField label="Ghi chú"><Input {...register("note")} /></FormField>
-      <FormActions onClose={close} pending={isSubmitting} />
+      {failure && <div role="alert" className="flex items-center gap-3 rounded-lg bg-danger-soft p-3 text-sm text-danger">
+        <span>{failure}</span>
+        <button type="button" className="shrink-0 font-bold underline" onClick={() => window.location.reload()}>Tải lại</button>
+      </div>}
+      <FormActions onClose={close} pending={isSubmitting || !!saving || !!failure} />
     </form>
   </Modal>;
 }

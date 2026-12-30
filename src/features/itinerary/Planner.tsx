@@ -155,7 +155,11 @@ export function Planner({ data }: { data: TravelState }) {
             {items.map((item, index) => <div key={item.id} className={search && ![item.title,item.note].join(" ").toLowerCase().includes(search) ? "opacity-40" : ""}>
               <ActivityCard warnings={warnings[index]} item={item} place={item.place_id ? places.get(item.place_id) : undefined}
                 duplicate={duplicates.has(item.id)} edit={() => setEditing(item)} selected={selected === item.id} focus={() => setSelected(item.place_id ? item.id : null)}
-                remove={() => setDeleting(item)} save={patch => save(() => updateActivity.mutateAsync({ id: item.id, patch }))} />
+                remove={() => setDeleting(item)} save={patch => save(async versions => {
+                  const expectedVersion = Math.max(item.version, versions.get(item.id) ?? 0);
+                  const updated = await updateActivity.mutateAsync({ id: item.id, expectedVersion, patch });
+                  versions.set(item.id, updated.version);
+                })} />
             </div>)}
           </SortableContext>
           {!viewer && <DropZone number={day.day_number} />}
@@ -164,12 +168,13 @@ export function Planner({ data }: { data: TravelState }) {
       <RoutePanel items={items} places={data.places} selected={selected} select={setSelected} />
     </div>
     <DragOverlay dropAnimation={null}>{dragging && <div className="rounded-xl border border-primary bg-card p-4 font-semibold text-primary shadow-md">{dragging}</div>}</DragOverlay>
-    {editing && !viewer && <CustomActivity day={day} time={time} item={editing} submit={patch => {
+    {editing && !viewer && <CustomActivity day={day} time={time} item={editing}
+      saving={status === "saving"} failure={status === "failed" ? message : undefined} submit={patch => {
       save(async () => {
-        await updateActivity.mutateAsync({ id: editing.id, patch });
+        await updateActivity.mutateAsync({ id: editing.id, expectedVersion: editing.version, patch });
+        setEditing(undefined);
         toast("Đã cập nhật hoạt động.");
       });
-      setEditing(undefined);
     }} close={() => setEditing(undefined)} />}
     {custom && !viewer && <CustomActivity day={day} time={time} submit={values => {
       const requestId = crypto.randomUUID();
