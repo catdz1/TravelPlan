@@ -50,12 +50,13 @@ test("tổng theo hoạt động độc lập với chi thực tế và không �
   expect(items).toEqual(before);
   expect(estimatedCost(items.slice(1))).toBe(12300000);
   expect(budgetKpi({ ...seed, activities: [] })).toEqual({
-    totalSpent: 12500000, remaining: 7500000, percentUsed: 62.5, averagePerPerson: 3125000, level: "safe",
+    totalSpent: 12000000, remaining: 8000000, percentUsed: 60, averagePerPerson: 3000000, level: "safe",
   });
 });
 
-test("thống kê đủ năm nhóm kể cả chứng từ chờ xác nhận", () => {
-  const rows = categoryBreakdown(seed.expenses).sort((a,b) => b.amount - a.amount);
+test("thống kê đủ năm nhóm, chỉ tính khoản mua sắm sau khi xác nhận", () => {
+  expect(categoryBreakdown(seed.expenses).find(r => r.category === "Mua sắm")).toMatchObject({ amount: 0, percent: 0 });
+  const rows = categoryBreakdown(seed.expenses.map(e => ({ ...e, status: "paid" }))).sort((a,b) => b.amount - a.amount);
   expect(rows.map(r => [r.category, r.amount, r.percent])).toEqual([
     ["Tham quan", 4600000, 36.8], ["Lưu trú", 4200000, 33.6], ["Ăn uống", 2300000, 18.4],
     ["Di chuyển", 900000, 7.2], ["Mua sắm", 500000, 4],

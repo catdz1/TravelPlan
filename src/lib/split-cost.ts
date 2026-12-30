@@ -1,5 +1,5 @@
 import type { Expense, Member, SettlementRecord, SplitCostResult, Transfer, TravelState } from "@/types/travel";
-import { acceptedMembers } from "./selectors";
+import { acceptedMembers, isPaid } from "./selectors";
 
 export function sameTransfer(a: Transfer, b: Transfer) {
   return a.from_member_id === b.from_member_id && a.to_member_id === b.to_member_id && a.amount === b.amount;
@@ -13,28 +13,24 @@ export function splitCost(
   const transactions: SplitCostResult["transactions"] = [];
   if (!balances.length) return { balances, transactions };
 
-  for (const { payer_id, amount, participant_ids } of expenses) {
-    const payer = balances.find(b => b.memberId === payer_id);
-    const group = participant_ids.length ? balances.filter(b => participant_ids.includes(b.memberId)) : balances;
+  const byMember = new Map(balances.map(b => [b.memberId, b]));
+  // Giữ thứ tự hiển thị, nhưng chia đồng lẻ và ghép số dư bằng thứ tự ID cố định.
+  const ordered = [...balances].sort((a, b) => a.memberId < b.memberId ? -1 : a.memberId > b.memberId ? 1 : 0);
+  for (const { payer_id, amount, participant_ids } of expenses.filter(isPaid)) {
+    const payer = byMember.get(payer_id);
+    const ids = new Set(participant_ids);
+    const group = ids.size ? ordered.filter(b => ids.has(b.memberId)) : ordered;
     if (!payer || !group.length) throw new Error("Cần người ứng và người chia tiền đã tham gia chuyến đi.");
     payer.paid += amount;
-    for (const person of group) person.owed += amount / group.length;
+    const base = Math.floor(amount / group.length);
+    const remainder = amount - base * group.length;
+    group.forEach((person, index) => {
+      person.owed += base + (index < remainder ? 1 : 0);
+    });
   }
-
-  // Chỉ làm tròn sau khi cộng hết các phần chia.
-  let difference = 0;
-  for (const person of balances) {
-    person.balance = Math.round(person.paid - person.owed) || 0;
-    person.owed = person.paid - person.balance;
-    difference += person.balance;
-  }
-  const largest = balances.reduce((a, b) =>
-    b.balance > a.balance || (b.balance === a.balance && b.paid > a.paid) ? b : a);
-  largest.balance -= difference;
-  largest.owed += difference;
+  for (const person of balances) person.balance = person.paid - person.owed;
 
   // Khoản chuyển thực tế làm thay đổi số dư, không thay đổi chi phí đã ứng hay phần chịu.
-  const byMember = new Map(balances.map(b => [b.memberId, b]));
   const receipts = new Map<string, SettlementRecord | null>();
   for (const record of settlements) {
     if (record.trip_id !== resolvedTripId) continue;
@@ -54,7 +50,7 @@ export function splitCost(
     transactions.push({ from_member_id, to_member_id, amount, is_settled: true, settlement_id: record.id });
   }
 
-  const open = balances.map(b => ({ ...b }));
+  const open = ordered.map(b => ({ ...b }));
   while (true) {
     const from = open.reduce((a, b) => b.balance < a.balance ? b : a);
     if (from.balance >= 0) break;

@@ -4,20 +4,21 @@ import { splitCost } from "@/lib/split-cost";
 import { outstandingByCreditor } from "@/lib/outstanding";
 import type { SettlementRecord } from "@/types/travel";
 
+const confirmed = seed.expenses.map(e => ({ ...e, status: "paid" as const }));
 const paid: SettlementRecord = {
   id: "receipt", trip_id: seed.trip.id, from_member_id: "mem-minh-anh", to_member_id: "mem-hoang-nam",
   amount: 1765000, settled_at: "2027-01-12T10:00:00Z",
 };
 
 test("đánh dấu và hoàn tác chỉ tác động đúng giao dịch", () => {
-  const result = splitCost(seed.members, seed.expenses, [paid]);
+  const result = splitCost(seed.members, confirmed, [paid]);
   expect(result.transactions.map(t => t.is_settled)).toEqual([true, false, false]);
   expect(outstandingByCreditor(result)[0].remaining).toBe(2910000);
-  expect(outstandingByCreditor(splitCost(seed.members, seed.expenses, []))[0].remaining).toBe(4675000);
+  expect(outstandingByCreditor(splitCost(seed.members, confirmed, []))[0].remaining).toBe(4675000);
 });
 
 test("không khớp bản ghi khác chuyến, khác số tiền hoặc đảo chiều", () => {
-  const result = splitCost(seed.members, seed.expenses, [
+  const result = splitCost(seed.members, confirmed, [
     { ...paid, trip_id: "other" }, { ...paid, amount: 1 },
     { ...paid, from_member_id: paid.to_member_id, to_member_id: paid.from_member_id },
   ]);

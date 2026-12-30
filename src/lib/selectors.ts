@@ -12,7 +12,8 @@ export function tripTiming(trip: Trip, today = new Intl.DateTimeFormat("sv-SE", 
 export const acceptedMembers = (members: Member[]) => members.filter(m => m.invite_status === "accepted");
 export const totalDestinations = (items: Activity[]) => new Set(items.map(a => a.place_id).filter(Boolean)).size;
 export const estimatedCost = (items: Activity[]) => items.reduce((sum, a) => sum + a.cost, 0);
-export const totalSpent = (expenses: Expense[]) => expenses.reduce((sum, e) => sum + e.amount, 0);
+export const isPaid = (expense: Expense) => expense.status === "paid";
+export const totalSpent = (expenses: Expense[]) => expenses.filter(isPaid).reduce((sum, e) => sum + e.amount, 0);
 
 // Danh sách đã được daySummary lọc và sắp xếp theo ngày.
 export function duplicateActivityIds(items: Activity[]) {

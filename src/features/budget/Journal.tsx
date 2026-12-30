@@ -22,12 +22,16 @@ export function Journal({ data, edit }: { data: Pick<TravelState, "days" | "expe
   const [keyword, setKeyword] = useState("");
   const query = keyword.trim().toLowerCase();
   const names = new Map(data.members.map(m => [m.id, m.name]));
+  const waiting = data.expenses.filter(e => e.status === "pending");
   const dates = [...new Set([...data.days, ...data.expenses].map(d => d.date))].sort();
   const rows = data.expenses.filter(e => (!date || e.date === date) && (!category || e.category === category) &&
     [e.description, e.category, names.get(e.payer_id), formatDate(e.date), formatCurrency(e.amount)].join(" ").toLowerCase().includes(query)
   ).sort((a,b) => b.date.localeCompare(a.date));
 
   return <Card className="overflow-hidden">
+    {waiting.length > 0 && <p className="bg-amber-soft px-5 py-3 text-sm text-amber">
+      Chờ xác nhận · {waiting.length} khoản · {formatCurrency(waiting.reduce((sum, e) => sum + e.amount, 0))} — chưa tính vào tổng đã chi và công nợ.
+    </p>}
     <div className="flex flex-wrap items-center gap-2 p-4 sm:px-5">
       <h2 className="mr-auto text-base font-semibold">Nhật ký chi tiêu chi tiết</h2>
       <input type="search" aria-label="Tìm khoản chi" placeholder="Tìm khoản chi" value={keyword} onChange={e => setKeyword(e.target.value)} className="w-full rounded-lg border border-border px-3 py-2 sm:w-40"/>
