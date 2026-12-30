@@ -3,8 +3,13 @@ import { SafeImage } from "@/components/ui/SafeImage";
 import type { Place } from "@/types/travel";
 
 // Chỉ yêu cầu những tệp đã có trong public để tránh lỗi 404.
-const files = new Set(["hoi-an-1", "hoi-an-2", "hoi-an-3", "hoi-an-4", "rung-dua-1", "cho-dem-hoi-an-1"]
+const files = new Set(["hoi-an-1", "hoi-an-2", "hoi-an-3", "hoi-an-4", "rung-dua-1", "cho-dem-hoi-an-1",
+  "my-khe-1", "cau-rong-1", "ba-na-1"]
   .map(name => "/images/places/" + name + ".jpg"));
+
+export function localPhoto(place: Place) {
+  return place.images.find(src => files.has(src));
+}
 
 export function photos(place: Place) {
   return place.images.filter(src => files.has(src) || src.startsWith("https://"));

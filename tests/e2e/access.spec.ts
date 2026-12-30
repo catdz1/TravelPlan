@@ -102,8 +102,9 @@ test("Phiên hợp lệ mở lịch trình trống, tạo chuyến trống và t
     await expect(page).toHaveURL("/workspace/itinerary");
   }
   await expect(page.locator("body")).not.toContainText(hidden);
-  await expect(page.locator("body")).not.toContainText(/Xin chào|Chuyến đi của tôi/);
-  await expect(page.getByText("Chưa có chuyến đi nào")).toBeVisible();
+  await expect(page.locator("body")).not.toContainText("Chuyến đi của tôi");
+  await expect(page.getByText("Xin chào, Hà!")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Bạn muốn đi đâu\s*tiếp theo\?/);
   await page.getByRole("main").getByRole("link", { name: "Tạo chuyến đi" }).click();
   await expect(page).toHaveURL("/trips/new");
   await expect(page.locator("body")).not.toContainText(hidden);

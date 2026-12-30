@@ -3,7 +3,7 @@ import { useState } from "react";
 import { ArrowRight, Check, Info, Shuffle, Undo2 } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
-import { SafeImage } from "@/components/ui/SafeImage";
+import { UserAvatar } from "@/components/ui/UserAvatar";
 import { Modal } from "@/components/ui/Modal";
 import { useBudgetMutations } from "@/hooks/useBudgetMutations";
 import { splitCost } from "@/lib/split-cost";
@@ -31,7 +31,7 @@ export function Settlement({ data }: { data: TravelState }) {
         const payer = balances.find(b => b.memberId === from.id)!;
         return <div key={from.id + ":" + to.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-surface-low p-4">
           <div className={`flex flex-1 items-center gap-3 ${t.is_settled ? "opacity-50" : ""}`}>
-            <SafeImage src={from.avatar_url} alt={from.name} className="size-10 shrink-0 rounded-full" />
+            <UserAvatar src={from.avatar_url} name={from.name} className="size-10" />
             <div className="mr-auto">
               <div className="flex flex-wrap items-center gap-1 font-semibold">{from.name}<ArrowRight size={16} className="text-muted" /><span className="text-primary">{to.name}</span></div>
               <p className="mt-1 text-xs text-muted">Đã ứng {formatCurrency(payer.paid)} · Thiếu {formatCurrency(-payer.balance)}</p>

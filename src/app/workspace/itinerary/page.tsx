@@ -1,31 +1,50 @@
-import Link from "next/link";
-import { CalendarDays, Map, Route, ArrowRight } from "lucide-react";
-import { Card } from "@/components/ui/Card";
-import { NewTrip } from "@/features/workspace/Empty";
+"use client";
 
-export default function Page() {
-  return <div className="mx-auto flex h-[calc(100dvh-64px)] min-h-[570px] max-w-[1560px] flex-col gap-5 p-6">
-    <h1 className="text-[26px] font-bold">Lịch trình</h1>
-    <div className="grid flex-1 grid-cols-[5fr_6fr] gap-5">
-      <Card className="flex flex-col">
-        <h2 className="flex items-center gap-2 border-b border-border p-5 text-base font-semibold">
-          <CalendarDays size={19} className="text-primary"/>Lịch trình theo ngày
-        </h2>
-        <div className="m-auto flex max-w-sm flex-col items-center gap-4 px-6 pb-12 text-center">
-          <span className="grid size-14 place-items-center rounded-2xl bg-primary-soft text-primary"><Route size={20}/></span>
-          <h3 className="text-xl font-bold">Chưa có chuyến đi nào</h3>
-          <p className="leading-6 text-muted">Tạo chuyến đi để chọn ngày, sắp xếp hoạt động và xem đường đi trên bản đồ.</p>
-          <NewTrip/>
-          <Link href="/workspace/explore" className="flex items-center gap-2 font-semibold text-primary hover:underline">Khám phá địa điểm <ArrowRight size={16}/></Link>
+import Link from "next/link";
+import { ArrowRight, Plus } from "lucide-react";
+import { Flight, StepArt } from "@/components/landing/Artwork";
+import { useAuth } from "@/components/providers/AuthProvider";
+import { SafeImage } from "@/components/ui/SafeImage";
+import { Inspiration } from "@/features/workspace/Inspiration";
+import { VerificationNotice } from "@/features/workspace/VerificationNotice";
+
+const steps = [
+  { art: 1, title: "Chọn điểm đến", text: "Tìm và lưu những nơi bạn muốn đi." },
+  { art: 0, title: "Lên lịch trình", text: "Sắp xếp các điểm đến theo ngày." },
+  { art: 2, title: "Mời bạn bè", text: "Chia sẻ chuyến đi và đồng hành cùng nhau." },
+];
+
+export default function Welcome() {
+  const { user } = useAuth();
+  return <div className="workspace-shell space-y-4 py-5 text-navy">
+    <section className="relative isolate overflow-hidden rounded-2xl bg-primary-soft px-5 py-6 sm:px-9 lg:px-12 lg:py-[clamp(20px,10vh-52px,40px)]">
+      <SafeImage src="/images/workspace/welcome-hero.webp" alt="" className="absolute! inset-y-0 right-0 -z-20 w-full sm:w-[78%]"/>
+      <div aria-hidden="true" className="absolute inset-0 -z-10 bg-linear-to-r from-primary-soft via-primary-soft/80 to-transparent sm:from-25% sm:via-primary-soft/85 sm:via-37% sm:to-64%"/>
+      <div className="absolute top-[16%] left-[41%] hidden w-[12%] text-primary/80 lg:block [&>svg]:static [&>svg]:w-full [&>svg]:text-current">
+        <Flight/>
+      </div>
+      <p className="max-w-sm truncate text-base font-semibold text-primary">Xin chào, {user?.name}!</p>
+      <h1 className="mt-2 text-[32px] leading-[1.14] font-extrabold tracking-tight sm:text-[clamp(36px,3.1vw,44px)]">
+        Bạn muốn đi đâu <br/><span className="text-primary">tiếp theo?</span>
+      </h1>
+      <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+        <Link className="primary-link h-11 sm:h-10" href="/trips/new"><Plus size={18}/>Tạo chuyến đi đầu tiên</Link>
+        <Link className="secondary-link h-11 sm:h-10" href="/workspace/explore">Khám phá địa điểm<ArrowRight size={16}/></Link>
+      </div>
+    </section>
+    <VerificationNotice/>
+    <ol aria-label="Ba bước lên kế hoạch" className="grid divide-y divide-border/70 rounded-2xl border border-border/80 bg-card px-4 md:grid-cols-3 md:divide-x md:divide-y-0 md:px-0 md:py-4">
+      {steps.map(({ art, title, text }, index) => <li key={title}
+        className="flex items-center gap-3 py-3 md:px-3 md:py-0 xl:gap-3 xl:px-5 2xl:gap-4 2xl:px-6">
+        <div className="shrink-0 [&>svg]:h-14 md:max-lg:[&>svg]:h-10 xl:[&>svg]:h-16"><StepArt step={art}/></div>
+        <div>
+          <h2 className="flex items-center gap-2 text-base font-bold">
+            <span className="text-sm font-extrabold text-primary">0{index + 1}</span>{title}
+          </h2>
+          <p className="mt-1 text-[13px] leading-5 text-ink">{text}</p>
         </div>
-      </Card>
-      <Card className="flex flex-col overflow-hidden">
-        <h2 className="flex items-center gap-2 border-b border-border p-5 text-base font-semibold"><Map size={19} className="text-primary"/>Bản đồ hành trình</h2>
-        <div className="grid flex-1 place-content-center justify-items-center gap-3 bg-surface-low pb-12 text-muted">
-          <span className="grid size-14 place-items-center rounded-full bg-card"><Map size={20}/></span>
-          <p>Bản đồ sẽ hiển thị khi bạn thêm địa điểm.</p>
-        </div>
-      </Card>
-    </div>
+      </li>)}
+    </ol>
+    <Inspiration/>
   </div>;
 }

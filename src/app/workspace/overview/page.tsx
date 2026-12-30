@@ -4,7 +4,7 @@ import { EmptyPanel, PageTitle } from "@/features/workspace/Empty";
 
 export default function Page() {
   const stats = [[CalendarDays, "ngày"], [MapPin, "hoạt động"], [Users, "thành viên"]] as const;
-  return <div className="site">
+  return <div className="workspace-shell space-y-7 py-8">
     <PageTitle>Tổng quan chuyến đi</PageTitle>
     <div className="grid grid-cols-3 gap-5">
       {stats.map(([Icon, label]) =>

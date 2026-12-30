@@ -11,7 +11,7 @@ import { ExportPanel } from "@/features/share/ExportPanel";
 export default function Page() {
   const { data } = useTripState();
   if (!data) return <Loading />;
-  return <div className="mx-auto max-w-7xl p-6 print:max-w-none print:p-0">
+  return <div className="workspace-shell py-6 print:max-w-none print:p-0">
     <div className="mb-6 flex items-center justify-between print:hidden">
       <div className="space-y-2">
         <Badge><MapPin size={16} />{data.trip.title} · {data.days.length} ngày</Badge>

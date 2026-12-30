@@ -7,6 +7,7 @@ import { useState } from "react";
 import { CalendarDays, Camera, MapPin, Map, Pencil, PlaneTakeoff, Route, Wallet } from "lucide-react";
 import { Loading } from "@/components/layout/Screen";
 import { SafeImage } from "@/components/ui/SafeImage";
+import { UserAvatar } from "@/components/ui/UserAvatar";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { useTripState } from "@/hooks/useTripState";
@@ -34,7 +35,7 @@ export default function Page() {
     { title: "Chi phí dự kiến", value: formatCurrency(estimatedCost), icon: Wallet, color: "bg-amber-soft text-amber",
       detail: accepted ? formatCurrency(Math.round(estimatedCost / accepted)) + " / người" : "Chưa có thành viên" },
   ];
-  return <div className="mx-auto max-w-7xl space-y-6 p-6">
+  return <div className="workspace-shell space-y-6 py-6">
     {id && cart && <Link className="primary-link" href={base + "/explore?cart=" + encodeURIComponent(cart)}>Chọn ngày cho địa điểm trong giỏ</Link>}
     <section className="relative isolate flex min-h-72 items-end justify-between gap-5 overflow-hidden rounded-2xl p-6 pt-20">
       <div className="absolute inset-0 -z-20"><SafeImage src={trip.cover_image_url} alt={trip.destination} className="size-full" /></div>
@@ -54,7 +55,7 @@ export default function Page() {
       </div>
       <Link href={base + "/share"} className="flex shrink-0 items-center gap-3 rounded-xl bg-card/95 px-4 py-3 hover:bg-card">
         <span className="flex -space-x-2">
-          {members.slice(0, 3).map(m => <SafeImage key={m.id} src={m.avatar_url} alt={m.name} className="size-8 rounded-full ring-2 ring-card" />)}
+          {members.slice(0, 3).map(m => <UserAvatar key={m.id} src={m.avatar_url} name={m.name} className="size-8 ring-2 ring-card" />)}
           {accepted > 3 && <span className="z-10 grid size-8 place-items-center rounded-full bg-blue-soft text-xs font-bold text-primary ring-2 ring-card">+{accepted - 3}</span>}
         </span>
         <span><strong>{accepted} thành viên</strong><span className="block text-xs text-muted">Đã tham gia</span></span>

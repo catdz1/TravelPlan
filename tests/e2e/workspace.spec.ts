@@ -17,7 +17,7 @@ async function setup(page: Page, many = false) {
     const request = route.request();
     const path = new URL(request.url()).pathname.slice(4);
     const ok = (json: unknown) => route.fulfill({ json });
-    if (path === "/invitations") return ok([]);
+    if (path === "/invitations" || /^\/trips\/[^/]+\/invitations$/.test(path)) return ok([]);
     if (path === "/auth/me") return ok({ user });
     if (path === "/trips" && request.method() === "POST") return ok({ id: "created" });
     if (path === "/trips") return ok({ trips: many ? trips : [], pendingInvitationsCount: 2 });
@@ -108,10 +108,74 @@ test("Đi thẳng vào chuyến cập nhật gần nhất, giữ tab và đổi 
   await layout(page);
   await page.getByLabel("Chọn chuyến đi").click();
   await page.getByText("Chuyến thứ hai").click();
-  await expect(page).toHaveURL("/trips/second/itinerary");
+  await expect(page).toHaveURL("/trips/second/budget");
   await page.getByLabel("Menu tài khoản").click();
   await page.getByRole("link", { name: "Đã lưu" }).click();
   await expect(page.getByRole("navigation").getByText("Khám phá")).toHaveAttribute("href", "/trips/second/explore");
   await page.goto("/login?next=%2Finvitations");
   await expect(page).toHaveURL("/invitations");
 });
+
+test("Welcome hiện ảnh cục bộ, lưu và bỏ lưu địa điểm", async ({ page }) => {
+  const errors = await setup(page);
+  await page.goto("/workspace/itinerary");
+  await expect(page.getByText("Xin chào, Hà!")).toBeVisible();
+  await expect(page.getByText("Xác minh email để bắt đầu tạo chuyến đi.")).toHaveCount(0);
+  const inspiration = page.getByRole("region", { name: "Cảm hứng cho chuyến đi" });
+  const save = inspiration.getByRole("button", { name: "Lưu " + place.name });
+  await expect(inspiration.locator("img").first()).toHaveJSProperty("src", new URL(place.images[0], page.url()).href);
+  await save.click();
+  await expect(save).toHaveAttribute("aria-pressed", "true");
+  const shortcut = inspiration.getByRole("link", { name: "Địa điểm bạn đã lưu (1)" });
+  await expect(shortcut).toHaveAttribute("href", "/favorites");
+  await save.click();
+  await expect(save).toHaveAttribute("aria-pressed", "false");
+  await expect(shortcut).toHaveCount(0);
+  await inspiration.getByText("Xem tất cả").click();
+  await expect(page).toHaveURL("/workspace/explore");
+  expect(errors).toEqual([]);
+});
+
+test("Chưa xác minh email có thể gửi lại liên kết nhưng không thể tạo chuyến", async ({ page }) => {
+  await setup(page);
+  await page.route("**/api/auth/me", route => route.fulfill({
+    json: { user: { ...user, name: "Minh Anh", emailVerifiedAt: null, avatarUrl: "/broken-avatar.jpg" } },
+  }));
+  await page.route("**/broken-avatar.jpg", route => route.fulfill({ contentType: "image/jpeg", body: "" }));
+  let sent = false;
+  await page.route("**/api/auth/resend-verification", async route => {
+    expect(route.request().method()).toBe("POST");
+    if (sent) return route.fulfill({ status: 429, json: {} });
+    sent = true;
+    await route.fulfill({ json: { message: "Đã gửi lại liên kết." } });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/workspace/itinerary");
+  await expect(page.getByLabel("Menu tài khoản")).toHaveText("MA");
+  const notice = page.getByRole("complementary", { name: "Xác minh email" });
+  await expect(notice).toContainText("Xác minh email để bắt đầu tạo chuyến đi.");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await notice.getByRole("button").click();
+  await expect(notice.getByRole("status")).toHaveText("Đã gửi lại liên kết.");
+  await page.getByRole("link", { name: "Tạo chuyến đi đầu tiên" }).click();
+  await expect(page).toHaveURL("/trips/new");
+  await expect(page.locator("form > aside:first-child")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Tạo chuyến đi" })).toBeDisabled();
+  await notice.getByRole("button").click();
+  await expect(notice.getByRole("alert")).toHaveText("Quá nhiều yêu cầu. Vui lòng thử lại sau.");
+});
+
+for (const tab of ["itinerary", "explore", "overview", "budget", "share"]) {
+  test("Menu chuyến đi giữ tab " + tab, async ({ page }) => {
+    const errors = await setup(page, true);
+    await page.goto("/trips/latest/" + tab);
+    await page.getByLabel("Chọn chuyến đi").click();
+    const link = page.getByRole("link", { name: "Chuyến thứ hai" });
+    await expect(link).toHaveAttribute("href", "/trips/second/" + tab);
+    await link.click();
+    await expect(page).toHaveURL("/trips/second/" + tab);
+    await expect(page.getByRole("navigation").locator('a[aria-current="page"]')).toHaveAttribute("href", "/trips/second/" + tab);
+    await expect(page.getByLabel("Chọn chuyến đi")).toHaveText("Chuyến thứ hai");
+    expect(errors).toEqual([]);
+  });
+}
