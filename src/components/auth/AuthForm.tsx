@@ -1,14 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { ArrowRight, Eye, EyeOff, LockKeyhole, Mail, MailCheck, UserRound } from "lucide-react";
 import { authMessage, authPost, useAuth } from "@/components/providers/AuthProvider";
 import { verifySchema } from "@/lib/validation/auth";
 import { changeAuthMode, type ModalMode } from "./AuthLink";
-import { invalidLink, screens, type Mode } from "./screens";
+import { invalidLink, oauthErrors, screens, type Mode } from "./screens";
 import { SocialLogin } from "./SocialLogin";
 import "./auth-modal.css";
 
@@ -21,8 +21,11 @@ export function AuthForm({ mode, next, token, modal }: {
 }) {
   const auth = useAuth();
   const router = useRouter();
+  const params = useSearchParams();
+  const oauthError = (mode === "login" || mode === "register") && params.get("error");
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
+  const successTitle = useRef<HTMLHeadingElement>(null);
   const [shown, setShown] = useState<Partial<Record<keyof Fields, boolean>>>({});
   const [busy, setBusy] = useState(false);
   const [redirecting, setRedirecting] = useState(false);
@@ -34,6 +37,20 @@ export function AuthForm({ mode, next, token, modal }: {
   const reset = mode === "reset-password";
   const complete = mode === "complete-profile";
   const setModalBusy = modal?.setBusy;
+
+  useEffect(() => {
+    if (sent) successTitle.current?.focus();
+  }, [sent]);
+
+  function clearAttempt() {
+    setError("");
+    clearErrors();
+    if (!oauthError) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("error");
+    url.searchParams.delete("provider");
+    history.replaceState({ travelPlanAuth: history.state?.travelPlanAuth === true }, "", url);
+  }
 
   useEffect(() => {
     if (!redirecting) return;
@@ -55,7 +72,10 @@ export function AuthForm({ mode, next, token, modal }: {
 
   function lock(oauth = false) {
     if (locked.current) return false;
-    if (oauth) setRedirecting(true);
+    if (oauth) {
+      clearAttempt();
+      setRedirecting(true);
+    }
     locked.current = true;
     setBusy(true);
     setModalBusy?.(true);
@@ -75,7 +95,7 @@ export function AuthForm({ mode, next, token, modal }: {
   </div>;
   if (sent) return <div className="mt-5 space-y-4">
     <MailCheck size={30} className="text-mint"/>
-    <p className="text-lg font-bold">Kiểm tra email của bạn</p>
+    <h2 ref={successTitle} tabIndex={-1} className="text-lg font-bold outline-none">Kiểm tra email của bạn</h2>
     <p role="status">Đã tiếp nhận yêu cầu. Nếu email đã đăng ký, vui lòng kiểm tra hộp thư để tìm liên kết đặt lại mật khẩu.</p>
     {switchLink("login", "Quay lại đăng nhập")}
   </div>;
@@ -113,8 +133,7 @@ export function AuthForm({ mode, next, token, modal }: {
 
   async function submit(fields: Fields) {
     if (locked.current || (modal && auth.isPending)) return;
-    setError("");
-    clearErrors();
+    clearAttempt();
     const parsed = screens[mode][2].safeParse({ ...fields, token });
     if (!parsed.success) {
       for (const issue of [...parsed.error.issues].reverse()) {
@@ -149,6 +168,9 @@ export function AuthForm({ mode, next, token, modal }: {
     : signup && modal ? "Tạo tài khoản miễn phí" : screens[mode][0];
 
   return <>
+    {oauthError && <p role="alert" className="mt-3 rounded-lg bg-danger-soft p-3 text-sm text-danger">
+      {oauthErrors.get(oauthError) ?? "Không thể đăng nhập. Vui lòng thử lại."}
+    </p>}
     <form noValidate onSubmit={event => void handleSubmit(submit)(event)} aria-busy={busy} className={signup ? "mt-3 space-y-2.5" : "mt-5 space-y-4"}>
       {signup && field("name", modal ? "Họ và tên" : "Họ tên", "Nguyễn Minh Anh")}
       {!reset && field("email", "Email", "ban@example.com")}

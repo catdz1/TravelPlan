@@ -95,14 +95,13 @@ export function oauth(provider: Provider, callback = false) {
     let next = callback ? "/workspace" : authNext(params.get("next"));
     const fail = (error: string) => {
       const query = new URLSearchParams({ error, provider: name });
-      if (!modal) return redirect("/login?" + query);
       // Không đưa liên kết riêng tư hoặc tham số xác thực lên trang công khai.
       const destination = new URL(next, appOrigin());
       if (next !== "/workspace" && !destination.pathname.startsWith("/s/") &&
         !destination.hash && ![...destination.searchParams.keys()].some(k => /code|state|token|secret|password|next/i.test(k))) {
         query.set("next", next);
       }
-      return redirect("/?auth=login&" + query);
+      return redirect((modal ? "/?auth=login&" : "/login?") + query);
     };
     const key = "tp_oauth_" + name;
     const options = { httpOnly: true, secure: secureCookie(), sameSite: "lax", path: "/api/auth/" + name } as const;

@@ -4,7 +4,7 @@ import { Flight } from "@/components/landing/Artwork";
 
 const mint = "#abeee7";
 const gold = "#ffda86";
-const route = "M139 91 Q159 78 186 94 C143 155 157 192 205 243 Q234 299 204 358 Q195 388 159 398 Q109 426 56 407";
+const route = "M139 91 Q159 78 186 94 C143 155 157 192 205 243 Q234 299 204 358 Q195 388 159 398 Q109 426 56 421";
 
 function Label({ x, y, title, name, capital = false }: {
   x: number; y: number; title?: string; name: string; capital?: boolean;
@@ -29,7 +29,7 @@ export function VietnamMap() {
           <path d={route} stroke="white" strokeWidth="1.7" strokeDasharray="4 5"/>
           <path d="M139 91l-25 22H92" stroke={gold}/>
           <path d="M186 94l28 17h18M205 243H120M204 358l40-20h12M159 398l-39-45H77" stroke={mint}/>
-          <path d="M56 407v-13M279 215v-24M304 437v23" stroke={gold}/>
+          <path d="M56 421V394M279 235V191M304 437v23" stroke={gold}/>
         </g>
         <g transform="translate(139 91)" fill="#07293b" stroke={gold} strokeWidth={1.3}>
           <circle r={10}/>
@@ -39,7 +39,7 @@ export function VietnamMap() {
           <circle cx={x} cy={y} r={6} fill="#032a3d" stroke={mint} strokeWidth="1.5"/>
           <circle cx={x} cy={y} r={2.8} fill={mint}/>
         </g>)}
-        {[[56,407],[279,215],[304,437]].map(([x,y]) => <g key={x} fill={gold}>
+        {[[56,421],[279,235],[304,437]].map(([x,y]) => <g key={x} fill={gold}>
           <circle cx={x} cy={y} r={8} opacity=".23"/>
           <circle cx={x} cy={y} r={3.5} stroke="#fff1c3"/>
         </g>)}

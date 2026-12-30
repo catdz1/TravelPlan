@@ -59,8 +59,8 @@ async function loadSession(signal: AbortSignal) {
 
 const sessionQuery = { queryKey: key, queryFn: ({ signal }: { signal: AbortSignal }) => loadSession(signal), retry: false };
 
-// Chỉ gắn bộ theo dõi này khi khách mở hộp thoại trên trang chủ.
-export function useModalSession() {
+// Chỉ kiểm tra khi mở hộp thoại hoặc máy chủ nhận được dấu hiệu phiên.
+export function useHomeSession() {
   return useQuery({ ...sessionQuery, staleTime: 0, refetchOnMount: "always" });
 }
 

@@ -31,7 +31,7 @@ export default defineConfig({
   }],
   webServer: {
     command: "node --import ./tests/fixtures/session.mjs node_modules/next/dist/bin/next start -H 127.0.0.1",
-    env: { DATABASE_URL: "postgresql://127.0.0.1:1/playwright" },
+    env: { DATABASE_URL: "postgresql://127.0.0.1:1/playwright", APP_URL: baseURL },
     url: baseURL,
     reuseExistingServer: false,
     timeout: 120_000,

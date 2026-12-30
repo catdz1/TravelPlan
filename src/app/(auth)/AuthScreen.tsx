@@ -11,7 +11,7 @@ import { Card } from "@/components/ui/Card";
 import { SafeImage } from "@/components/ui/SafeImage";
 import { verifySchema } from "@/lib/validation/auth";
 import { AuthForm } from "@/components/auth/AuthForm";
-import { screens, invalidLink, oauthErrors, type Mode } from "@/components/auth/screens";
+import { screens, invalidLink, type Mode } from "@/components/auth/screens";
 
 const secondary = "flex items-center justify-center gap-2 rounded-lg border border-border px-4 py-2.5 font-semibold hover:bg-primary-soft";
 
@@ -48,7 +48,6 @@ export function AuthScreen({ mode }: { mode: Mode }) {
   const next = authNext(params.get("next"));
   const token = params.get("token");
   const split = mode === "login" || mode === "register";
-  const error = params.get("error");
   const [title, description] = screens[mode];
   return <div className={split ? "grid min-h-dvh lg:grid-cols-2" : "grid min-h-dvh place-items-center"}>
     {split && <aside className="relative hidden overflow-hidden lg:block">
@@ -66,7 +65,6 @@ export function AuthScreen({ mode }: { mode: Mode }) {
         <div className={"mb-6 text-primary " + (split ? "lg:hidden" : "")}><Brand /></div>
         <h1 className="text-[26px] font-bold tracking-tight">{title}</h1>
         {description && <p className="mt-2 leading-relaxed text-muted">{description}</p>}
-        {error && <p role="alert" className="mt-4 rounded-lg bg-danger-soft p-3 text-danger">{oauthErrors.get(error) ?? "Không thể đăng nhập. Vui lòng thử lại."}</p>}
         {mode === "verify-email" ? <Verification key={token} token={token} /> : <AuthForm key={token} mode={mode} next={next} token={token} />}
       </Card>
     </div>
