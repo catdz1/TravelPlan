@@ -39,11 +39,14 @@ const activity = z.strictObject({
 });
 export const addActivity = activity.extend({ dayId: idSchema, beforeActivityId: idSchema.optional(), requestId: z.uuid().optional() });
 export const expectedVersion = z.int().positive().max(2147483646);
-export const patchActivity = activity.extend({ cost: money, note: z.string().max(4000) }).partial()
-  .extend({ expectedVersion }).refine(v => Object.keys(v).length > 1, "Chưa có thay đổi.");
+export const deleteVersion = z.strictObject({ expectedVersion: z.int().positive().max(2147483647) });
+const activityChanges = activity.extend({ cost: money, note: z.string().max(4000) }).partial()
+  .extend({ expectedVersion });
+export const moveActivity = activityChanges.extend({ dayId: idSchema });
+export const patchActivity = activityChanges.refine(v => Object.keys(v).length > 1, "Chưa có thay đổi.");
 const ids = z.array(idSchema).min(1).max(500).refine(v => new Set(v).size === v.length, "Danh sách bị trùng.");
 export const batch = z.strictObject({ dayId: idSchema, placeIds: ids, startTime: time.optional() });
-export const reorder = z.strictObject({ dayId: idSchema, ids });
+export const reorder = z.strictObject({ dayId: idSchema, expectedDayVersion: expectedVersion, ids });
 export const noteSchema = z.strictObject({ content: text(4000) });
 export const checklistSchema = z.strictObject({ label: text(250), isChecked: z.boolean().optional() });
 export const patchItem = checklistSchema.partial().refine(nonempty);

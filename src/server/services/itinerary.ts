@@ -1,4 +1,4 @@
-import { requireVersion } from "./version";
+import { bumpDay, requireVersion } from "./version";
 import { createHash } from "node:crypto";
 import type { TripMember, Trip } from "@/generated/prisma/client";
 import type { Tx } from "../auth/session";
@@ -19,28 +19,51 @@ async function setOrder(tx: Tx, tripId: string, dayId: string, ids: string[]) {
   return { ok: true };
 }
 
+async function closeGap(tx: Tx, tripId: string, dayId: string) {
+  const remaining = await tx.activity.findMany({
+    where: { dayId, day: { tripId } }, orderBy: { orderIndex: "asc" }, select: { id: true },
+  });
+  await setOrder(tx, tripId, dayId, remaining.map(a => a.id));
+  return bumpDay(tx, tripId, dayId);
+}
+
 export async function activities(tx: Tx, trip: Trip, action: string, input: unknown, id: string | undefined, userId: string) {
   const tripId = trip.id;
   if (id) {
     const where = { id, day: { tripId } };
     if (action === "PATCH") {
-      const { expectedVersion, ...patch } = schema.patchActivity.parse(input);
+      const { expectedVersion, dayId, ...patch } = input && typeof input === "object" && "dayId" in input
+        ? schema.moveActivity.parse(input) : { ...schema.patchActivity.parse(input), dayId: undefined };
       await checkPlace(tx, patch.placeId);
+      const match = { ...where, version: expectedVersion };
+      const oldDay = dayId && requireVersion(await tx.activity.findUnique({
+        where: match, select: { dayId: true },
+      })).dayId;
+      let orderIndex: number | undefined;
+      if (dayId && oldDay !== dayId) {
+        const target = await tx.tripDay.findUnique({
+          where: { id: dayId, tripId }, select: { _count: { select: { activities: true } } },
+        });
+        if (!target) throw missing();
+        orderIndex = target._count.activities + 1;
+      }
       const [updated] = await tx.activity.updateManyAndReturn({
-        where: { ...where, version: expectedVersion },
-        data: { ...patch, version: { increment: 1 } },
+        where: match, data: { ...patch, dayId, orderIndex, version: { increment: 1 } },
       });
-      return activityDto(requireVersion(updated));
+      const item = activityDto(requireVersion(updated));
+      if (!oldDay || oldDay === dayId) return item;
+      return { ...item, previousDayVersion: await closeGap(tx, tripId, oldDay),
+        dayVersion: await bumpDay(tx, tripId, item.day_id) };
     }
-    const item = await tx.activity.findUnique({ where });
-    if (!item) throw missing();
-    await tx.activity.delete({ where });
-    const remaining = await tx.activity.findMany({
-      where: { dayId: item.dayId, day: { tripId } }, orderBy: { orderIndex: "asc" }, select: { id: true },
-    });
-    return setOrder(tx, tripId, item.dayId, remaining.map(a => a.id));
+    const { expectedVersion } = schema.deleteVersion.parse(input);
+    const item = await tx.activity.findUnique({ where, select: { dayId: true } });
+    const { count } = await tx.activity.deleteMany({ where: { ...where, version: expectedVersion } });
+    requireVersion(count);
+    return { ok: true, dayVersion: await closeGap(tx, tripId, requireVersion(item).dayId) };
   }
   const { dayId } = schema.addActivity.pick({ dayId: true }).strip().parse(input);
+  const order = action === "reorder" ? schema.reorder.parse(input) : undefined;
+  const dayVersion = order && await bumpDay(tx, tripId, dayId, order.expectedDayVersion);
   const day = await tx.tripDay.findUnique({
     where: { tripId, id: dayId }, include: { activities: { orderBy: { orderIndex: "asc" } } },
   });
@@ -50,12 +73,13 @@ export async function activities(tx: Tx, trip: Trip, action: string, input: unkn
     throw missing();
   }
   const items = day.activities;
-  if (action === "reorder") {
-    const { ids } = schema.reorder.parse(input);
+  if (order) {
+    const { ids } = order;
     if (ids.length !== items.length || items.some(a => !ids.includes(a.id))) {
       throw new AuthError(400, "Cần gửi đủ hoạt động của đúng ngày đã chọn.");
     }
-    return setOrder(tx, tripId, dayId, ids);
+    await setOrder(tx, tripId, dayId, ids);
+    return { ok: true, dayVersion };
   }
   if (action === "batch") return addPlaces(tx, tripId, dayId, items, input);
   const { beforeActivityId, requestId, ...data } = schema.addActivity.parse(input);
@@ -63,7 +87,7 @@ export async function activities(tx: Tx, trip: Trip, action: string, input: unkn
   const activityId = requestId && createHash("sha256")
     .update(JSON.stringify([tripId, dayId, userId, requestId])).digest("hex");
   const existing = activityId && items.find(item => item.id === activityId);
-  if (existing) return activityDto(existing);
+  if (existing) return { ...activityDto(existing), dayVersion: day.version };
   const index = beforeActivityId ? items.findIndex(item => item.id === beforeActivityId) : items.length;
   if (index < 0) throw conflict();
   await checkPlace(tx, data.placeId);
@@ -73,7 +97,8 @@ export async function activities(tx: Tx, trip: Trip, action: string, input: unkn
       data: { orderIndex: { increment: 1 } },
     });
   }
-  return activityDto(await tx.activity.create({ data: { ...data, id: activityId, orderIndex: index + 1 } }));
+  const created = await tx.activity.create({ data: { ...data, id: activityId, orderIndex: index + 1 } });
+  return { ...activityDto(created), dayVersion: await bumpDay(tx, tripId, dayId) };
 }
 
 export async function packing(tx: Tx, member: TripMember, kind: string, method: string, input: unknown, id?: string) {

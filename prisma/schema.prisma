@@ -217,6 +217,7 @@ model TripInvitation {
 }
 
 model TripDay {
+  version    Int        @default(1)
   id         String     @id @default(cuid())
   tripId     String
   trip       Trip       @relation(fields: [tripId], references: [id], onDelete: Cascade)

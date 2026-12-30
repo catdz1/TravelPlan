@@ -30,7 +30,7 @@ test("P0 2. Người ứng ngoài nhóm không chịu phần dư", async () => {
     expect(ids.map(id => balances.find(b => b.memberId === id)?.owed))
       .toEqual([33334, amount === 100001 ? 33334 : 33333, 33333]);
     expect(balances.reduce((sum, b) => sum + b.balance, 0)).toBe(0);
-    await request(owner, "expenses", "DELETE", { tripId, expenseId: id });
+    await request(owner, "expenses", "DELETE", { tripId, expenseId: id }, { expectedVersion: 1 });
   }
 });
 
@@ -62,16 +62,18 @@ test("P0 3. Chờ xác nhận, trả từng phần, tất toán, hoàn tác theo
 });
 
 test("P1 4. Hai người thêm đồng thời và gửi lặp cùng requestId", async () => {
-  const { join, days, add } = await setup();
+  const { join, days, add, detail } = await setup();
   const { actor } = await join("Biên tập");
   const rows = () => db.activity.findMany({ where: { dayId: days[0].id }, orderBy: { orderIndex: "asc" } });
   await Promise.all([add("Chủ chuyến"), add("Biên tập", {}, actor)]);
+  expect((await detail()).days[0].version).toBe(3);
   const pair = await rows();
   expect(pair.map(a => a.title).sort()).toEqual(["Biên tập", "Chủ chuyến"]);
   expect(pair.map(a => a.orderIndex)).toEqual([1, 2]);
   const requestId = randomUUID();
   const [a, b] = await Promise.all([add("Chỉ một", { requestId }), add("Chỉ một", { requestId })]);
   expect(a.id).toBe(b.id);
+  expect((await detail()).days[0].version).toBe(4);
   expect((await rows()).map(a => a.orderIndex)).toEqual([1, 2, 3]);
 });
 
@@ -85,7 +87,7 @@ test("P1 5. Chèn đầu, giữa, cuối và từ chối đích đã xóa, sai n
   expect((await rows()).map(a => [a.id, a.orderIndex, a.placeId])).toEqual([
     [first.id, 1, placeId], [middle.id, 2, placeId], [end.id, 3, placeId],
   ]);
-  await request(owner, "activities", "DELETE", { tripId, activityId: middle.id });
+  await request(owner, "activities", "DELETE", { tripId, activityId: middle.id }, { expectedVersion: 1 });
   const otherDay = await add("Ngày sau", { dayId: days[1].id });
   const otherTrip = await createTrip(owner);
   const day = await db.tripDay.findFirstOrThrow({ where: { tripId: otherTrip } });
@@ -154,7 +156,12 @@ test("Activity chỉ cho phép người đầu tiên ghi cùng phiên bản", as
   expect(saved).toMatchObject({ version: 2, title: "Đi xe" });
   await request(actor, "activities", "PATCH", params, { expectedVersion: b.activities[0].version, title: "Ghi đè" }, 409);
   expect((await detail()).activities).toMatchObject([{ title: "Đi xe", version: 2 }]);
-  await request(owner, "activities", "DELETE", params);
+  await request(actor, "activities", "DELETE", params, undefined, 400);
+  await request(actor, "activities", "DELETE", params, { expectedVersion: 1 }, 409);
+  expect((await detail()).activities).toMatchObject([{ title: "Đi xe", version: 2 }]);
+  expect((await detail()).days[0].version).toBe(2);
+  expect(await request(owner, "activities", "DELETE", params, { expectedVersion: 2 })).toMatchObject({ dayVersion: 3 });
+  expect((await detail()).activities).toHaveLength(0);
   await request(actor, "activities", "PATCH", params, { expectedVersion: 2, title: "Đã xóa" }, 409);
 });
 
@@ -172,7 +179,11 @@ test("Expense chặn sửa trạng thái và nhóm chia trên bản cũ", async 
     expectedVersion: b.expenses[0].version, amount: 1, status: "PENDING", participantMemberIds: [member.id],
   }, 409);
   expect((await detail()).expenses).toMatchObject([{ status: "paid", version: 2, amount: 120000, participant_ids: [payer.id] }]);
-  await request(owner, "expenses", "DELETE", params);
+  await request(actor, "expenses", "DELETE", params, undefined, 400);
+  await request(actor, "expenses", "DELETE", params, { expectedVersion: 1 }, 409);
+  expect((await detail()).expenses).toMatchObject([{ version: 2, status: "paid", participant_ids: [payer.id] }]);
+  await request(owner, "expenses", "DELETE", params, { expectedVersion: 2 });
+  expect((await detail()).expenses).toHaveLength(0);
   await request(actor, "expenses", "PATCH", params, { expectedVersion: 2, status: "PENDING" }, 409);
 });
 
@@ -190,4 +201,57 @@ test("trần chuyến gồm cả khoản chờ, từ chối thêm hoặc tăng m
   }
   await request(owner, "expenses", "PATCH", params, { expectedVersion: 2, amount: 11, status: "PENDING" }, 400);
   expect((await detail()).expenses).toEqual(before);
+});
+
+test("Chỉ một thành viên được sắp xếp cùng phiên bản ngày", async () => {
+  const { owner, tripId, days, detail, join } = await setup();
+  const { actor } = await join("Biên tập");
+  const dayId = days[0].id;
+  // Dữ liệu có trước migration, ngày bắt đầu ở phiên bản 1.
+  await db.activity.createMany({ data: ["A","B","C"].map((title, i) => ({
+    dayId, title, orderIndex: i + 1, startTime: "09:00", durationMinutes: 30, category: "FOOD" as const,
+  })) });
+  const a = await detail();
+  const b = await request<typeof a>(actor, "trip", "GET", { tripId });
+  expect([a.days[0].version, b.days[0].version]).toEqual([1, 1]);
+  const [x,y,z] = a.activities.map(item => item.id);
+  const order = { dayId, ids: [z,x,y], expectedDayVersion: a.days[0].version };
+  expect(await request(owner, "reorder", "POST", { tripId }, order)).toMatchObject({ dayVersion: 2 });
+  await request(actor, "reorder", "POST", { tripId }, {
+    dayId, ids: [y,x,z], expectedDayVersion: b.days[0].version,
+  }, 409);
+  await request(actor, "reorder", "POST", { tripId }, { dayId, ids: [x,y], expectedDayVersion: 2 }, 400);
+  const current = await detail();
+  expect(current.days[0].version).toBe(2);
+  expect(current.activities.map(item => item.title)).toEqual(["C","A","B"]);
+});
+
+test("Chuyển hoạt động chỉ tăng phiên bản hai ngày khi thực sự đổi ngày", async () => {
+  const { owner, tripId, days, add, detail } = await setup();
+  const { id } = await add("A");
+  await add("B");
+  await add("C", { dayId: days[1].id });
+  const params = { tripId, activityId: id };
+  await request(owner, "activities", "PATCH", params, { expectedVersion: 1, dayId: days[0].id, note: "OK" });
+  expect((await detail()).days.map(d => d.version)).toEqual([3,2,1]);
+  const other = await setup();
+  await request(owner, "activities", "PATCH", params, { expectedVersion: 2, dayId: other.days[0].id }, 404);
+  expect(await request(owner, "activities", "PATCH", params, { expectedVersion: 2, dayId: days[1].id }))
+    .toMatchObject({ previousDayVersion: 4, dayVersion: 3, version: 3 });
+  const state = await detail();
+  expect(state.days.map(d => d.version)).toEqual([4,3,1]);
+  expect(state.activities.map(a => [a.title, a.order_index])).toEqual([["B",1],["C",1],["A",2]]);
+});
+
+test("Khoản chi gửi đồng thời và gửi lại khi đã chạm trần chỉ được ghi một lần", async () => {
+  const { owner, tripId, payer, detail } = await setup();
+  const body = { requestId: randomUUID(), amount: MAX_TRIP_TOTAL_AMOUNT, payerMemberId: payer.id,
+    participantMemberIds: [payer.id], category: "FOOD", description: "Bữa trưa", date: "2027-01-01" };
+  const send = () => request(owner, "expenses", "POST", { tripId }, body);
+  const [a,b] = await Promise.all([send(), send()]);
+  expect(a).toEqual(b);
+  expect(a).toMatchObject({ version: 1 });
+  await request(owner, "expenses", "PATCH", { tripId, expenseId: a.id }, { expectedVersion: 1, description: "Đã sửa" });
+  expect(await send()).toEqual({ id: a.id, version: 2 });
+  expect((await detail()).expenses).toMatchObject([{ id: a.id, description: "Đã sửa", participant_ids: [payer.id] }]);
 });

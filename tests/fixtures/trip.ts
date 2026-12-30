@@ -112,10 +112,10 @@ export const INITIAL_MEMBERS: Member[] = [
 // Tọa độ GPS xấp xỉ cho bản đồ demo; kiểm tra lại pin chính xác khi gắn OSRM/MapLibre production.
 // Địa chỉ hành chính Hội An giữ theo mockup SCR-03; có thể cập nhật theo danh mục mới khi cần.
 export const INITIAL_DAYS: Day[] = [
-  { id: 'day-1', trip_id: 'trip-dn-ha-2025', day_number: 1, date: '2027-01-09', title: 'Đến Đà Nẵng & Biển Mỹ Khê' },
-  { id: 'day-2', trip_id: 'trip-dn-ha-2025', day_number: 2, date: '2027-01-10', title: 'Bà Nà Hills & Cầu Vàng' },
-  { id: 'day-3', trip_id: 'trip-dn-ha-2025', day_number: 3, date: '2027-01-11', title: 'Ngũ Hành Sơn & Phố cổ Hội An' },
-  { id: 'day-4', trip_id: 'trip-dn-ha-2025', day_number: 4, date: '2027-01-12', title: 'Chợ Hàn & Bay về' },
+  { version: 1, id: 'day-1', trip_id: 'trip-dn-ha-2025', day_number: 1, date: '2027-01-09', title: 'Đến Đà Nẵng & Biển Mỹ Khê' },
+  { version: 1, id: 'day-2', trip_id: 'trip-dn-ha-2025', day_number: 2, date: '2027-01-10', title: 'Bà Nà Hills & Cầu Vàng' },
+  { version: 1, id: 'day-3', trip_id: 'trip-dn-ha-2025', day_number: 3, date: '2027-01-11', title: 'Ngũ Hành Sơn & Phố cổ Hội An' },
+  { version: 1, id: 'day-4', trip_id: 'trip-dn-ha-2025', day_number: 4, date: '2027-01-12', title: 'Chợ Hàn & Bay về' },
 ];
 
 // Tổng: 12 activities (3 + 3 + 4 + 2) · Tổng thời lượng: 1.605 phút · Tổng chi phí: 12.500.000 đ

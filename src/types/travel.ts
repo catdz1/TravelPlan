@@ -28,6 +28,7 @@ interface TripItem {
 }
 
 export interface Day extends TripItem {
+  version: number;
   day_number: number;
   date: string;
   title: string;

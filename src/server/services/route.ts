@@ -41,7 +41,8 @@ async function execute(route: Route, request: Request, params: Params) {
     method === "GET" || route === "members" || route === "visit" ? ["OWNER", "EDITOR", "VIEWER"] : ["OWNER", "EDITOR"]);
   if (route === "invites") return manageInvites(member, method, method === "POST" ? await request.json() : undefined, params.invitationId);
   if (method === "GET") return trips.tripDetail(member);
-  const body = method === "DELETE" || route === "visit" ? undefined : await request.json();
+  const noBody = route === "visit" || (method === "DELETE" && route !== "activities" && route !== "expenses");
+  const body = noBody ? undefined : await request.json();
   return trips.writeTrip<object>(member, async (tx, trip) => {
     const removing = method === "DELETE" && (route === "trip" || route === "members");
     if (!removing && (route === "visit" || user.lastTripId !== trip.id)) await rememberTrip(tx, user.id, trip.id);

@@ -15,3 +15,7 @@ export async function api<T>(path: string, method = "GET", data?: unknown): Prom
   if (!response.ok) throw new ApiError(response.status, value.message || "Không thể tải dữ liệu.");
   return value;
 }
+
+export function deleteVersioned<T>(path: string, snapshot: { id: string; version: number }) {
+  return api<T>(path + "/" + snapshot.id, "DELETE", { expectedVersion: snapshot.version });
+}

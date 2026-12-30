@@ -68,7 +68,7 @@ export async function tripDetail(member: TripMember, tx?: Tx) {
       ...tripDto(t), share_url: role === "OWNER" && t.shareAccess === "PUBLIC" && t.shareToken
         ? appOrigin() + "/s/" + t.shareToken : "",
     }, reviews: [], places: places.map(placeDto),
-    days: t.days.map(d => ({ id: d.id, trip_id: tripId, day_number: d.dayNumber, title: d.title, date: isoDay(d.date) })),
+    days: t.days.map(d => ({ id: d.id, version: d.version, trip_id: tripId, day_number: d.dayNumber, title: d.title, date: isoDay(d.date) })),
     activities: t.days.flatMap(d => d.activities.map(activityDto)),
     members: t.members.map(m => ({
       id: m.id, trip_id: tripId, name: m.user.name, avatar_url: m.user.avatarUrl,

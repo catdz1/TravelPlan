@@ -38,7 +38,7 @@ test("hoạt động đúng giờ, bản vá không ghi đè chi phí và ghi ch
   expect(patchActivity.parse({ startTime: "08:00", expectedVersion: 1 })).toEqual({ startTime: "08:00", expectedVersion: 1 });
   for (const patch of [{ startTime: "24:00" }, { durationMinutes: 0 }, { dayId: "other" }, { orderIndex: 4 }])
     expect(patchActivity.safeParse({ ...patch, expectedVersion: 1 }).success).toBe(false);
-  expect(reorder.safeParse({ dayId: "d1", ids: ["x","x"] }).success).toBe(false);
+  expect(reorder.safeParse({ dayId: "d1", expectedDayVersion: 1, ids: ["x","x"] }).success).toBe(false);
 });
 
 test("đăng nhập mặc định tới workspace và giữ nguyên next hợp lệ", () => {

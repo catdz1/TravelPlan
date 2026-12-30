@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { ExpenseError } from "./ExpenseError";
 import { amountSchema, withinTripLimit, totalLimitMessage } from "@/lib/validation/collab";
 import { Controller, useForm } from "react-hook-form";
@@ -28,6 +29,8 @@ export function ExpenseDialog({ expense, date, members, expenses, onClose }: {
   expense?: Expense; expenses: Expense[]; date: string; members: Member[]; onClose: () => void;
 }) {
   const { addExpense, updateExpense } = useBudgetMutations();
+  const attempt = useRef<{ payload: string; requestId: string } | null>(null);
+  const sending = useRef(false);
   const toast = useUiStore(s => s.toast);
   const { control, register, handleSubmit, setError, formState: { errors } } = useForm<z.infer<typeof schema>>({
     resolver: zodResolver(schema),
@@ -41,15 +44,23 @@ export function ExpenseDialog({ expense, date, members, expenses, onClose }: {
     onClose();
   };
   return <Modal open title={expense ? "Sửa khoản chi" : "Thêm khoản chi"} onClose={onClose}>
-    <form noValidate className="space-y-4" onSubmit={handleSubmit(patch => {
+    <form noValidate className="space-y-4" onSubmit={event => handleSubmit(patch => {
+      if (sending.current) return;
+      const payload = JSON.stringify(patch);
+      const retry = !expense && attempt.current?.payload === payload;
       const others = expenses.reduce((sum, e) => e.id === expense?.id ? sum : sum + e.amount, 0);
-      if ((!expense || patch.amount > expense.amount) && !withinTripLimit(others, patch.amount)) {
+      if (!retry && (!expense || patch.amount > expense.amount) && !withinTripLimit(others, patch.amount)) {
         setError("amount", { message: totalLimitMessage });
         return;
       }
-      if (expense) updateExpense.mutate({ id: expense.id, expectedVersion: expense.version, patch }, { onSuccess });
-      else addExpense.mutate(patch, { onSuccess });
-    })}>
+      sending.current = true;
+      const callbacks = { onSuccess, onSettled: () => { sending.current = false; } };
+      if (expense) updateExpense.mutate({ id: expense.id, expectedVersion: expense.version, patch }, callbacks);
+      else {
+        if (!attempt.current || !retry) attempt.current = { payload, requestId: crypto.randomUUID() };
+        addExpense.mutate({ ...patch, requestId: attempt.current.requestId }, callbacks);
+      }
+    })(event)}>
       <div className="grid grid-cols-2 gap-4">
         <FormField label="Ngày" error={errors.date?.message}><Input type="date" {...register("date")} /></FormField>
         <FormField label="Hạng mục" error={errors.category?.message}>
