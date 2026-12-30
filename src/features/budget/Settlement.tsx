@@ -66,7 +66,7 @@ export function Settlement({ data }: { data: TravelState }) {
     </div>
     <p className="flex gap-2 text-xs leading-5 text-muted">
       <Info size={16} className="mt-0.5 shrink-0" />
-      Khoản chờ xác nhận vẫn được tính vào tổng chi và chia tiền. Trạng thái chỉ dùng để xác minh chứng từ.
+      Chỉ khoản đã thanh toán mới được chia tiền. Các lần chuyển tiền đã ghi nhận vẫn được giữ khi đổi trạng thái khoản chi.
     </p>
     <div className="mt-auto space-y-2">
       {creditors.map(b => {

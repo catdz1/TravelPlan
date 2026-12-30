@@ -13,7 +13,7 @@ import { Settlement } from "@/features/budget/Settlement";
 import { Journal } from "@/features/budget/Journal";
 import { ExpenseDialog } from "@/features/budget/ExpenseDialog";
 import { useTripState } from "@/hooks/useTripState";
-import { acceptedMembers, budgetKpi } from "@/lib/selectors";
+import { acceptedMembers, budgetKpi, isPaid } from "@/lib/selectors";
 import { formatDate } from "@/lib/format";
 import { downloadExpenses } from "@/lib/export-csv";
 import type { Expense } from "@/types/travel";
@@ -47,7 +47,7 @@ export default function Page() {
     </div>
     <Summary budget={trip.total_budget} kpi={kpi} count={members.length} edit={owner ? () => setEditTrip(true) : undefined} />
     <div className="grid gap-4 lg:grid-cols-[5fr_7fr]">
-      <Allocation expenses={expenses} percentUsed={kpi.percentUsed} />
+      <Allocation expenses={expenses.filter(isPaid)} percentUsed={kpi.percentUsed} />
       <Settlement data={data} />
     </div>
     <Journal data={data} edit={viewer ? undefined : setEditing} />

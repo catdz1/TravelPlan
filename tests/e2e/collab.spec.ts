@@ -93,6 +93,33 @@ for (const role of ["OWNER", "EDITOR"]) test(role + " quản lý khoản chi và
   expect(calls).toContain("DELETE " + base + "/settlements/s");
 });
 
+test("Khoản chờ chỉ có trong nhật ký cho đến khi xác nhận", async ({ page }) => {
+  await mock(page);
+  const members = SEED_DATA.members.slice(0, 2);
+  const expense = { ...SEED_DATA.expenses[0], amount: 120000, payer_id: members[0].id,
+    participant_ids: members.map(m => m.id), status: "pending" };
+  await page.route("**/api" + base, route => route.fulfill({
+    json: { ...SEED_DATA, role: "OWNER", members, expenses: [expense] },
+  }));
+  await page.route("**/api" + base + "/expenses/" + expense.id, route => {
+    expect(route.request().method()).toBe("PATCH");
+    expect(route.request().postDataJSON()).toEqual({ status: "PAID" });
+    expense.status = "paid";
+    return route.fulfill({ json: { id: expense.id } });
+  });
+  await page.goto(base + "/budget");
+  const waiting = page.getByText(/Chờ xác nhận · 1 khoản · 120.000 đ/);
+  await expect(waiting).toBeVisible();
+  await expect(page.getByText("Tổng chi tiêu thực tế 0 đ")).toBeVisible();
+  await expect(page.getByText("Không có khoản nào cần chuyển.")).toBeVisible();
+  await page.getByRole("button", { name: "Chờ xác nhận" }).click();
+  await expect(waiting).toHaveCount(0);
+  await expect(page.getByText("Tổng chi tiêu thực tế 120.000 đ")).toBeVisible();
+  await expect(page.getByText("Cần nhận lại: 60.000 đ")).toBeVisible();
+  await page.goto(base + "/overview");
+  await expect(page.getByText(/Còn lại 19.880.000 đ/)).toBeVisible();
+});
+
 test("Hai lần trả cùng số tiền vẫn tất toán và hoàn tác đúng bản ghi", async ({ page }) => {
   await mock(page);
   const members = SEED_DATA.members.slice(0, 2);

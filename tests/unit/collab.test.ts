@@ -59,7 +59,7 @@ test("Chia lẻ bảo toàn tổng và chặn tất toán sai hoặc trùng", ()
   state.settlements = [];
   const { transactions, balances } = splitCost(state.members, state.expenses, [], state.trip.id);
   expect(balances.reduce((sum, b) => sum + b.owed, 0)).toBe(100001);
-  expect(transactions.map(t => t.amount)).toEqual([33334, 33334]);
+  expect(transactions.map(t => t.amount)).toEqual([33334, 33333]);
   const t = transactions[0];
   expect(canSettle(state, t)).toBe(true);
   expect(canSettle(state, { ...t, amount: t.amount - 1 })).toBe(false);

@@ -42,9 +42,9 @@ Không lưu các trường dẫn xuất (`estimated_cost`, `daily_cost`, `total_
 - **SCR-01 ↔ SCR-04 ↔ SCR-06:** Thay đổi thứ tự / thêm / xóa `Activity` lập tức cập nhật KPI tổng điểm đến, chi phí dự kiến, timeline ở SCR-04 và khung xem trước ở SCR-06.
 - **SCR-05 (`split-cost.ts`):**
   1. Lọc `acceptedMembers = members.filter(m => m.invite_status === 'accepted')`.
-  2. Tính `paid[m]` (tổng chi người đó ứng) và `owed[m]` (phần chia theo `participant_ids`, rỗng thì chia đều `acceptedMembers`).
-  3. Tính `balance[m] = paid[m] - owed[m]`.
-  4. Làm tròn số dư đến đồng bằng `Math.round`, bù chênh lệch vào người có số dư lớn nhất để tổng số dư bằng 0.
+  2. Chỉ khoản `paid` được cộng vào tổng chi, thống kê và công nợ. Nhật ký và CSV giữ cả khoản `pending` kèm trạng thái.
+  3. Chia nguyên từng khoản cho thành viên trong `participant_ids` (rỗng thì chia cho cả nhóm đã tham gia). Mỗi đồng dư được giao cho một người theo ID tăng dần trong nhóm chia.
+  4. Tính số dư từng người bằng tiền đã ứng trừ phần chịu.
   5. Với mỗi `SettlementRecord` hợp lệ của chuyến, cộng số tiền vào số dư người trả và trừ khỏi số dư người nhận. Giữ nguyên khoản đã ứng và phần chịu. Hoàn tác xóa đúng bản ghi theo ID.
   6. Ghép số dư âm lớn nhất về độ lớn với số dư dương lớn nhất cho đến khi cân bằng. Chỉ các khoản còn thiếu mới tính vào giới hạn `N - 1` giao dịch đề xuất.
 - **SCR-01 / SCR-03 Bản đồ (`geo.ts`):**
