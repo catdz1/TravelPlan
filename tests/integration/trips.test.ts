@@ -39,7 +39,7 @@ test("P0 3. Chờ xác nhận, trả từng phần, tất toán, hoàn tác theo
   const { member } = await join("B");
   const bill = await expense(120000, [payer.id, member.id], "PENDING");
   const pay = (amount: number, status = 200) => request(owner, "settlements", "POST", { tripId },
-    { fromMemberId: member.id, toMemberId: payer.id, amount }, status);
+    { requestId: randomUUID(), fromMemberId: member.id, toMemberId: payer.id, amount }, status);
   async function check(due: number, receipts: string[], spent = 120000) {
     const state = await detail();
     expect(budgetKpi(state).totalSpent).toBe(spent);
@@ -464,4 +464,80 @@ test("Đối chiếu R1 sau khi R2 chuyển sang PATCH trả đúng phiên bản
     { requestId: first.requestId, status: "CREATED", expenseId: id, expenseVersion: 2, deleted: false },
   ]);
   expect(await rows()).toEqual([{ amount: 90002, version: 2 }]);
+});
+
+async function settlementCase() {
+  const { owner, tripId, payer, join, detail, expense } = await setup();
+  const { member, actor } = await join("B");
+  await expense(120000, [payer.id, member.id]);
+  const body = { requestId: randomUUID(), fromMemberId: member.id, toMemberId: payer.id, amount: 20000 };
+  const pay = (changes: object = {}, status: number | number[] = 200, user = owner) =>
+    request<{ id: string; code?: string }>(user, "settlements", "POST", { tripId }, { ...body, ...changes }, status);
+  async function check(due: number, count: number) {
+    const state = await detail();
+    expect(state.settlements).toHaveLength(count);
+    const { balances } = splitCost(state.members, state.expenses, state.settlements, tripId);
+    expect(balances.find(b => b.memberId === payer.id)?.balance).toBe(due);
+    expect(balances.find(b => b.memberId === member.id)?.balance).toBe(-due || 0);
+  }
+  return { pay, check, tripId, owner, actor, body };
+}
+
+test("Thanh toán 20.000 đ hai lần cùng requestId chỉ giảm nợ một lần", async () => {
+  const { pay, check, tripId } = await settlementCase();
+  const first = await pay();
+  expect(await pay()).toEqual(first);
+  await check(40000, 1);
+  expect((await pay({ requestId: randomUUID() })).id).not.toBe(first.id);
+  await check(20000, 2);
+  const requestId = randomUUID();
+  await pay({ amount: 30000, requestId }, 409);
+  expect(await db.settlementRequest.count({ where: { tripId, requestId } })).toBe(0);
+  await check(20000, 2);
+});
+
+test("Gửi lại sau tất toán, đổi nội dung và hoàn tác", async () => {
+  const { pay, check, tripId, owner, body } = await settlementCase();
+  const full = { amount: 60000 };
+  const receipt = await pay(full);
+  expect(await pay(full)).toEqual(receipt);
+  await check(0, 1);
+  await request(owner, "settlements", "DELETE", { tripId, settlementId: receipt.id });
+  expect((await pay(full, 409)).code).toBe("SETTLEMENT_DELETED");
+  await check(60000, 0);
+  const requestId = randomUUID();
+  await pay({ requestId });
+  for (const diff of [{ amount: 25000 }, { fromMemberId: body.toMemberId, toMemberId: body.fromMemberId }]) {
+    expect((await pay({ requestId, ...diff }, 409)).code).toBe("IDEMPOTENCY_CONFLICT");
+  }
+  await check(40000, 1);
+});
+
+test("Hai thanh toán đồng thời cùng mã chỉ có một biên lai", async () => {
+  const { pay, check } = await settlementCase();
+  const [a, b] = await Promise.all([pay(), pay()]);
+  expect(a).toEqual(b);
+  await check(40000, 1);
+});
+
+test("Hai mã khác nhau đồng thời không vượt dư nợ", async () => {
+  const { pay, check, tripId } = await settlementCase();
+  const send = () => pay({ requestId: randomUUID(), amount: 40000 }, [200, 409]);
+  const results = await Promise.all([send(), send()]);
+  expect(results.filter(r => r.id)).toHaveLength(1);
+  expect(await db.settlementRequest.count({ where: { tripId } })).toBe(1);
+  await check(20000, 1);
+});
+
+test("Mã thanh toán bắt buộc, tách theo người gửi và không cho VIEWER ghi", async () => {
+  const { pay, check, tripId, actor } = await settlementCase();
+  await pay({ requestId: undefined }, 400);
+  await pay({ requestId: "bad" }, 400);
+  const a = await pay();
+  const b = await pay({}, 200, actor);
+  expect(a.id).not.toBe(b.id);
+  await db.tripMember.update({ where: { tripId_userId: { tripId, userId: actor.id } }, data: { role: "VIEWER" } });
+  await pay({}, 403, actor);
+  await request(actor, "settlements", "DELETE", { tripId, settlementId: b.id }, undefined, 403);
+  await check(20000, 2);
 });

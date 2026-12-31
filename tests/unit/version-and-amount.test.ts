@@ -6,7 +6,7 @@ import { requireVersion } from "@/server/services/version";
 test.each([-1, 0, 1])("biên số tiền và tổng chuyến, chênh lệch %i đồng", delta => {
   const amount = MAX_EXPENSE_AMOUNT + delta;
   expect(amountSchema.safeParse(amount).success).toBe(delta <= 0);
-  expect(transferSchema.safeParse({ fromMemberId: "a", toMemberId: "b", amount }).success).toBe(delta <= 0);
+  expect(transferSchema.safeParse({ requestId: crypto.randomUUID(), fromMemberId: "a", toMemberId: "b", amount }).success).toBe(delta <= 0);
   expect(withinTripLimit(MAX_TRIP_TOTAL_AMOUNT - 10, 10 + delta)).toBe(delta <= 0);
 });
 

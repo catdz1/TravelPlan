@@ -1,12 +1,13 @@
 import { useWorkspace } from "@/components/layout/Workspace";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Check, Info, Shuffle, Undo2, UserPlus, Users } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { Modal } from "@/components/ui/Modal";
-import { useBudgetMutations } from "@/hooks/useBudgetMutations";
+import { ApiError } from "@/services/api";
+import { useBudgetMutations, type SettlementAction } from "@/hooks/useBudgetMutations";
 import { splitCost } from "@/lib/split-cost";
 import { outstandingByCreditor } from "@/lib/outstanding";
 import { formatCurrency } from "@/lib/format";
@@ -16,6 +17,19 @@ export function Settlement({ data }: { data: TravelState }) {
   const { viewer, owner, base } = useWorkspace();
   const [open, setOpen] = useState(false);
   const { toggleSettlement } = useBudgetMutations();
+  const sending = useRef(false);
+  const [retry, setRetry] = useState<SettlementAction>();
+  function submit(action: SettlementAction) {
+    if (sending.current || viewer) return;
+    sending.current = true;
+    toggleSettlement.mutate(action, {
+      onSettled: (_, error) => {
+        sending.current = false;
+        const unknown = error && (!(error instanceof ApiError) || error.status >= 500 || error.status === 408);
+        setRetry(unknown && "requestId" in action ? action : undefined);
+      },
+    });
+  }
   const { balances, transactions } = splitCost(data.members, data.expenses, data.settlements, data.trip.id);
   if (balances.length === 1) return <Card className="flex min-w-0 flex-col gap-4 p-5">
     <h2 className="text-base font-semibold">Chia tiền nhóm</h2>
@@ -39,6 +53,13 @@ export function Settlement({ data }: { data: TravelState }) {
         onClick={() => setOpen(true)}><Shuffle size={16} />Tối ưu giao dịch</button>
     </div>
     <div className="space-y-3">
+      {!viewer && toggleSettlement.isError && <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-danger">
+        {toggleSettlement.error.message}
+        {retry && <><button className="font-semibold underline" onClick={() => submit(retry)}>Thử lại thanh toán</button>
+          <button className="underline" onClick={() => {
+            if (window.confirm("Thanh toán có thể đã được ghi. Dừng thử lại và kiểm tra lịch sử trước khi tạo giao dịch mới?")) setRetry(undefined);
+          }}>Dừng thử lại</button></>}
+      </div>}
       {!pending.length && <p className="py-4 text-center text-muted">Không có khoản nào cần chuyển.</p>}
       {[...pending, ...paid].map(t => {
         const from = members.get(t.from_member_id)!;
@@ -56,7 +77,8 @@ export function Settlement({ data }: { data: TravelState }) {
           </div>
           <div className="ml-auto flex items-center justify-end gap-2 text-xs sm:w-36">
             {t.is_settled && <Badge tone="success">Đã trả</Badge>}
-            {!viewer && <button disabled={toggleSettlement.isPending} onClick={() => toggleSettlement.mutate(t)}
+            {!viewer && <button disabled={toggleSettlement.isPending || !!retry}
+              onClick={() => submit(t.is_settled ? { settlementId: t.settlement_id } : { ...t, requestId: crypto.randomUUID() })}
               className="flex items-center gap-1 rounded-lg border border-border bg-card px-2 py-2 font-semibold whitespace-nowrap text-primary hover:bg-primary-soft">
               {t.is_settled ? <><Undo2 size={16} />Hoàn tác</> : <><Check size={16} />Đánh dấu đã trả</>}
             </button>}
