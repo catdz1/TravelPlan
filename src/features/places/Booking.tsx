@@ -1,3 +1,4 @@
+import { MAX_ACTIVITIES_PER_DAY, MAX_VND, activityLimitMessage } from "@/lib/validation/limits";
 import { useCreateRetry } from "@/hooks/useCreateRetry";
 import { useWorkspace } from "@/components/layout/Workspace";
 import Link from "next/link";
@@ -23,7 +24,7 @@ import { copyLink } from "../copyLink";
 
 const schema = z.object({
   time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Nhập giờ từ 00:00 đến 23:59."),
-  cost: z.int("Nhập số nguyên đồng.").nonnegative("Chi phí không được âm."),
+  cost: z.int("Nhập số nguyên đồng.").nonnegative("Chi phí không được âm.").max(MAX_VND, "Chi phí quá lớn."),
 });
 
 export function Booking({ place, data, nearby }: { place: Place; data: TravelState; nearby: Place[] }) {
@@ -58,7 +59,11 @@ export function Booking({ place, data, nearby }: { place: Place; data: TravelSta
       <p className="flex items-center gap-2 rounded-lg bg-primary-soft p-3 text-sm font-semibold text-primary">
         <CalendarDays size={18} className="shrink-0" />{data.trip.title}
       </p>
-      <form noValidate className="space-y-4" onSubmit={handleSubmit(values => retry.run(payload(values)))}>
+      <form noValidate className="space-y-4" onSubmit={handleSubmit(values => {
+        if (!retry.pending && data.activities.filter(a => a.day_id === day.id).length >= MAX_ACTIVITIES_PER_DAY)
+          return toast(activityLimitMessage, "error");
+        return retry.run(payload(values));
+      })}>
         <div className="grid grid-cols-[3fr_2fr] gap-3">
           <DaySelect days={data.days} />
           <FormField label="Giờ bắt đầu" error={errors.time?.message}>

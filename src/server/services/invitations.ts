@@ -1,3 +1,4 @@
+import { MAX_TRIP_MEMBERS, memberLimitMessage } from "@/lib/validation/limits";
 import type { TripMember } from "@/generated/prisma/client";
 import { acceptSchema, invitationSchema, pendingInvite, roleSchema } from "@/lib/validation/collab";
 import { getDb } from "../db";
@@ -12,6 +13,11 @@ import { rememberTrip } from "./workspace";
 const fields = { id: true, tripId: true, role: true, status: true, expiresAt: true, createdAt: true } as const;
 const active = (now: Date) => ({ status: "PENDING" as const, expiresAt: { gt: now } });
 const invalid = () => new AuthError(409, "Lời mời đã được xử lý, bị thu hồi hoặc hết hạn.");
+
+async function checkMemberLimit(tx: Tx, tripId: string) {
+  if (await tx.tripMember.count({ where: { tripId } }) >= MAX_TRIP_MEMBERS)
+    throw new AuthError(400, memberLimitMessage);
+}
 
 export async function manageInvites(actor: TripMember, method: string, input: unknown, invitationId?: string) {
   const { tripId, userId } = actor;
@@ -40,6 +46,7 @@ export async function manageInvites(actor: TripMember, method: string, input: un
     if (await tx.tripInvitation.count({ where: { tripId, email: address, ...active(now) } })) {
       throw new AuthError(409, "Email này đã có lời mời còn hạn. Hãy thu hồi lời mời cũ trước khi mời lại.");
     }
+    await checkMemberLimit(tx, tripId);
     return tx.tripInvitation.create({
       data: { tripId, email, role, invitedByUserId: userId, tokenHash: tokenHash(token),
         expiresAt: new Date(now.getTime() + 7 * 86400000) },
@@ -78,6 +85,7 @@ export async function inbox(action: "inbox" | "accept" | "decline", input: unkno
     });
     if (result.count !== 1) throw invalid();
     if (action === "accept") {
+      await checkMemberLimit(tx, tripId);
       await tx.tripMember.create({ data: { tripId, role, userId: user.id } });
       await rememberTrip(tx, user.id, tripId);
     }

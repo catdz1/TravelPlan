@@ -1,3 +1,4 @@
+import { MAX_NOTE_LENGTH, MAX_VND } from "@/lib/validation/limits";
 import { useWorkspace } from "@/components/layout/Workspace";
 import Link from "next/link";
 import { useSortable } from "@dnd-kit/sortable";
@@ -39,8 +40,8 @@ export function ActivityCard({ item, place, duplicate, warnings, selected, focus
       toast("Nhập giờ từ 00:00 đến 23:59.", "error");
     } else {
       const number = Number(raw);
-      if (raw && Number.isSafeInteger(number) && number >= (field === "cost" ? 0 : 1)) return save({ [field]: number });
-      toast(field === "cost" ? "Chi phí phải là số nguyên không âm." : "Thời lượng phải là số phút nguyên dương.", "error");
+      if (raw && Number.isSafeInteger(number) && number >= (field === "cost" ? 0 : 1) && number <= (field === "cost" ? MAX_VND : 1440)) return save({ [field]: number });
+      toast(field === "cost" ? "Chi phí phải là số nguyên từ 0 đến 2.147.483.647 đ." : "Thời lượng phải từ 1 đến 1440 phút.", "error");
     }
     input.value = String(item[field]);
   }
@@ -116,7 +117,7 @@ export function ActivityCard({ item, place, duplicate, warnings, selected, focus
           {...editor("cost", "Chi phí")}/>đ
       </label>
     </div>
-    {(!viewer || item.note) && <input key={item.note} className="h-6 w-full rounded-md border border-transparent bg-canvas px-2 text-[13px] text-ink hover:border-border focus:border-primary"
+    {(!viewer || item.note) && <input maxLength={MAX_NOTE_LENGTH} key={item.note} className="h-6 w-full rounded-md border border-transparent bg-canvas px-2 text-[13px] text-ink hover:border-border focus:border-primary"
       placeholder="Thêm ghi chú nhanh..." {...editor("note", "Ghi chú")}/>}
   </article>;
 }

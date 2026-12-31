@@ -1,10 +1,11 @@
+import { MAX_EXPENSE_DESCRIPTION, MAX_PARTICIPANT_IDS, MAX_TRIP_MEMBERS, MAX_VND } from "./limits";
 import { MAX_PREVIOUS_REQUESTS } from "../expense-request";
 import { z } from "zod";
 import { expectedVersion, idSchema } from "./trip";
 
 // PostgreSQL INTEGER. Giới hạn tổng bao gồm cả chứng từ chờ xác nhận.
-export const MAX_EXPENSE_AMOUNT = 2_147_483_647;
-export const MAX_TRIP_TOTAL_AMOUNT = 2_147_483_647;
+export const MAX_EXPENSE_AMOUNT = MAX_VND;
+export const MAX_TRIP_TOTAL_AMOUNT = MAX_VND;
 export const totalLimitMessage = "Tổng khoản chi kể cả chờ xác nhận không được vượt 2.147.483.647 đ.";
 export const amountSchema = z.number("Nhập số tiền.").refine(
   value => Number.isSafeInteger(value) && value > 0 && value <= MAX_EXPENSE_AMOUNT,
@@ -15,11 +16,16 @@ export function withinTripLimit(otherExpenses: number, amount: number) {
   const total = otherExpenses + amount;
   return Number.isSafeInteger(total) && total <= MAX_TRIP_TOTAL_AMOUNT;
 }
+export const participants = z.array(idSchema).min(1, "Chọn ít nhất một thành viên.")
+  .max(MAX_PARTICIPANT_IDS, `Danh sách tối đa ${MAX_PARTICIPANT_IDS} mã thành viên.`)
+  .transform(ids => [...new Set(ids)])
+  .refine(ids => ids.length <= MAX_TRIP_MEMBERS, `Chỉ được chia cho tối đa ${MAX_TRIP_MEMBERS} thành viên.`);
+
 export const expenseSchema = z.strictObject({
   date: z.iso.date(), category: z.enum(["ACCOMMODATION", "FOOD", "TRANSPORT", "SIGHTSEEING", "SHOPPING"]),
-  description: z.string().trim().min(1).max(500), amount: amountSchema,
+  description: z.string().trim().min(1).max(MAX_EXPENSE_DESCRIPTION), amount: amountSchema,
   status: z.enum(["PAID", "PENDING"]).optional(),
-  payerMemberId: idSchema, participantMemberIds: z.array(idSchema).min(1).transform(ids => [...new Set(ids)]),
+  payerMemberId: idSchema, participantMemberIds: participants,
 });
 // Một yêu cầu hiện tại và tối đa 32 yêu cầu trước của cùng bản nháp.
 export const expenseRequestIds = z.string().max(37 * (MAX_PREVIOUS_REQUESTS + 1))

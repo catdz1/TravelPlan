@@ -1,3 +1,4 @@
+import { MAX_ACTIVITIES_PER_DAY, activityLimitMessage } from "@/lib/validation/limits";
 import { CreateConflict, createHashKey } from "./create-request";
 import { orderDiff } from "@/lib/order-diff";
 import { bumpDay, requireVersion } from "./version";
@@ -9,6 +10,10 @@ import * as schema from "@/lib/validation/trip";
 import { addPlaces } from "./add-places";
 import { activityDto } from "./trips";
 import { missing } from "./catalog";
+
+function checkCapacity(current: number, added: number) {
+  if (current + added > MAX_ACTIVITIES_PER_DAY) throw new AuthError(400, activityLimitMessage);
+}
 
 async function checkPlace(tx: Tx, id?: string | null) {
   if (id && !await tx.place.count({ where: { id } })) throw missing();
@@ -47,6 +52,7 @@ export async function activities(tx: Tx, trip: Trip, action: string, input: unkn
           where: { id: dayId, tripId }, select: { _count: { select: { activities: true } } },
         });
         if (!target) throw missing();
+        checkCapacity(target._count.activities, 1);
         orderIndex = target._count.activities + 1;
       }
       const [updated] = await tx.activity.updateManyAndReturn({
@@ -108,6 +114,7 @@ export async function activities(tx: Tx, trip: Trip, action: string, input: unkn
     return { ok: true, dayVersion };
   }
   if (!key) throw missing();
+  checkCapacity(items.length, batch?.placeIds.length ?? 1);
   const ledger = { ...key, operation, payloadHash };
   if (batch) {
     const { activityIds, ...result } = await addPlaces(tx, tripId, dayId, items, batch);

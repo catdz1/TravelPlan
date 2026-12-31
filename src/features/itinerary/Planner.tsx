@@ -1,3 +1,4 @@
+import { MAX_ACTIVITIES_PER_DAY, activityLimitMessage } from "@/lib/validation/limits";
 import { useRef, useState } from "react";
 import {
   DndContext, DragOverlay, KeyboardSensor, PointerSensor, closestCenter, pointerWithin,
@@ -10,7 +11,7 @@ import { usePlannerSave } from "./usePlannerSave";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { Modal } from "@/components/ui/Modal";
+import { Modal, ModalCancel } from "@/components/ui/Modal";
 import { useDay } from "@/features/places/DaySelect";
 import { usePlannerPause, useWorkspace } from "@/components/layout/Workspace";
 import { useUiStore } from "@/store/useUiStore";
@@ -73,6 +74,7 @@ export function Planner({ data }: { data: TravelState }) {
   const time = nextTime(items.at(-1));
 
   function add(place: Place, before?: string) {
+    if (items.length >= MAX_ACTIVITIES_PER_DAY) return toast(activityLimitMessage, "error");
     const index = before ? ids.indexOf(before) : -1;
     const body = {
         requestId: crypto.randomUUID(), beforeActivityId: before,
@@ -125,7 +127,7 @@ export function Planner({ data }: { data: TravelState }) {
     <div className={`grid min-h-0 grid-cols-1 gap-3 lg:flex-1 lg:grid-rows-[minmax(0,1fr)] xl:gap-4 ${viewer
       ? "lg:grid-cols-2"
       : "lg:grid-cols-[minmax(280px,29fr)_minmax(380px,40fr)_minmax(0,31fr)]"}`}>
-      {!viewer && <Suggestions disabled={status !== "saved"} add={add} create={() => setCustom(true)} />}
+      {!viewer && <Suggestions disabled={status !== "saved"} add={add} create={() => items.length >= MAX_ACTIVITIES_PER_DAY ? toast(activityLimitMessage, "error") : setCustom(true)} />}
       <Card className="flex min-h-0 min-w-0 flex-col overflow-hidden">
         <div className="space-y-2.5 border-b border-border p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -194,18 +196,17 @@ export function Planner({ data }: { data: TravelState }) {
     }} close={() => setEditing(undefined)} />}
     {custom && !viewer && <CustomActivity day={day} time={time}
       create={addActivityToDay.mutateAsync} close={() => setCustom(false)} />}
-    {deleting && !viewer && <Modal open title="Xóa hoạt động" onClose={() => setDeleting(undefined)}>
+    {deleting && !viewer && <Modal open busy={status === "saving"} title="Xóa hoạt động" onClose={() => setDeleting(undefined)}>
       <p>Bạn muốn xóa “{deleting.title}” khỏi Ngày {day.day_number}?</p>
       <div className="mt-6 flex justify-end gap-4">
-        <button onClick={() => setDeleting(undefined)}>Hủy</button>
-        <Button className="bg-danger!" onClick={() => {
+        <ModalCancel />
+        <Button disabled={status !== "saved"} className="bg-danger!" onClick={() => {
           save(async versions => {
-            const result = await removeActivity.mutateAsync(deleting);
+            const result = await removeActivity.mutateAsync(deleting).finally(() => setDeleting(undefined));
             versions.set("day:" + deleting.day_id, result.dayVersion);
             setSelected(null);
             toast("Đã xóa hoạt động.");
           });
-          setDeleting(undefined);
         }}>Xác nhận xóa</Button>
       </div>
     </Modal>}

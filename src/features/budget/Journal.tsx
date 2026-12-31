@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { Modal } from "@/components/ui/Modal";
+import { Modal, ModalCancel, useModalSubmission } from "@/components/ui/Modal";
 import { Select } from "@/components/ui/Select";
 import { Badge } from "@/components/ui/Badge";
 import { useBudgetMutations } from "@/hooks/useBudgetMutations";
@@ -17,6 +17,7 @@ export function Journal({ data, edit }: { data: Pick<TravelState, "days" | "expe
   const viewer = useWorkspace().viewer || !edit;
   const [date, setDate] = useState("");
   const [category, setCategory] = useState("");
+  const removal = useModalSubmission();
   const [deleting, setDeleting] = useState<Expense>();
   const { removeExpense, updateExpense } = useBudgetMutations();
   const toast = useUiStore(s => s.toast);
@@ -72,13 +73,13 @@ export function Journal({ data, edit }: { data: Pick<TravelState, "days" | "expe
       </table>
       {!rows.length && <p className="p-8 text-center text-muted">{data.expenses.length ? "Không tìm thấy khoản chi phù hợp với bộ lọc." : "Chưa có khoản chi nào."}</p>}
     </div>
-    {!viewer && deleting && <Modal open title="Xóa khoản chi" onClose={() => setDeleting(undefined)}>
+    {!viewer && deleting && <Modal open busy={removal.busy} title="Xóa khoản chi" onClose={() => setDeleting(undefined)}>
       <p>Bạn có muốn xóa “{deleting.description}” trị giá {formatCurrency(deleting.amount)}?</p>
       <ExpenseError error={removeExpense.error} />
       <div className="mt-6 flex justify-end gap-4">
-        <button onClick={() => setDeleting(undefined)}>Hủy</button>
-        <Button className="bg-danger! hover:opacity-90" disabled={removeExpense.isPending} onClick={() =>
-          removeExpense.mutate(deleting, { onSuccess: () => {
+        <ModalCancel />
+        <Button className="bg-danger! hover:opacity-90" disabled={removal.busy} onClick={() =>
+          removeExpense.mutate(deleting, { ...removal.start(), onSuccess: () => {
             setDeleting(undefined);
             toast("Đã xóa khoản chi.");
           } })}>Xác nhận xóa</Button>

@@ -991,3 +991,65 @@ test("Phục hồi bị từ chối 401 chuyển sang đăng nhập và giữ nh
   expect(rotations).toBe(1);
   expect(await read()).toMatchObject({ requestId: posts[0], draft: draft.draft });
 });
+
+for (const method of ["POST", "PATCH", "DELETE"]) test("PRF giữ hộp thoại khi lưu " + method, async ({ page }) => {
+  await mock(page);
+  await page.goto(base + "/budget");
+  const dialog = page.getByRole("dialog");
+  const field = dialog.getByPlaceholder("Nhập nội dung khoản chi");
+  const save = dialog.getByText("Lưu thay đổi");
+  await page.getByRole("button", { name: "Thêm khoản chi", exact: true }).click();
+  await field.fill("Phòng");
+  await dialog.getByRole("spinbutton").fill("90001");
+  if (method !== "POST") {
+    await save.click();
+    await page.getByLabel((method === "PATCH" ? "Sửa" : "Xóa") + " Phòng").click();
+  }
+  if (method !== "DELETE") await field.fill("Bản nháp");
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const url = "**/api" + base + "/expenses" + (method === "POST" ? "" : "/e");
+  await page.route(url, async route => { await gate; await route.abort(); });
+  const started = page.waitForRequest(r => r.method() === method && r.url().includes("/expenses"));
+  const submit = method === "DELETE" ? dialog.getByText("Xác nhận xóa") : save;
+  await submit.click();
+  await started;
+  try {
+    for (let i = 0; i < 2; i++) {
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeVisible();
+    }
+    for (const name of ["Đóng", "Hủy"]) {
+      const button = dialog.getByRole("button", { name, exact: true });
+      await expect(button).toBeDisabled();
+      await button.click({ force: true });
+      await expect(dialog).toBeVisible();
+    }
+  } finally { release(); }
+  await expect(dialog.getByRole("alert")).toContainText(/phản hồi|kết nối/i);
+  await expect(submit).toBeEnabled();
+  if (method !== "DELETE") await expect(field).toHaveValue("Bản nháp");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+});
+
+test("PRF cảnh báo giới hạn ngay trong form và đóng khi rảnh", async ({ page }) => {
+  await mock(page);
+  await page.goto(base + "/budget");
+  const dialog = page.getByRole("dialog");
+  const open = page.getByRole("button", { name: "Thêm khoản chi", exact: true });
+  for (const name of ["Hủy", "Đóng"]) {
+    await open.click();
+    await dialog.getByPlaceholder("Nhập nội dung khoản chi").fill("a".repeat(501));
+    await dialog.getByRole("spinbutton").fill("100");
+    await dialog.getByText("Lưu thay đổi").click();
+    await expect(dialog.getByText("Mô tả tối đa 500 ký tự.")).toBeVisible();
+    for (const [width, height] of [[1280,720], [768,1024], [390,844]]) {
+      await page.setViewportSize({ width, height });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      if (width === 1280) expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(720);
+    }
+    await dialog.getByRole("button", { name, exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+  }
+});
