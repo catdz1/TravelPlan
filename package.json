@@ -12,6 +12,7 @@
     "test:integration": "vitest run --config vitest.integration.config.ts --reporter=verbose",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
+    "test:e2e:real": "node tests/e2e-real/run.mjs",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:seed": "tsx prisma/seed.ts",

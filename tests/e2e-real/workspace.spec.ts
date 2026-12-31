@@ -1,0 +1,143 @@
+import { expect, type Page } from "@playwright/test";
+import { decodeJwt, SignJWT } from "jose";
+import { tokenHash } from "../../src/server/auth/crypto";
+import { api, credentials, db, setup, test, tripData, verification } from "./fixture";
+
+async function submit(page: Page, url: string, fields: Record<string, string>) {
+  await page.goto(url);
+  for (const [name, value] of Object.entries(fields)) await page.locator('input[name="' + name + '"]').fill(value);
+  const response = page.waitForResponse(r => r.request().method() === "POST" &&
+    r.url().endsWith(url === "/trips/new" ? "/api/trips" : "/api/auth" + url));
+  await page.locator('form button[type="submit"]').click();
+  const result = await response;
+  expect(result.status()).toBe(200);
+  return result.request().postDataJSON().requestId;
+}
+
+test("1. Đăng ký, xác minh, đăng nhập và tạo chuyến qua giao diện", async ({ page }) => {
+  const { email, name, password } = credentials();
+  await submit(page, "/register", { name, email, password, confirmPassword: password });
+  await page.waitForURL("**/workspace/**");
+  const user = await db.user.findUniqueOrThrow({ where: { email } });
+  expect(user.emailVerifiedAt).toBeNull();
+  const row = await verification(email);
+  await page.goto("/verify-email?token=" + row.token);
+  await expect(page.getByText("Email đã được xác minh thành công.")).toBeVisible();
+  expect((await db.verificationToken.findUniqueOrThrow({ where: { id: row.id } })).usedAt).not.toBeNull();
+  await api(page, "auth/logout", {});
+  await submit(page, "/login", { email, password });
+  await page.waitForURL("**/workspace/**");
+  const { title, destination, startDate, endDate } = tripData();
+  const requestId = await submit(page, "/trips/new", {
+    title, destination, departureCity: "Hà Nội", transportMode: "Tàu", endDate, startDate,
+  });
+  await page.waitForURL("**/trips/*/itinerary");
+  const tripId = new URL(page.url()).pathname.split("/")[2];
+  await page.reload();
+  await expect(page.locator("#planner")).toBeVisible();
+  await expect(page.getByText(title, { exact: true }).first()).toBeVisible();
+  expect(await db.trip.findUnique({ where: { id: tripId } })).toMatchObject({ title, destination });
+  expect(await db.tripRequest.findMany({ where: { userId: user.id } })).toMatchObject([{ tripId, requestId }]);
+});
+
+test("2. Lời mời thật và quyền OWNER, EDITOR, VIEWER", async ({ page, newPage }) => {
+  const { path, id, join } = await setup(page);
+  const editor = await newPage(), viewer = await newPage();
+  await join(editor, "EDITOR", true);
+  await join(viewer, "VIEWER", true);
+  expect(await db.tripMember.count({ where: { tripId: id, role: "OWNER" } })).toBe(1);
+  const note = await api(editor, path + "/notes", { content: "Ghi chú nhóm" });
+  await api(editor, path + "/checklist", { label: "Áo khoác" });
+  await api(editor, path + "/share", { access: "PUBLIC" }, "PATCH", 403);
+  await api(editor, path, undefined, "DELETE", 403);
+  await expect(viewer.locator("#planner")).toBeVisible();
+  await expect(viewer.getByRole("button", { name: /Hoạt động tự tạo|Thêm vào lịch trình/ })).toHaveCount(0);
+  await viewer.goto("/" + path + "/overview");
+  await expect(viewer.getByText("Ghi chú nhóm")).toBeVisible();
+  await expect(viewer.getByRole("checkbox", { name: "Áo khoác" })).toBeDisabled();
+  await expect(viewer.locator("textarea, [data-packing-row]")).toHaveCount(0);
+  await viewer.goto("/" + path + "/budget");
+  await expect(viewer.getByRole("heading", { name: "Ngân sách chuyến đi" })).toBeVisible();
+  await expect(viewer.getByRole("button", { name: "Thêm khoản chi" })).toHaveCount(0);
+  await api(viewer, path + "/notes", { content: "Sai" }, "POST", 403);
+  await api(viewer, path + "/notes/" + note.id, { content: "Sai", expectedVersion: 1 }, "PATCH", 403);
+  await api(viewer, path + "/notes/" + note.id, { expectedVersion: 1 }, "DELETE", 403);
+  expect(await db.note.findMany({ where: { tripId: id } })).toMatchObject([{ content: "Ghi chú nhóm", version: 1 }]);
+});
+
+test("3. Hai phiên sửa cùng ghi chú và checklist", async ({ page, newPage }) => {
+  const { path, join } = await setup(page);
+  const editor = await newPage();
+  await join(editor, "EDITOR");
+  const note = await api(page, path + "/notes", { content: "Ban đầu" });
+  const item = await api(page, path + "/checklist", { label: "Áo" });
+  expect([note.version, item.version]).toEqual([1, 1]);
+  const field = (p: Page) => p.getByLabel("Ghi chú 1", { exact: true });
+  await Promise.all([page, editor].map(async p => {
+    await p.goto("/" + path + "/overview");
+    await expect(field(p)).toHaveValue("Ban đầu");
+  }));
+  const write = (p: Page) => p.waitForResponse(r => r.url().endsWith("/notes/" + note.id) && r.request().method() === "PATCH");
+  const first = write(page);
+  await field(page).fill("Bản A");
+  expect((await first).status()).toBe(200);
+  const stale = write(editor);
+  await field(editor).fill("Nháp B");
+  const conflict = await stale;
+  expect(conflict.request().postDataJSON().expectedVersion).toBe(1);
+  expect(conflict.status()).toBe(409);
+  await expect(editor.getByText(/Đã bị thành viên khác chỉnh sửa/)).toBeVisible();
+  await expect(field(editor)).toHaveValue("Nháp B");
+  editor.once("dialog", d => d.accept());
+  await editor.getByRole("button", { name: "Tải lại", exact: true }).click();
+  await expect(field(editor)).toHaveValue("Bản A");
+  expect(await db.note.findUnique({ where: { id: note.id } })).toMatchObject({ content: "Bản A", version: 2 });
+  const checkbox = editor.getByRole("checkbox", { name: "Áo" });
+  await checkbox.click();
+  await expect(checkbox).toBeChecked();
+  const check = () => db.checklistItem.findUniqueOrThrow({ where: { id: item.id } });
+  await expect.poll(check).toMatchObject({ version: 2, isChecked: true });
+  await api(page, path + "/checklist/" + item.id, { expectedVersion: 1, isChecked: false }, "PATCH", 409);
+  expect(await check()).toMatchObject({ version: 2, isChecked: true });
+});
+
+test("6. GET hết hạn, xoay phiên một lần và giữ nháp ghi chú", async ({ page, context }) => {
+  const { path, owner } = await setup(page);
+  const note = await api(page, path + "/notes", { content: "Ban đầu" });
+  // Để ứng dụng hydrate trước khi tạm dừng bộ hẹn giờ tự lưu 450 ms.
+  const now = Date.now();
+  await page.clock.install({ time: now });
+  await page.goto("/" + path + "/overview");
+  const field = page.getByLabel("Ghi chú 1", { exact: true });
+  await expect(field).toHaveValue("Ban đầu");
+  await page.clock.pauseAt(Date.now() + 1000);
+  await field.focus();
+  await page.clock.fastForward(16000);
+  await expect(field).toHaveValue("Ban đầu");
+  await field.fill("Nháp chưa gửi");
+  // Workspace tạm dừng polling khi nhập. Chuyển focus trong cùng hàng để không lưu khi blur.
+  await page.getByRole("button", { name: "Xóa ghi chú 1" }).focus();
+  const cookie = async (name: string) => (await context.cookies()).find(c => c.name === name)!;
+  const access = await cookie("tp_access_token");
+  const refresh = await cookie("tp_refresh_token");
+  const expired = await new SignJWT(decodeJwt(access.value)).setProtectedHeader({ alg: "HS256", typ: "JWT" })
+    .setIssuedAt(Math.floor(now / 1000) - 120).setExpirationTime(Math.floor(now / 1000) - 60)
+    .sign(new TextEncoder().encode(process.env.JWT_ACCESS_SECRET!));
+  await context.addCookies([{ ...access, value: expired }]);
+  const events: string[] = [];
+  page.on("response", r => {
+    if (r.url().endsWith("/api/" + path) || r.url().endsWith("/api/auth/refresh"))
+      events.push(r.request().method() + " " + r.status());
+  });
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect.poll(() => events).toEqual(["GET 401", "POST 200", "GET 200"]);
+  await expect(field).toHaveValue("Nháp chưa gửi");
+  await expect(page).toHaveURL(new RegExp(path + "/overview$"));
+  expect(await db.note.findUnique({ where: { id: note.id } })).toMatchObject({ content: "Ban đầu", version: 1 });
+  const old = await db.refreshToken.findUniqueOrThrow({ where: { tokenHash: tokenHash(refresh.value) } });
+  expect(old.revokedAt).not.toBeNull();
+  const active = await db.refreshToken.findMany({ where: { userId: owner.id, revokedAt: null } });
+  expect(active).toMatchObject([{ id: old.replacedByTokenId, familyId: old.familyId,
+    tokenHash: tokenHash((await cookie("tp_refresh_token")).value) }]);
+  expect((await cookie("tp_access_token")).value !== expired).toBe(true);
+});
