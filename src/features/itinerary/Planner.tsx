@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Modal } from "@/components/ui/Modal";
 import { useDay } from "@/features/places/DaySelect";
-import { useWorkspace } from "@/components/layout/Workspace";
+import { usePlannerPause, useWorkspace } from "@/components/layout/Workspace";
 import { useUiStore } from "@/store/useUiStore";
 import { useTripMutations } from "@/hooks/useTripMutations";
 import { acceptedMembers, daySummary, duplicateActivityIds } from "@/lib/selectors";
@@ -59,6 +59,7 @@ export function Planner({ data }: { data: TravelState }) {
   const list = useRef<HTMLDivElement>(null);
   const { addActivityToDay, updateActivity, reorderDayActivities, removeActivity } = useTripMutations();
   const { save, status, message, retry } = usePlannerSave();
+  usePlannerPause(!!dragging || status !== "saved" || !!editing || custom);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -124,7 +125,7 @@ export function Planner({ data }: { data: TravelState }) {
     <div className={`grid min-h-0 grid-cols-1 gap-3 lg:flex-1 lg:grid-rows-[minmax(0,1fr)] xl:gap-4 ${viewer
       ? "lg:grid-cols-2"
       : "lg:grid-cols-[minmax(280px,29fr)_minmax(380px,40fr)_minmax(0,31fr)]"}`}>
-      {!viewer && <Suggestions disabled={status !== "saved"} places={data.places} add={add} create={() => setCustom(true)} />}
+      {!viewer && <Suggestions disabled={status !== "saved"} add={add} create={() => setCustom(true)} />}
       <Card className="flex min-h-0 min-w-0 flex-col overflow-hidden">
         <div className="space-y-2.5 border-b border-border p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">

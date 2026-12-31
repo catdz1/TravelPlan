@@ -12,6 +12,7 @@ import { useState } from "react";
 import { usePlaces } from "@/hooks/usePlaces";
 import type { Place } from "@/types/travel";
 import { tripSchema, covers, placeSlug } from "@/lib/validation/trip";
+import { refreshTrip } from "@/lib/trip-queries";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -57,7 +58,7 @@ function TripForm({ place }: { place?: Place }) {
   const create = useMutation({
     mutationFn: (v: Values) => api<{ id: string }>("trips", "POST", { ...v, place: include ? place?.slug : undefined }),
     onSuccess: async ({ id }) => {
-      await client.invalidateQueries({ queryKey: ["trips"] });
+      await refreshTrip(client, user?.id, id, "settings");
       router.replace("/trips/" + id + "/itinerary");
     },
   });

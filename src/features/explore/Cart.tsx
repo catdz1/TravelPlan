@@ -9,27 +9,27 @@ import { useUiStore } from "@/store/useUiStore";
 import { useTripMutations } from "@/hooks/useTripMutations";
 import { formatCurrency, formatDuration } from "@/lib/format";
 import { daySummary } from "@/lib/selectors";
-import type { TravelState } from "@/types/travel";
+import type { Place, TravelState } from "@/types/travel";
 import { DaySelect, useDay } from "../places/DaySelect";
 import { PlaceImage } from "../places/PlaceImage";
 
-export function Cart({ data }: { data: TravelState }) {
+export function Cart({ data, catalog }: { data: TravelState; catalog?: Place[] }) {
   const { ids, clear, toggle, replace } = useCart();
   const cart = useSearchParams().get("cart");
   const path = usePathname();
   const router = useRouter();
   useEffect(() => {
-    if (cart && path.startsWith("/trips/")) {
-      const list = [...new Set(cart.split(","))].filter(id => data.places.some(p => p.id === id));
+    if (cart && catalog && path.startsWith("/trips/")) {
+      const list = [...new Set(cart.split(","))].filter(id => catalog.some(p => p.id === id));
       if (list.join() !== ids.join()) replace(list);
       router.replace(path);
     }
-  }, [cart, data.places, ids, path, replace, router]);
+  }, [cart, catalog, ids, path, replace, router]);
   const toast = useUiStore(s => s.toast);
   const day = useDay(data.days);
   const { addPlacesBatchToDay } = useTripMutations();
   const [startTime, setTime] = useState("");
-  const places = ids.map(id => data.places.find(p => p.id === id)).filter(p => p !== undefined);
+  const places = ids.map(id => catalog?.find(p => p.id === id)).filter(p => p !== undefined);
   const duration = places.reduce((sum,p) => sum + p.suggested_duration_minutes, 0);
   const cost = places.reduce((sum,p) => sum + p.ticket_price, 0);
   const last = day && daySummary(day.id, data.activities).items.at(-1);

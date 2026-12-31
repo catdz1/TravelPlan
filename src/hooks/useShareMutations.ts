@@ -8,6 +8,6 @@ export function useShareMutations() {
   return {
     updateShareAccess: useTravelMutation(async (mode: "private" | "public" | "regenerate") => {
       await api("trips/" + id + "/share", "PATCH", mode === "regenerate" ? { regenerate: true } : { access: mode.toUpperCase() });
-    }),
+    }, "settings"),
   };
 }

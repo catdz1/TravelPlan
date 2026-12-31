@@ -29,7 +29,7 @@ async function setup(page: Page, many = false) {
     if (path === "/favorites/" + place.id) return ok({ favorite: saved = !saved });
     if (path.startsWith("/trips/")) {
       const id = path.split("/")[2];
-      return ok({ ...SEED_DATA, role: "OWNER", activities: [], expenses: [], trip: { ...SEED_DATA.trip, id, title: id } });
+      return ok({ ...SEED_DATA, places: [], role: "OWNER", activities: [], expenses: [], trip: { ...SEED_DATA.trip, id, title: id } });
     }
     return route.fulfill({ status: 404, json: {} });
   });
@@ -245,11 +245,12 @@ test("Khám phá giữ chuyến hiện tại khi xem chi tiết và thêm vào g
 
 test("Lịch trình 1280×720 cuộn trong cột và cho phép trùng địa điểm trong ngày", async ({ page }) => {
   const errors = await setup(page, true);
+  await page.route("**/api/places?*", route => route.fulfill({ json: SEED_DATA.places }));
   const activities: typeof SEED_DATA.activities = [];
   const base = "**/api/trips/latest";
   await page.route("https://router.project-osrm.org/**", route => route.fulfill({ json: { routes: [] } }));
   await page.route(base, route => route.fulfill({ json: {
-    ...SEED_DATA, role: "EDITOR", activities, trip: { ...SEED_DATA.trip, id: "latest" },
+    ...SEED_DATA, places: activities.length ? [place] : [], role: "EDITOR", activities, trip: { ...SEED_DATA.trip, id: "latest" },
   } }));
   await page.route(base + "/activities", route => {
     const body = route.request().postDataJSON();
@@ -481,6 +482,30 @@ test("Hoạt động bị sửa ở phiên khác vẫn giữ bản nhập trong 
   expect(attempts).toBe(1);
 });
 
+test("Tick checklist chỉ tải lại chi tiết chuyến đang mở", async ({ page }) => {
+  await setup(page, true);
+  const item = { ...SEED_DATA.checklist[0], is_checked: false };
+  const reads: string[] = [];
+  const path = "**/api/trips/latest";
+  await page.route(path, r => r.fulfill({ json: {
+    ...SEED_DATA, role: "OWNER", activities: [], checklist: [item], trip: { ...SEED_DATA.trip, id: "latest" },
+  } }));
+  await page.route(path + "/checklist/" + item.id, r => {
+    item.is_checked = r.request().postDataJSON().isChecked;
+    return r.fulfill({ json: item });
+  });
+  await page.goto("/workspace/overview");
+  const checkbox = page.getByRole("checkbox", { name: item.label });
+  await expect(checkbox).not.toBeChecked();
+  page.on("request", r => {
+    const url = new URL(r.url());
+    if (r.method() === "GET" && /^\/api\/(trips|places)(\/|$)/.test(url.pathname)) reads.push(url.pathname);
+  });
+  await checkbox.click();
+  await expect(checkbox).toBeChecked();
+  expect(reads).toEqual(["/api/trips/latest"]);
+});
+
 test("Sửa nhanh hai ô dùng phiên bản vừa lưu trong cùng hàng đợi", async ({ page }) => {
   await setup(page, true);
   const item = { ...SEED_DATA.activities[0], version: 1 };
@@ -583,4 +608,83 @@ test("Khôi phục thứ tự đã lưu sau lỗi 502 và chặn lần kéo xung
   expect(versions).toEqual([1, 2]);
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
+test("Đồng bộ ngày đang mở, dừng khi có xung đột lịch trình", async ({ page }) => {
+  await page.clock.install();
+  await setup(page, true);
+  await page.route("**/api/trips", r => r.fulfill({ json: { trips, lastTripId: "latest" } }));
+  const path = "**/api/trips/latest";
+  const item = { ...SEED_DATA.activities[0] };
+  let reads = 0;
+  await page.route(path, r => {
+    reads++;
+    return r.fulfill({ json: { ...SEED_DATA, activities: [item], role: "EDITOR", trip: { ...SEED_DATA.trip, id: "latest" } } });
+  });
+  await page.route(path + "/activities/" + item.id, r => r.fulfill({ status: 409, json: { message: "Phiên bản cũ" } }));
+  await page.goto("/workspace/itinerary");
+  const card = page.locator("#planner article");
+  await expect(card).toContainText(item.title);
+  item.title = "Tên do đồng đội sửa";
+  item.version++;
+  await page.clock.fastForward(16000);
+  await expect(card).toContainText(item.title);
+  const note = card.getByLabel(/^Ghi chú/);
+  await note.fill("Đang viết");
+  await page.clock.fastForward(16000);
+  await expect(note).toHaveValue("Đang viết");
+  await note.press("Enter");
+  await expect(page.getByText("Lưu thất bại", { exact: true })).toBeVisible();
+  await page.clock.fastForward(31000);
+  await expect(page.getByText("Phiên bản cũ", { exact: true }).first()).toBeVisible();
+  expect(reads).toBe(2);
+});
+
+for (const status of [403, 404]) test("Ngừng đồng bộ sau HTTP " + status, async ({ page }) => {
+  await page.clock.install();
+  await setup(page, true);
+  await page.route("**/api/trips", r => r.fulfill({ json: { trips, lastTripId: "latest" } }));
+  let reads = 0;
+  await page.route("**/api/trips/latest", r => ++reads === 1
+    ? r.fulfill({ json: { ...SEED_DATA, role: "VIEWER", trip: { ...SEED_DATA.trip, id: "latest" } } })
+    : r.fulfill({ status, json: { message: "Không còn quyền truy cập" } }));
+  await page.goto("/workspace/budget");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ngân sách chuyến đi");
+  await page.clock.fastForward(16000);
+  await expect(page.getByRole("alert").filter({ hasText: "Không còn quyền truy cập" })).toHaveText("Không còn quyền truy cập");
+  await page.clock.fastForward(45000);
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  expect(reads).toBe(2);
+});
+
+test("Giỏ lấy địa điểm ở hai trang danh mục và thêm cùng lúc khi chuyến chưa có địa điểm", async ({ page }) => {
+  await setup(page, true);
+  const pages: string[] = [];
+  const list = Array.from({ length: 51 }, (_, i) => ({
+    ...place, id: "place-" + i, slug: "place-" + i, name: "Điểm " + i,
+  }));
+  await page.route("**/api/places?*", r => {
+    const params = new URL(r.request().url()).searchParams;
+    const number = Number(params.get("page"));
+    const limit = Number(params.get("limit"));
+    pages.push(String(number));
+    return r.fulfill({ json: list.slice((number - 1) * limit, number * limit) });
+  });
+  let submitted: string[] = [];
+  await page.route("**/api/trips/latest/activities/batch", r => {
+    submitted = r.request().postDataJSON().placeIds;
+    return r.fulfill({ json: { count: 2, dayVersion: 2 } });
+  });
+  await page.goto("/trips/latest/explore");
+  const add = page.getByRole("button", { name: "Thêm vào lịch trình", exact: true });
+  await expect(add).toHaveCount(51);
+  await add.first().click();
+  await add.last().click();
+  const cart = page.getByRole("complementary");
+  await expect(cart.getByText("Điểm 0", { exact: true })).toBeVisible();
+  await expect(cart.getByText("Điểm 50", { exact: true })).toBeVisible();
+  await cart.getByRole("button", { name: "Thêm vào lịch trình ngày" }).click();
+  await expect(cart.getByText("Chưa có địa điểm nào")).toBeVisible();
+  expect(submitted).toEqual(["place-0", "place-50"]);
+  expect(pages).toEqual(["1", "2"]);
 });

@@ -255,3 +255,50 @@ test("Khoản chi gửi đồng thời và gửi lại khi đã chạm trần ch
   expect(await send()).toEqual({ id: a.id, version: 2 });
   expect((await detail()).expenses).toMatchObject([{ id: a.id, description: "Đã sửa", participant_ids: [payer.id] }]);
 });
+
+test("Chi tiết chuyến chỉ tải địa điểm được tham chiếu, danh mục phân trang độc lập", async () => {
+  const { owner, detail, add } = await setup();
+  const ids = [await createPlace(), await createPlace(), await createPlace()];
+  const prefix = randomUUID();
+  for (const [i, id] of ids.entries()) {
+    await db.place.update({ where: { id }, data: { name: prefix + i } });
+  }
+  expect((await detail()).places).toEqual([]);
+  await add("A", { placeId: ids[1] });
+  await add("B", { placeId: ids[1] });
+  expect((await detail()).places.map(p => p.id)).toEqual([ids[1]]);
+  const list = (q: string, page: number, limit: number, status = 200) =>
+    request<{ id: string }[]>(owner, "places", "GET", {}, undefined, status,
+      new URLSearchParams({ q, sort: "name", page: String(page), limit: String(limit) }));
+  expect((await list(prefix.toUpperCase(), 1, 2)).map(p => p.id)).toEqual(ids.slice(0, 2));
+  expect((await list(prefix, 2, 2)).map(p => p.id)).toEqual([ids[2]]);
+  expect((await list(prefix + "1", 1, 50)).map(p => p.id)).toEqual([ids[1]]);
+  await list(prefix, 1, 51, 400);
+  await list(prefix, 0, 1, 400);
+});
+
+test("Sắp xếp 30 hoạt động giữ chỉ số liên tục và tăng phiên bản cả khi giữ nguyên", async () => {
+  const { owner, days, tripId, detail } = await setup();
+  const dayId = days[0].id;
+  const ids = Array.from({ length: 30 }, () => randomUUID());
+  await db.activity.createMany({ data: ids.map((id, i) => ({
+    id, dayId, title: id, orderIndex: i + 1, startTime: "09:00", durationMinutes: 30, category: "FOOD" as const,
+  })) });
+  [ids[0], ids[29]] = [ids[29], ids[0]];
+  for (const expectedDayVersion of [1, 2]) {
+    await request(owner, "reorder", "POST", { tripId }, { dayId, ids, expectedDayVersion });
+    const state = await detail();
+    expect(state.days[0].version).toBe(expectedDayVersion + 1);
+    expect(state.activities.map(a => [a.id, a.order_index])).toEqual(ids.map((id, i) => [id, i + 1]));
+  }
+});
+
+test("Giữ ngày cũ khi kéo dài, dịch ngày đi và cắt ngày trống", async () => {
+  const { owner, days, tripId, detail } = await setup();
+  await request(owner, "trip", "PATCH", { tripId }, { endDate: "2027-01-05" });
+  const expanded = (await detail()).days;
+  expect(expanded.slice(0, 3).map(d => d.id)).toEqual(days.map(d => d.id));
+  expect(expanded[4].date).toBe("2027-01-05");
+  await request(owner, "trip", "PATCH", { tripId }, { startDate: "2027-01-04" });
+  expect((await detail()).days.map(d => d.date)).toEqual(["2027-01-04", "2027-01-05"]);
+});

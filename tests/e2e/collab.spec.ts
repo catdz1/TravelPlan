@@ -391,3 +391,64 @@ test("Mã yêu cầu khoản chi chỉ dùng lại khi gửi lại cùng nội d
   await send();
   expect(new Set(keys).size).toBe(3);
 });
+
+test("Badge ngân sách theo dõi ghi thật, tạm dừng đồng bộ khi lưu và khi lỗi", async ({ page }) => {
+  await page.clock.install();
+  await mock(page);
+  let reads = 0;
+  const expense = { ...SEED_DATA.expenses[0], status: "pending", version: 1 };
+  await page.route("**/api" + base, r => {
+    reads++;
+    return r.fulfill({ json: { ...SEED_DATA, role: "EDITOR", expenses: [expense] } });
+  });
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/api" + base + "/expenses/" + expense.id, async r => {
+    if (expense.version === 2) return r.fulfill({ status: 409, json: { message: "Khoản chi đã đổi." } });
+    await gate;
+    expense.status = "paid";
+    expense.version++;
+    return r.fulfill({ json: { id: expense.id, version: 2 } });
+  });
+  await page.goto(base + "/budget");
+  const badge = page.getByRole("status").filter({ hasText: /Đang lưu|Đã lưu trên máy chủ|Lưu thất bại/ });
+  await expect(badge).toHaveText("Đã lưu trên máy chủ");
+  await page.getByTitle("Đổi trạng thái xác minh").click();
+  await expect(badge).toHaveText("Đang lưu...");
+  await page.clock.fastForward(16000);
+  expect(reads).toBe(1);
+  release();
+  await expect(badge).toHaveText("Đã lưu trên máy chủ");
+  expect(reads).toBe(2);
+  await page.getByTitle("Đổi trạng thái xác minh").click();
+  await expect(badge).toHaveText("Lưu thất bại");
+  await page.clock.fastForward(31000);
+  await expect(badge).toHaveText("Lưu thất bại");
+  expect(reads).toBe(2);
+});
+
+test("Làm mới nền giữ bản nháp và phiên bản khoản chi lúc mở", async ({ page }) => {
+  await page.clock.install();
+  await mock(page);
+  const expense = { ...SEED_DATA.expenses[0], description: "Vé", amount: 1000, version: 1,
+    participant_ids: SEED_DATA.members.filter(m => m.invite_status === "accepted").map(m => m.id) };
+  await page.route("**/api" + base, r => r.fulfill({ json: { ...SEED_DATA, role: "OWNER", expenses: [expense] } }));
+  await page.route("**/api" + base + "/expenses/" + expense.id, r => {
+    expect(r.request().postDataJSON()).toMatchObject({ expectedVersion: 1, description: "Bản nháp" });
+    return r.fulfill({ status: 409, json: { message: "Đã có phiên bản mới" } });
+  });
+  await page.goto(base + "/budget");
+  await page.getByLabel("Sửa Vé", { exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  const field = dialog.getByPlaceholder("Nhập nội dung khoản chi");
+  await field.fill("Bản nháp");
+  await field.blur();
+  expense.description = "Vé do nhóm sửa";
+  expense.version++;
+  await page.clock.fastForward(16000);
+  await expect(page.locator('[aria-label="Sửa Vé do nhóm sửa"]')).toHaveCount(1);
+  await expect(field).toHaveValue("Bản nháp");
+  await dialog.getByText("Lưu thay đổi").click();
+  await expect(dialog.getByRole("alert")).toContainText("Đã có phiên bản mới");
+  await expect(field).toHaveValue("Bản nháp");
+});

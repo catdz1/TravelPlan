@@ -51,6 +51,8 @@ export const noteSchema = z.strictObject({ content: text(4000) });
 export const checklistSchema = z.strictObject({ label: text(250), isChecked: z.boolean().optional() });
 export const patchItem = checklistSchema.partial().refine(nonempty);
 export const catalogQuery = z.object({
+  page: z.coerce.number().int().min(1).max(1_000_000).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(24),
   slug: placeSlug.optional(),
   q: z.string().trim().max(150).optional(), city: z.string().trim().max(100).optional(),
   category: z.string().max(50).optional(), sort: z.enum(["popular", "price", "name", "rating", "duration", ""]).optional(),
