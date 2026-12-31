@@ -93,6 +93,7 @@ for (const role of ["OWNER", "EDITOR"]) test(role + " quản lý khoản chi và
   await page.getByLabel("Xóa Khách sạn").click();
   await dialog.getByText("Xác nhận xóa").click();
   await expect(page.getByLabel("Sửa Khách sạn")).toHaveCount(0);
+  expect(calls.filter(c => c.startsWith("GET /places"))).toEqual([]);
   expect(calls).toContain("PATCH " + base + "/expenses/e");
   expect(calls).toContain("DELETE " + base + "/settlements/s");
 });
@@ -361,8 +362,13 @@ test("Xác nhận xóa vẫn gửi phiên bản khi mở hộp thoại sau khi d
 test("Mã yêu cầu khoản chi chỉ dùng lại khi gửi lại cùng nội dung", async ({ page }) => {
   await mock(page);
   const keys: string[] = [];
+  const pending: string[][] = [];
+  const groups: string[][] = [];
   await page.route("**/api" + base + "/expenses", r => {
-    keys.push(r.request().postDataJSON().requestId);
+    const body = r.request().postDataJSON();
+    keys.push(body.requestId);
+    pending.push(body.previousRequestIds);
+    groups.push(body.participantMemberIds);
     return r.abort("connectionreset");
   });
   await page.goto(base + "/budget");
@@ -380,7 +386,11 @@ test("Mã yêu cầu khoản chi chỉ dùng lại khi gửi lại cùng nội d
   };
   await open();
   await send();
+  const member = dialog.getByRole("checkbox").first();
+  await member.uncheck();
+  await member.check();
   await send();
+  expect(groups[1]).toEqual([...groups[0]].reverse());
   expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/);
   expect(keys[1]).toBe(keys[0]);
   await dialog.getByRole("spinbutton").fill("90002");
@@ -390,6 +400,7 @@ test("Mã yêu cầu khoản chi chỉ dùng lại khi gửi lại cùng nội d
   await open();
   await send();
   expect(new Set(keys).size).toBe(3);
+  expect(pending).toEqual([[], [], [keys[0]], [keys[0], keys[2]]]);
 });
 
 test("Badge ngân sách theo dõi ghi thật, tạm dừng đồng bộ khi lưu và khi lỗi", async ({ page }) => {
@@ -451,4 +462,110 @@ test("Làm mới nền giữ bản nháp và phiên bản khoản chi lúc mở"
   await dialog.getByText("Lưu thay đổi").click();
   await expect(dialog.getByRole("alert")).toContainText("Đã có phiên bản mới");
   await expect(field).toHaveValue("Bản nháp");
+});
+
+for (const outcome of ["thành công", "xung đột", "mất phản hồi PATCH", "đã xóa"]) {
+  test("Sửa sau khi mất phản hồi tạo khoản chi — " + outcome, async ({ page }) => {
+    await mock(page);
+    const members = SEED_DATA.members.filter(m => m.invite_status === "accepted").slice(0, 2);
+    const expenses: typeof SEED_DATA.expenses = [];
+    const posts: string[] = [];
+    let patches = 0;
+    const path = "**/api" + base;
+    await page.route(path, r => r.fulfill({ json: { ...SEED_DATA, role: "OWNER", expenses, members, settlements: [] } }));
+    await page.route(path + "/expenses", r => {
+      expect(r.request().method()).toBe("POST");
+      const body = r.request().postDataJSON();
+      posts.push(body.requestId);
+      if (posts.length === 1) {
+        expect(body.amount).toBe(90001);
+        expenses.push({ ...SEED_DATA.expenses[0], id: "e", description: body.description, amount: body.amount,
+          version: 1, payer_id: body.payerMemberId, participant_ids: body.participantMemberIds });
+        return r.abort("connectionreset");
+      }
+      expect(posts).toHaveLength(2);
+      expect(posts[1]).not.toBe(posts[0]);
+      expect(body).toMatchObject({ amount: 90002, previousRequestIds: [posts[0]] });
+      if (outcome === "xung đột") Object.assign(expenses[0], { amount: 95000, version: 2 });
+      const deleted = outcome === "đã xóa";
+      if (deleted) expenses.pop();
+      return r.fulfill({ status: 409, json: {
+        code: "PREVIOUS_REQUEST_COMMITTED", expenseId: deleted ? null : "e",
+        expenseVersion: expenses[0]?.version ?? null, deleted,
+        message: deleted ? "Khoản chi trước đã bị xóa." : "Đã ghi khoản chi.",
+      } });
+    });
+    await page.route(path + "/expenses/e", r => {
+      patches++;
+      expect(r.request().method()).toBe("PATCH");
+      const body = r.request().postDataJSON();
+      expect(body).toMatchObject({ amount: 90002, expectedVersion: 1 });
+      if (outcome === "mất phản hồi PATCH" && patches === 1) return r.abort("connectionreset");
+      if (expenses[0].version !== body.expectedVersion)
+        return r.fulfill({ status: 409, json: { message: "Thành viên khác đã sửa khoản chi." } });
+      Object.assign(expenses[0], { amount: body.amount, version: 2 });
+      return r.fulfill({ json: { id: "e", version: 2 } });
+    });
+    await page.goto(base + "/budget");
+    const open = page.getByRole("button", { name: "Thêm khoản chi", exact: true });
+    await open.click();
+    const dialog = page.getByRole("dialog");
+    const save = dialog.getByText("Lưu thay đổi");
+    const amount = dialog.getByRole("spinbutton");
+    await dialog.getByPlaceholder("Nhập nội dung khoản chi").fill("Bữa tối");
+    await amount.fill("90001");
+    await save.click();
+    await expect(dialog.getByRole("alert")).toContainText("phản hồi");
+    await dialog.getByText("Hủy", { exact: true }).click();
+    await open.click();
+    await expect(amount).toHaveValue("90001");
+    await amount.fill("90002");
+    await save.click();
+    if (outcome === "xung đột" || outcome === "đã xóa") {
+      await expect(dialog.getByRole("alert")).toContainText(outcome === "đã xóa" ? "bị xóa" : "đã sửa");
+      await expect(dialog.getByRole("button", { name: "Tải lại" })).toBeVisible();
+      await expect(amount).toHaveValue("90002");
+      expect(expenses.map(e => e.amount)).toEqual(outcome === "đã xóa" ? [] : [95000]);
+      expect(patches).toBe(outcome === "đã xóa" ? 0 : 1);
+    } else {
+      if (outcome === "mất phản hồi PATCH") {
+        await expect(dialog.getByRole("alert")).toContainText("phản hồi");
+        await save.click();
+      }
+      await expect(dialog).toHaveCount(0);
+      await expect(page.getByLabel("Sửa Bữa tối")).toHaveCount(1);
+      await expect(page.getByText("90.002 đ", { exact: true }).first()).toBeVisible();
+      expect(expenses).toMatchObject([{ amount: 90002, version: 2 }]);
+      expect(patches).toBe(outcome === "thành công" ? 1 : 2);
+    }
+    expect(posts).toHaveLength(2);
+  });
+}
+
+test("Chỉ giữ mã chưa rõ kết quả sau lỗi HTTP hoặc phản hồi hỏng", async ({ page }) => {
+  await mock(page);
+  const keys: string[] = [];
+  await page.route("**/api" + base + "/expenses", r => {
+    const body = r.request().postDataJSON();
+    keys.push(body.requestId);
+    expect(body.previousRequestIds).toEqual([]);
+    if (keys.length === 1) return r.fulfill({ status: 422, json: { message: "Chưa ghi" } });
+    if (keys.length === 2) return r.fulfill({ status: 502, json: { message: "Thử lại" } });
+    if (keys.length === 3) return r.fulfill({ status: 200, contentType: "application/json", body: "{" });
+    return r.fulfill({ json: { id: "e", version: 1 } });
+  });
+  await page.goto(base + "/budget");
+  await page.getByRole("button", { name: "Thêm khoản chi", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByPlaceholder("Nhập nội dung khoản chi").fill("Phòng");
+  await dialog.getByRole("spinbutton").fill("90001");
+  const save = dialog.getByText("Lưu thay đổi");
+  for (const message of ["Chưa ghi", "Thử lại", "phản hồi"]) {
+    await save.click();
+    await expect(dialog.getByRole("alert")).toContainText(message);
+  }
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  expect(keys[1]).not.toBe(keys[0]);
+  expect(keys.slice(1)).toEqual([keys[1], keys[1], keys[1]]);
 });

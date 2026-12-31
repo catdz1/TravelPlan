@@ -1,4 +1,4 @@
-import { expense, settlement } from "./finance";
+import { expense, settlement, ExpenseConflict } from "./finance";
 import { inbox, manageInvites, manageMember } from "./invitations";
 import { publicShare, changeAccess } from "./sharing";
 import { connection } from "next/server";
@@ -11,7 +11,7 @@ import * as trips from "./trips";
 import { rememberTrip } from "./workspace";
 import { activities, packing } from "./itinerary";
 
-type Route = "places" | "place" | "favorites" | "favorite" | "trips" | "trip"
+type Route = "placeMeta" | "suggestions" | "places" | "place" | "favorites" | "favorite" | "trips" | "trip"
   | "visit" | "activities" | "batch" | "reorder" | "notes" | "checklist"
   | "expenses" | "settlements" | "members" | "invites" | "inbox" | "accept" | "decline" | "share" | "publicShare";
 type Params = Record<string, string>;
@@ -20,13 +20,15 @@ async function execute(route: Route, request: Request, params: Params) {
   const { method } = request;
   if (method !== "GET") checkOrigin(request);
   if (route === "publicShare") return publicShare(params.shareToken);
-  if (route === "places" || route === "place") await requireAuth();
+  if (route === "places" || route === "place" || route === "placeMeta") {
+    const user = await requireAuth();
+    if (route === "placeMeta") return catalog.placeMeta();
+    return route === "places" ? catalog.places(new URL(request.url), user.id) : catalog.placeDetail(idSchema.parse(params.slugOrId));
+  }
   for (const value of Object.values(params)) idSchema.parse(value);
   if (route === "inbox" || route === "accept" || route === "decline") {
     return inbox(route, route === "accept" && !params.invitationId ? await request.json() : undefined, params.invitationId);
   }
-  if (route === "places") return catalog.places(new URL(request.url));
-  if (route === "place") return catalog.placeDetail(params.slugOrId);
   if (route === "favorites") return catalog.favorites((await requireAuth()).id);
   if (route === "favorite") return catalog.toggleFavorite((await requireAuth()).id, params.placeId);
   if (route === "trips") {
@@ -39,6 +41,7 @@ async function execute(route: Route, request: Request, params: Params) {
     || (route === "trip" && method !== "GET");
   const { member, user } = await requireTripRole(params.tripId, ownerOnly ? ["OWNER"] :
     method === "GET" || route === "members" || route === "visit" ? ["OWNER", "EDITOR", "VIEWER"] : ["OWNER", "EDITOR"]);
+  if (route === "suggestions") return catalog.places(new URL(request.url), user.id, true);
   if (route === "invites") return manageInvites(member, method, method === "POST" ? await request.json() : undefined, params.invitationId);
   if (method === "GET") return trips.tripDetail(member);
   const noBody = route === "visit" || (method === "DELETE" && route !== "activities" && route !== "expenses");
@@ -65,6 +68,7 @@ export function endpoint(route: Route) {
     try {
       return json(await execute(route, request, (await ctx.params) ?? {}));
     } catch (err) {
+      if (err instanceof ExpenseConflict) return json({ message: err.message, code: err.code, ...err.details }, 409);
       if (err instanceof AuthError) return json({ message: err.message }, err.status);
       if (err instanceof ZodError || err instanceof SyntaxError) {
         const message = err instanceof ZodError && err.issues.find(i => i.code === "custom")?.message;

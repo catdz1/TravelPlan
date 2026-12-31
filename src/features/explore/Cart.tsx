@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
+import { useCartPlaces } from "@/hooks/usePlaces";
 import { useCart } from "./useCart";
 import { ShoppingBasket, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -18,18 +19,21 @@ export function Cart({ data, catalog }: { data: TravelState; catalog?: Place[] }
   const cart = useSearchParams().get("cart");
   const path = usePathname();
   const router = useRouter();
+  const incoming = path.startsWith("/trips/") && cart;
+  const selected = incoming ? [...new Set(incoming.split(",").filter(Boolean))] : ids;
+  const lookup = useCartPlaces(selected.filter(id => !catalog?.some(p => p.id === id)));
+  const items = [...(catalog ?? []), ...lookup.data];
+  const places = selected.map(id => items.find(p => p.id === id)).filter(p => p !== undefined);
+  const resolved = places.map(p => p.id).join(",");
   useEffect(() => {
-    if (cart && catalog && path.startsWith("/trips/")) {
-      const list = [...new Set(cart.split(","))].filter(id => catalog.some(p => p.id === id));
-      if (list.join() !== ids.join()) replace(list);
-      router.replace(path);
-    }
-  }, [cart, catalog, ids, path, replace, router]);
+    if (!incoming || lookup.loading || lookup.error) return;
+    if (resolved !== ids.join(",")) replace(resolved ? resolved.split(",") : []);
+    router.replace(path);
+  }, [incoming, lookup.loading, lookup.error, resolved, ids, path, replace, router]);
   const toast = useUiStore(s => s.toast);
   const day = useDay(data.days);
   const { addPlacesBatchToDay } = useTripMutations();
   const [startTime, setTime] = useState("");
-  const places = ids.map(id => catalog?.find(p => p.id === id)).filter(p => p !== undefined);
   const duration = places.reduce((sum,p) => sum + p.suggested_duration_minutes, 0);
   const cost = places.reduce((sum,p) => sum + p.ticket_price, 0);
   const last = day && daySummary(day.id, data.activities).items.at(-1);
@@ -53,7 +57,7 @@ export function Cart({ data, catalog }: { data: TravelState; catalog?: Place[] }
           </div>
           <button className="text-muted hover:text-danger" aria-label={"Bỏ " + p.name} onClick={() => toggle(p.id)}><X size={17} /></button>
         </li>)}
-        {!places.length && <li className="grid justify-items-center gap-3 py-8 text-center text-muted">
+        {lookup.error ? <li role="alert">{lookup.error.message}</li> : lookup.loading ? <li>Đang tải giỏ…</li> : !places.length && <li className="grid justify-items-center gap-3 py-8 text-center text-muted">
           <span className="rounded-full bg-primary-soft p-4 text-primary"><ShoppingBasket size={20} /></span>
           <strong>Chưa có địa điểm nào</strong>
           <p className="text-xs">Chọn địa điểm từ danh sách để lên lịch.</p>
@@ -65,7 +69,7 @@ export function Cart({ data, catalog }: { data: TravelState; catalog?: Place[] }
       </div>
       <form className="space-y-4" onSubmit={e => {
         e.preventDefault();
-        addPlacesBatchToDay.mutate({ dayId: day.id, placeIds: ids, startTime: startTime || suggested }, {
+        addPlacesBatchToDay.mutate({ dayId: day.id, placeIds: places.map(p => p.id), startTime: startTime || suggested }, {
           onSuccess: () => { clear(); setTime(""); toast("Đã thêm " + places.length + " địa điểm vào Ngày " + day.day_number + ".", "itinerary"); },
         });
       }}>
@@ -75,7 +79,7 @@ export function Cart({ data, catalog }: { data: TravelState; catalog?: Place[] }
         </label>}
         {places.length > 0 && !startTime && next + duration > 1440 &&
           <p className="text-xs text-amber">Không đủ giờ để nối tiếp lịch. Giờ gợi ý có thể trùng hoạt động khác.</p>}
-        <Button className="w-full py-3!" type="submit" disabled={!day || !places.length || addPlacesBatchToDay.isPending}>
+        <Button className="w-full py-3!" type="submit" disabled={lookup.loading || !!lookup.error || !day || !places.length || addPlacesBatchToDay.isPending}>
           <Plus size={17} />Thêm vào lịch trình ngày
         </Button>
       </form>

@@ -1,3 +1,4 @@
+import { MAX_PREVIOUS_REQUESTS } from "../expense-request";
 import { z } from "zod";
 import { expectedVersion, idSchema } from "./trip";
 
@@ -20,7 +21,10 @@ export const expenseSchema = z.strictObject({
   status: z.enum(["PAID", "PENDING"]).optional(),
   payerMemberId: idSchema, participantMemberIds: z.array(idSchema).min(1).transform(ids => [...new Set(ids)]),
 });
-export const createExpense = expenseSchema.extend({ requestId: z.uuid().optional() });
+export const createExpense = expenseSchema.extend({
+  requestId: z.uuid().optional(),
+  previousRequestIds: z.array(z.uuid()).max(MAX_PREVIOUS_REQUESTS).optional(),
+}).refine(v => !v.previousRequestIds?.length || !!v.requestId, "Thiếu mã yêu cầu hiện tại.");
 export const expensePatch = expenseSchema.partial().extend({ expectedVersion }).refine(v => Object.keys(v).length > 1, "Chưa có thay đổi.");
 export const transferSchema = z.strictObject({
   fromMemberId: idSchema, toMemberId: idSchema, amount: amountSchema,

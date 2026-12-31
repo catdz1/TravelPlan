@@ -13,6 +13,7 @@ import { Settlement } from "@/features/budget/Settlement";
 import { Journal } from "@/features/budget/Journal";
 import { ExpenseDialog } from "@/features/budget/ExpenseDialog";
 import { useBudgetStatus } from "@/components/layout/Workspace";
+import type { ExpenseDraft } from "@/hooks/useBudgetMutations";
 import { useTripState } from "@/hooks/useTripState";
 import { acceptedMembers, budgetKpi, isPaid } from "@/lib/selectors";
 import { formatDate } from "@/lib/format";
@@ -23,6 +24,7 @@ export default function Page() {
   const { data, base, viewer, owner } = useTripState();
   const status = useBudgetStatus();
   const [editTrip, setEditTrip] = useState(false);
+  const [draft, setDraft] = useState<ExpenseDraft>();
   const [editing, setEditing] = useState<Expense | "new" | null>(null);
   if (!data) return <Loading />;
   const { trip, expenses } = data;
@@ -57,7 +59,7 @@ export default function Page() {
       <Settlement data={data} />
     </div>
     <Journal data={data} edit={viewer ? undefined : setEditing} />
-    {!viewer && editing && <ExpenseDialog expenses={expenses} expense={editing === "new" ? undefined : editing} members={members}
+    {!viewer && editing && <ExpenseDialog draft={editing === "new" ? draft : undefined} remember={setDraft} expenses={expenses} expense={editing === "new" ? undefined : editing} members={members}
       date={trip.start_date} onClose={() => setEditing(null)} />}
     {owner && editTrip && <TripDialog trip={trip} onClose={() => setEditTrip(false)} />}
   </div>;

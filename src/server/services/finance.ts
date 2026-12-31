@@ -1,3 +1,4 @@
+import { canonicalExpenseKey } from "@/lib/expense-request";
 import { createHash } from "node:crypto";
 import type { TripMember } from "@/generated/prisma/client";
 import { expensePatch, createExpense, transferSchema, withinTripLimit, totalLimitMessage } from "@/lib/validation/collab";
@@ -10,6 +11,58 @@ import { tripDetail } from "./trips";
 
 export function expenseId(userId: string, tripId: string, requestId: string) {
   return createHash("sha256").update(JSON.stringify([userId, tripId, requestId])).digest("hex");
+}
+
+export class ExpenseConflict extends Error {
+  constructor(public code: "REQUEST_SUPERSEDED" | "IDEMPOTENCY_CONFLICT" | "EXPENSE_DELETED" | "PREVIOUS_REQUEST_COMMITTED",
+    message: string, public details?: { expenseId: string | null; expenseVersion: number | null; deleted: boolean }) {
+    super(message);
+  }
+}
+
+export function payloadHash(body: Parameters<typeof canonicalExpenseKey>[0]) {
+  return createHash("sha256").update(canonicalExpenseKey(body)).digest("hex");
+}
+
+// Luôn chạy dưới khóa chuyến. Không suy ra nội dung POST ban đầu từ khoản chi đã sửa.
+async function checkRequests(tx: Tx, userId: string, tripId: string, requestId: string, hash: string, previous: string[]) {
+  const ids = [requestId, ...previous];
+  const rows = await tx.expenseRequest.findMany({
+    where: { userId, tripId, requestId: { in: ids } },
+    include: { expense: { select: { id: true, version: true } } },
+  });
+  const ledger = new Map(rows.map(row => [row.requestId, row]));
+  const current = ledger.get(requestId);
+  if (current) {
+    if (current.status === "SUPERSEDED")
+      throw new ExpenseConflict("REQUEST_SUPERSEDED", "Yêu cầu này đã được thay thế. Hãy tải lại ngân sách.");
+    if (current.payloadHash !== hash)
+      throw new ExpenseConflict("IDEMPOTENCY_CONFLICT", "Mã yêu cầu đã dùng cho nội dung khác. Vui lòng tải lại.");
+    if (!current.expense)
+      throw new ExpenseConflict("EXPENSE_DELETED", "Khoản chi đã được tạo rồi bị xóa. Vui lòng tải lại.");
+    return current.expense;
+  }
+
+  const missing = ids.filter(id => !ledger.has(id));
+  const legacy = await tx.expense.findFirst({
+    where: { tripId, id: { in: missing.map(id => expenseId(userId, tripId, id)) } },
+    select: { id: true },
+  });
+  if (legacy) throw new ExpenseConflict("IDEMPOTENCY_CONFLICT", "Khoản chi cũ chưa có dữ liệu đối chiếu. Vui lòng tải lại.");
+
+  for (const id of previous) {
+    const entry = ledger.get(id);
+    if (entry?.status === "CREATED") {
+      throw new ExpenseConflict("PREVIOUS_REQUEST_COMMITTED", entry.expense
+        ? "Yêu cầu trước đã tạo khoản chi." : "Khoản chi trước đã được tạo rồi bị xóa. Vui lòng tải lại.", {
+        expenseId: entry.expenseId, expenseVersion: entry.expense?.version ?? null, deleted: !entry.expense,
+      });
+    }
+  }
+  // Không có nội dung gốc cho yêu cầu chưa tới. Chỉ CREATED mới dùng payloadHash.
+  if (missing.length > 1) await tx.expenseRequest.createMany({
+    data: missing.slice(1).map(id => ({ userId, tripId, requestId: id, status: "SUPERSEDED" as const, payloadHash: "" })),
+  });
 }
 
 // writeTrip giữ khóa chuyến cho đến khi cả kiểm tra và ghi hoàn tất.
@@ -54,13 +107,13 @@ export async function expense(tx: Tx, actor: TripMember, method: string, input: 
     }
     return updated;
   }
-  const { requestId, participantMemberIds, date, ...data } = createExpense.parse(input);
-  // Khóa chuyến trong writeTrip tuần tự hóa cả các POST có cùng mã yêu cầu.
+  const body = createExpense.parse(input);
+  const { requestId, previousRequestIds, participantMemberIds, date, ...data } = body;
   const key = requestId && expenseId(userId, tripId, requestId);
-  if (key) {
-    const existing = await tx.expense.findUnique({
-      where: { id: key, tripId, createdByUserId: userId }, select: { id: true, version: true },
-    });
+  const hash = payloadHash(body);
+  if (requestId) {
+    const previous = [...new Set(previousRequestIds)].filter(id => id !== requestId);
+    const existing = await checkRequests(tx, userId, tripId, requestId, hash, previous);
     if (existing) return existing;
   }
   await validateMembers(tx, tripId, [data.payerMemberId, ...participantMemberIds]);
@@ -69,6 +122,9 @@ export async function expense(tx: Tx, actor: TripMember, method: string, input: 
     data: { ...data, id: key, tripId, date: dbDate(date), createdByUserId: userId }, select: { id: true, version: true },
   });
   await tx.expenseParticipant.createMany({ data: participantMemberIds.map(memberId => ({ tripId, expenseId: row.id, memberId })) });
+  if (requestId) await tx.expenseRequest.create({
+    data: { userId, tripId, requestId, payloadHash: hash, status: "CREATED", expenseId: row.id },
+  });
   return row;
 }
 

@@ -4,7 +4,7 @@ import { expect, test, vi } from "vitest";
 import { exportIcs } from "@/lib/export-ics";
 import { splitCost } from "@/lib/split-cost";
 import { budgetKpi } from "@/lib/selectors";
-import { account, createPlace, createTrip, db, request, setup } from "./fixture";
+import { account, createCatalog, createPlace, createTrip, db, request, setup } from "./fixture";
 
 test("P0 1. Tạo chuyến, ngày, chủ chuyến và chuyến truy cập gần nhất", async () => {
   const { tripId, days, owner } = await setup();
@@ -301,4 +301,121 @@ test("Giữ ngày cũ khi kéo dài, dịch ngày đi và cắt ngày trống", 
   expect(expanded[4].date).toBe("2027-01-05");
   await request(owner, "trip", "PATCH", { tripId }, { startDate: "2027-01-04" });
   expect((await detail()).days.map(d => d.date)).toEqual(["2027-01-04", "2027-01-05"]);
+});
+
+async function expenseAttempts() {
+  const { owner, tripId, payer, detail } = await setup();
+  const first = { requestId: randomUUID(), amount: 90001, payerMemberId: payer.id,
+    participantMemberIds: [payer.id], category: "FOOD", description: "Bữa trưa", date: "2027-01-01" };
+  const second = { ...first, amount: 90002, requestId: randomUUID(), previousRequestIds: [first.requestId] };
+  const post = (body: object, status: number | number[] = 200) =>
+    request<{ id: string; version: number; code?: string }>(owner, "expenses", "POST", { tripId }, body, status);
+  const patch = (expenseId: string, amount: number) =>
+    request(owner, "expenses", "PATCH", { tripId, expenseId }, { expectedVersion: 1, amount });
+  const rows = () => db.expense.findMany({ where: { tripId }, select: { amount: true, version: true } });
+  return { first, second, post, patch, rows, owner, tripId, detail };
+}
+
+test("Cùng mã tạo nhưng khác số tiền bị từ chối", async () => {
+  const { first, post, rows } = await expenseAttempts();
+  await post(first);
+  expect((await post({ ...first, amount: 90002 }, 409)).code).toBe("IDEMPOTENCY_CONFLICT");
+  expect(await rows()).toEqual([{ amount: 90001, version: 1 }]);
+});
+
+test("Đối chiếu nội dung POST gốc sau khi PATCH, trả phiên bản hiện tại", async () => {
+  const { first, post, patch, rows } = await expenseAttempts();
+  const { id } = await post(first);
+  await patch(id, 95000);
+  expect(await post(first)).toEqual({ id, version: 2 });
+  expect((await post({ ...first, amount: 95000 }, 409)).code).toBe("IDEMPOTENCY_CONFLICT");
+  expect(await rows()).toEqual([{ amount: 95000, version: 2 }]);
+});
+
+test("R1 đã ghi, R2 nhận đích PATCH duy nhất", async () => {
+  const { first, second, post, patch, rows } = await expenseAttempts();
+  const { id } = await post(first);
+  expect(await post(second, 409)).toMatchObject({
+    code: "PREVIOUS_REQUEST_COMMITTED", expenseId: id, expenseVersion: 1, deleted: false,
+  });
+  expect(await rows()).toEqual([{ amount: 90001, version: 1 }]);
+  await patch(id, second.amount);
+  expect(await rows()).toEqual([{ amount: 90002, version: 2 }]);
+  expect(await post(second, 409)).toMatchObject({ code: "PREVIOUS_REQUEST_COMMITTED", expenseVersion: 2 });
+});
+
+test("R2 đến trước, thay thế R1 và tổng chuyến chỉ tính R2", async () => {
+  const { first, second, post, rows, detail, tripId } = await expenseAttempts();
+  await post({ ...second, previousRequestIds: [first.requestId, second.requestId, first.requestId] });
+  expect((await post(first, 409)).code).toBe("REQUEST_SUPERSEDED");
+  expect(await db.expenseRequest.findMany({ where: { tripId, status: "SUPERSEDED" }, select: { requestId: true } }))
+    .toEqual([{ requestId: first.requestId }]);
+  expect(await rows()).toEqual([{ amount: 90002, version: 1 }]);
+  expect((await detail()).expenses.reduce((sum, e) => sum + e.amount, 0)).toBe(90002);
+});
+
+test("R1 và R2 đồng thời chỉ một yêu cầu được ghi", async () => {
+  const { first, second, post, rows } = await expenseAttempts();
+  const [a, b] = await Promise.all([post(first, [200, 409]), post(second, [200, 409])]);
+  if (a.id) expect(b.code).toBe("PREVIOUS_REQUEST_COMMITTED");
+  else {
+    expect(a.code).toBe("REQUEST_SUPERSEDED");
+    expect(b.id).toBeTruthy();
+  }
+  expect(await rows()).toEqual([{ amount: a.id ? 90001 : 90002, version: 1 }]);
+});
+
+test("Không hồi sinh khoản chi đã xóa khi thử lại hoặc thay thế", async () => {
+  const { first, second, post, rows, owner, tripId } = await expenseAttempts();
+  const { id } = await post(first);
+  await request(owner, "expenses", "DELETE", { tripId, expenseId: id }, { expectedVersion: 1 });
+  expect((await post(first, 409)).code).toBe("EXPENSE_DELETED");
+  expect(await post(second, 409)).toMatchObject({
+    code: "PREVIOUS_REQUEST_COMMITTED", deleted: true, expenseId: null, expenseVersion: null,
+  });
+  expect(await rows()).toEqual([]);
+});
+
+test("Khoản chi cũ có ID xác định nhưng chưa có sổ yêu cầu không được coi là gửi lại thành công", async () => {
+  const { first, second, post, tripId, rows } = await expenseAttempts();
+  await post(first);
+  await db.expenseRequest.deleteMany({ where: { tripId } });
+  for (const body of [first, second]) expect((await post(body, 409)).code).toBe("IDEMPOTENCY_CONFLICT");
+  expect(await rows()).toEqual([{ amount: 90001, version: 1 }]);
+});
+
+test("R2 sai thành viên không để lại dấu thay thế, R1 vẫn ghi được", async () => {
+  const { first, second, post, tripId } = await expenseAttempts();
+  await post({ ...second, participantMemberIds: ["unknown"] }, 400);
+  expect(await db.expenseRequest.count({ where: { tripId } })).toBe(0);
+  expect(await post(first)).toMatchObject({ version: 1 });
+});
+
+test("Metadata, trang cuối, bộ lọc và giỏ theo ID độc lập với trang đầu", async () => {
+  const { owner, tripId } = await setup();
+  const prefix = randomUUID();
+  const ids = await createCatalog(prefix);
+  const meta = await request<{ cities: string[]; categories: string[]; total: number }>(owner, "placeMeta", "GET", {});
+  expect(meta.total).toBe(await db.place.count());
+  expect(meta.cities).toEqual(expect.arrayContaining(["Đà Nẵng", "Huế"]));
+  expect(meta.categories).toEqual(expect.arrayContaining(["Thiên nhiên", "Ẩm thực"]));
+  for (const values of [meta.categories, meta.cities]) expect(new Set(values).size).toBe(values.length);
+  const get = (ids: string, status = 200) =>
+    request<{ id: string }[]>(owner, "places", "GET", {}, undefined, status, new URLSearchParams({ ids }));
+  expect((await get(ids[49] + "," + ids[79])).map(p => p.id).sort()).toEqual([ids[49], ids[79]].sort());
+  for (const invalid of ["", "x,", "x,x", ids.slice(0, 51).join(",")]) await get(invalid, 400);
+  type Page = { items: { id: string }[]; hasMore: boolean };
+  const page = (fields: Record<string, string>) => request<Page>(owner, "places", "GET", {}, undefined, 200,
+    new URLSearchParams({ pageInfo: "1", q: prefix, sort: "name", ...fields }));
+  expect((await page({})).items.map(p => p.id)).toEqual(ids.slice(0, 24));
+  const last = await page({ page: "4" });
+  expect(last.items.map(p => p.id)).toEqual(ids.slice(72));
+  expect(last.hasMore).toBe(false);
+  expect((await page({ city: "Huế", category: "Ẩm thực" })).items.map(p => p.id)).toEqual([ids[79]]);
+  await request(owner, "favorite", "POST", { placeId: ids[79] });
+  expect((await page({ saved: "1" })).items.map(p => p.id)).toEqual([ids[79]]);
+  const suggestions = await request<Page>(owner, "suggestions", "GET", { tripId }, undefined, 200,
+    new URLSearchParams({ q: prefix }));
+  expect(suggestions.items).toHaveLength(24);
+  expect(suggestions.hasMore).toBe(true);
 });

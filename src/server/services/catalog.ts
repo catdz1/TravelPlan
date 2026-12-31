@@ -20,23 +20,38 @@ export function placeDto(p: Row): Place & { slug: string } {
   };
 }
 
-export async function places(url: URL) {
-  const { q, city, category, sort, slug, page, limit } = catalogQuery.parse(Object.fromEntries(url.searchParams));
+export async function placeMeta() {
+  const groups = await getDb().place.groupBy({ by: ["city", "category"], _count: { _all: true } });
+  return {
+    cities: [...new Set(groups.map(g => g.city))].sort((a, b) => a.localeCompare(b, "vi")),
+    categories: [...new Set(groups.map(g => labels[g.category]))].sort((a, b) => a.localeCompare(b, "vi")),
+    total: groups.reduce((sum, g) => sum + g._count._all, 0),
+  };
+}
+
+export async function places(url: URL, userId: string, suggestions = false) {
+  const { q, city, category, sort, slug, page, limit, ids, pageInfo, saved, expenseCategory, price } = catalogQuery.parse(Object.fromEntries(url.searchParams));
   const codes = Object.keys(labels) as (keyof typeof labels)[];
   const code = codes.find(c => c === category || labels[c] === category);
   if (category && !code) throw new AuthError(400, "Danh mục không hợp lệ.");
   const search = { contains: q, mode: "insensitive" } as const;
+  const ticketPrice = [undefined, 0, { gte: 0, lt: 100_000 }, { gte: 100_000, lte: 500_000 }, { gt: 500_000 }][price ?? 0];
+  const paginated = !ids && (pageInfo || suggestions);
   const rows = await getDb().place.findMany({
     where: {
+      id: ids ? { in: ids } : undefined, expenseCategory, ticketPrice,
+      favorites: saved ? { some: { userId } } : undefined,
       slug, city: city ? { equals: city, mode: "insensitive" } : undefined, category: code,
       OR: q ? [{ name: search }, { city: search }, { fullAddress: search },
         { category: { in: codes.filter(c => labels[c].toLowerCase().includes(q.toLowerCase())) } }] : undefined,
     },
-    skip: (page - 1) * limit, take: limit,
+    skip: ids ? 0 : (page - 1) * limit, take: ids?.length ?? (paginated ? limit + 1 : limit),
     orderBy: [sort === "rating" ? { rating: "desc" } : sort === "price" ? { ticketPrice: "asc" } :
       sort === "duration" ? { suggestedDurationMinutes: "asc" } : sort === "name" ? { name: "asc" } : { reviewCount: "desc" }, { id: "asc" }],
   });
-  return rows.map(placeDto);
+  if (!paginated) return rows.map(placeDto);
+  const cities = suggestions && page === 1 ? (await placeMeta()).cities : undefined;
+  return { items: rows.slice(0, limit).map(placeDto), hasMore: rows.length > limit, cities };
 }
 
 export async function placeDetail(key: string) {

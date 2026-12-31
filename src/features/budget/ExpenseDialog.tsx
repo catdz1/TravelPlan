@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Modal } from "@/components/ui/Modal";
-import { useBudgetMutations } from "@/hooks/useBudgetMutations";
+import { useBudgetMutations, type ExpenseDraft } from "@/hooks/useBudgetMutations";
 import { useUiStore } from "@/store/useUiStore";
 import { activityCategories, toExpenseCategory } from "@/lib/category-theme";
 import type { Expense, Member } from "@/types/travel";
@@ -25,16 +25,16 @@ const schema = z.object({
   participant_ids: z.array(z.string()).min(1, "Chọn ít nhất một thành viên."),
 });
 
-export function ExpenseDialog({ expense, date, members, expenses, onClose }: {
+export function ExpenseDialog({ draft, remember, expense, date, members, expenses, onClose }: {
+  draft?: ExpenseDraft; remember: (draft?: ExpenseDraft) => void;
   expense?: Expense; expenses: Expense[]; date: string; members: Member[]; onClose: () => void;
 }) {
   const { addExpense, updateExpense } = useBudgetMutations();
-  const attempt = useRef<{ payload: string; requestId: string } | null>(null);
   const sending = useRef(false);
   const toast = useUiStore(s => s.toast);
   const { control, register, handleSubmit, setError, formState: { errors } } = useForm<z.infer<typeof schema>>({
     resolver: zodResolver(schema),
-    defaultValues: expense ?? {
+    defaultValues: expense ?? draft?.input ?? {
       date, category: categories[0], payer_id: members.find(m => m.is_current_user)?.id ?? members[0]?.id,
       status: "paid", participant_ids: members.map(m => m.id),
     },
@@ -43,24 +43,23 @@ export function ExpenseDialog({ expense, date, members, expenses, onClose }: {
     toast(expense ? "Đã cập nhật khoản chi." : "Đã thêm khoản chi.");
     onClose();
   };
-  return <Modal open title={expense ? "Sửa khoản chi" : "Thêm khoản chi"} onClose={onClose}>
+  const close = () => { if (!sending.current) onClose(); };
+  return <Modal open title={expense ? "Sửa khoản chi" : "Thêm khoản chi"} onClose={close}>
     <form noValidate className="space-y-4" onSubmit={event => handleSubmit(patch => {
       if (sending.current) return;
-      const payload = JSON.stringify(patch);
-      const retry = !expense && attempt.current?.payload === payload;
       const others = expenses.reduce((sum, e) => e.id === expense?.id ? sum : sum + e.amount, 0);
-      if (!retry && (!expense || patch.amount > expense.amount) && !withinTripLimit(others, patch.amount)) {
+      if (!draft && (!expense || patch.amount > expense.amount) && !withinTripLimit(others, patch.amount)) {
         setError("amount", { message: totalLimitMessage });
         return;
       }
       sending.current = true;
       const callbacks = { onSuccess, onSettled: () => { sending.current = false; } };
       if (expense) updateExpense.mutate({ id: expense.id, expectedVersion: expense.version, patch }, callbacks);
-      else {
-        if (!attempt.current || !retry) attempt.current = { payload, requestId: crypto.randomUUID() };
-        addExpense.mutate({ ...patch, requestId: attempt.current.requestId }, callbacks);
-      }
+      else addExpense.mutate({ input: patch, draft, remember }, callbacks);
     })(event)}>
+      {draft && <p className="text-sm text-amber">{draft.target
+        ? "Lần lưu tiếp theo chỉ sửa khoản chi đã tạo."
+        : "Chưa xác nhận được lần gửi trước. Khi lưu, ứng dụng sẽ đối chiếu bản nháp này với máy chủ."}</p>}
       <div className="grid grid-cols-2 gap-4">
         <FormField label="Ngày" error={errors.date?.message}><Input type="date" {...register("date")} /></FormField>
         <FormField label="Hạng mục" error={errors.category?.message}>
@@ -94,7 +93,7 @@ export function ExpenseDialog({ expense, date, members, expenses, onClose }: {
         {errors.participant_ids && <p role="alert" className="text-danger">{errors.participant_ids.message}</p>}
       </fieldset>
       <ExpenseError error={updateExpense.error ?? addExpense.error} />
-      <FormActions pending={addExpense.isPending || updateExpense.isPending} onClose={onClose} />
+      <FormActions pending={addExpense.isPending || updateExpense.isPending} onClose={close} />
     </form>
   </Modal>;
 }

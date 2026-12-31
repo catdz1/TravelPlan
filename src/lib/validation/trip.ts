@@ -54,6 +54,11 @@ export const catalogQuery = z.object({
   page: z.coerce.number().int().min(1).max(1_000_000).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(24),
   slug: placeSlug.optional(),
+  ids: z.string().max(8050).transform(value => value.split(",")).pipe(ids.max(50)).optional(),
+  pageInfo: z.literal("1").optional(),
+  saved: z.literal("1").optional(),
+  expenseCategory: activity.shape.category.optional(),
+  price: z.coerce.number().int().min(0).max(4).optional(),
   q: z.string().trim().max(150).optional(), city: z.string().trim().max(100).optional(),
   category: z.string().max(50).optional(), sort: z.enum(["popular", "price", "name", "rating", "duration", ""]).optional(),
 });
