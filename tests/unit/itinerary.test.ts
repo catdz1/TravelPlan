@@ -28,12 +28,22 @@ function fixture() {
     for (const row of rows) if (row.orderIndex >= where.orderIndex.gte) row.orderIndex += data.orderIndex.increment;
   });
   let version = 1;
+  let receipt: object | undefined;
   const tx = {
     tripDay: {
       updateManyAndReturn: vi.fn(() => [{ version: ++version }]),
       findUnique: vi.fn(({ where }) => where.tripId === "trip" && where.id === "day" ? { activities: rows, version } : null),
     },
-    activity: { create, updateMany },
+    activityRequest: {
+      findUnique: () => receipt,
+      create: ({ data }: { data: object }) => { receipt = data; },
+    },
+    activity: {
+      create, updateMany,
+      count: ({ where }: { where: { id: string } }) => rows.filter(row => row.id === where.id).length,
+      findUniqueOrThrow: ({ where }: { where: { id: string } }) =>
+        ({ ...rows.find(row => row.id === where.id), day: { version } }),
+    },
   };
   const insert = (beforeActivityId?: string, dayId = "day", tripId = "trip") =>
     activities(tx as unknown as Tx, { id: tripId } as Trip, "activities", { ...input, dayId, beforeActivityId }, undefined, "user");

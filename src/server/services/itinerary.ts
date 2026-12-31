@@ -1,3 +1,4 @@
+import { CreateConflict, createHashKey } from "./create-request";
 import { orderDiff } from "@/lib/order-diff";
 import { bumpDay, requireVersion } from "./version";
 import { createHash } from "node:crypto";
@@ -64,13 +65,37 @@ export async function activities(tx: Tx, trip: Trip, action: string, input: unkn
   }
   const { dayId } = schema.addActivity.pick({ dayId: true }).strip().parse(input);
   const order = action === "reorder" ? schema.reorder.parse(input) : undefined;
+  const batch = action === "batch" ? schema.batch.parse(input) : undefined;
+  const single = action === "activities" ? schema.addActivity.parse(input) : undefined;
+  const body = batch ?? single;
+  const operation = batch ? "BATCH" as const : "SINGLE" as const;
+  const key = body && { tripId, userId, requestId: body.requestId };
+  const payloadHash = body ? createHashKey({ ...body, tripId, operation }) : "";
+  if (key) {
+    const previous = await tx.activityRequest.findUnique({ where: { userId_tripId_requestId: key } });
+    if (previous) {
+      if (previous.operation !== operation || previous.payloadHash !== payloadHash)
+        throw new CreateConflict("IDEMPOTENCY_CONFLICT");
+      if (batch) {
+        const count = await tx.activity.count({ where: { id: { in: previous.activityIds }, day: { tripId } } });
+        if (count !== previous.activityIds.length) throw new CreateConflict("ACTIVITY_DELETED");
+        const original = await tx.tripDay.findUnique({ where: { id: dayId, tripId }, select: { version: true } });
+        return { count, dayVersion: original?.version ?? null };
+      }
+      if (!previous.activityId) throw new CreateConflict("ACTIVITY_DELETED");
+      const row = await tx.activity.findUniqueOrThrow({
+        where: { id: previous.activityId, day: { tripId } }, include: { day: { select: { version: true } } },
+      });
+      return { ...activityDto(row), dayVersion: row.day.version };
+    }
+  }
   const dayVersion = order && await bumpDay(tx, tripId, dayId, order.expectedDayVersion);
   const day = await tx.tripDay.findUnique({
     where: { tripId, id: dayId }, include: { activities: { orderBy: { orderIndex: "asc" } } },
   });
   const conflict = () => new AuthError(409, "Vị trí chèn đã thay đổi. Hãy tải lại lịch trình.");
   if (!day) {
-    if (action === "activities" && schema.addActivity.parse(input).beforeActivityId) throw conflict();
+    if (single?.beforeActivityId) throw conflict();
     throw missing();
   }
   const items = day.activities;
@@ -82,13 +107,17 @@ export async function activities(tx: Tx, trip: Trip, action: string, input: unkn
     await setOrder(tx, tripId, dayId, items, ids);
     return { ok: true, dayVersion };
   }
-  if (action === "batch") return addPlaces(tx, tripId, dayId, items, input);
-  const { beforeActivityId, requestId, ...data } = schema.addActivity.parse(input);
-  // writeTrip đã khóa chuyến. Kiểm tra lần gửi lại trước cả khi đích chèn đã bị xóa.
-  const activityId = requestId && createHash("sha256")
-    .update(JSON.stringify([tripId, dayId, userId, requestId])).digest("hex");
-  const existing = activityId && items.find(item => item.id === activityId);
-  if (existing) return { ...activityDto(existing), dayVersion: day.version };
+  if (!key) throw missing();
+  const ledger = { ...key, operation, payloadHash };
+  if (batch) {
+    const { activityIds, ...result } = await addPlaces(tx, tripId, dayId, items, batch);
+    await tx.activityRequest.create({ data: { ...ledger, activityIds } });
+    return result;
+  }
+  if (!single) throw missing();
+  const { beforeActivityId, requestId, ...data } = single;
+  const activityId = createHash("sha256").update(JSON.stringify([tripId, dayId, userId, requestId])).digest("hex");
+  if (await tx.activity.count({ where: { id: activityId } })) throw new CreateConflict("IDEMPOTENCY_CONFLICT");
   const index = beforeActivityId ? items.findIndex(item => item.id === beforeActivityId) : items.length;
   if (index < 0) throw conflict();
   await checkPlace(tx, data.placeId);
@@ -99,6 +128,7 @@ export async function activities(tx: Tx, trip: Trip, action: string, input: unkn
     });
   }
   const created = await tx.activity.create({ data: { ...data, id: activityId, orderIndex: index + 1 } });
+  await tx.activityRequest.create({ data: { ...ledger, activityId } });
   return { ...activityDto(created), dayVersion: await bumpDay(tx, tripId, dayId) };
 }
 

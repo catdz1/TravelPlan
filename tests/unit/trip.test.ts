@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { addActivity, patchActivity, createTrip, patchTrip, coverSchema, dayCount, isoDay, dbDate, shiftDay, reorder } from "@/lib/validation/trip";
 import { sanitizeNextPath } from "@/lib/validation/auth";
 
-const trip = { title: "Đi biển", destination: "Đà Nẵng", startDate: "2028-02-01", endDate: "2028-03-01" };
+const trip = { requestId: crypto.randomUUID(), title: "Đi biển", destination: "Đà Nẵng", startDate: "2028-02-01", endDate: "2028-03-01" };
 
 test("tạo chuyến tối đa 30 ngày, đếm cả hai đầu và không nhận trường đặc quyền", () => {
   expect(dayCount(trip.startDate, trip.endDate)).toBe(30);
@@ -33,7 +33,7 @@ test("ảnh bìa chỉ dùng đường dẫn ảnh nội bộ an toàn hoặc HT
 });
 
 test("hoạt động đúng giờ, bản vá không ghi đè chi phí và ghi chú", () => {
-  const input = { dayId: "d1", title: "Ăn tối", category: "FOOD", startTime: "19:00", durationMinutes: 60 };
+  const input = { requestId: crypto.randomUUID(), dayId: "d1", title: "Ăn tối", category: "FOOD", startTime: "19:00", durationMinutes: 60 };
   expect(addActivity.parse(input)).toMatchObject({ note: "", cost: 0 });
   expect(patchActivity.parse({ startTime: "08:00", expectedVersion: 1 })).toEqual({ startTime: "08:00", expectedVersion: 1 });
   for (const patch of [{ startTime: "24:00" }, { durationMinutes: 0 }, { dayId: "other" }, { orderIndex: 4 }])

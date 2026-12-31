@@ -1,4 +1,6 @@
-import { useForm } from "react-hook-form";
+import { useCreateRetry } from "@/hooks/useCreateRetry";
+import { useUiStore } from "@/store/useUiStore";
+import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Modal } from "@/components/ui/Modal";
@@ -17,17 +19,34 @@ const schema = z.object({
   note: z.string().trim(),
 });
 
-export function CustomActivity({ day, time, close, item, submit, saving, failure, retry }: {
+type Values = z.infer<typeof schema>;
+type NewActivity = Values & { day_id: string; place_id: null };
+
+export function CustomActivity({ create, day, time, close, item, submit, saving, failure, retry }: {
   retry?: () => void; saving?: boolean; failure?: string;
   item?: Activity; day: Day; time: string; close: () => void;
-  submit: (values: z.infer<typeof schema>) => void;
+  submit?: (values: Values) => void;
+  create?: (body: NewActivity & { requestId: string }) => Promise<unknown>;
 }) {
-  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<z.infer<typeof schema>>({
+  const { register, control, handleSubmit, formState: { errors, isSubmitting } } = useForm<z.infer<typeof schema>>({
     resolver: zodResolver(schema),
     defaultValues: item ?? { category: "transport", start_time: time, duration_minutes: 60, cost: 0, note: "" },
   });
-  return <Modal open title={(item ? "Sửa hoạt động · Ngày " : "Thêm hoạt động tự tạo · Ngày ") + day.day_number} onClose={close}>
-    <form noValidate className="space-y-4" onSubmit={handleSubmit(submit)}>
+  const toast = useUiStore(s => s.toast);
+  const values = useWatch({ control });
+  const payload = (v: Values) => ({ ...v, day_id: day.id, place_id: null });
+  const creation = useCreateRetry<NewActivity, unknown>(body => create!(body), () => {
+    const parsed = schema.safeParse(values);
+    return parsed.success ? payload(parsed.data) : undefined;
+  }, (_, __, unchanged) => {
+    toast(unchanged ? "Đã thêm hoạt động tự tạo." : "Đã thêm hoạt động cũ. Bản chỉnh sửa chưa được gửi.");
+    if (unchanged) close();
+  });
+  function dismiss() {
+    if (!creation.busy && (!creation.pending || window.confirm("Chưa rõ hoạt động đã được thêm chưa. Bỏ theo dõi và đóng?"))) close();
+  }
+  return <Modal open title={(item ? "Sửa hoạt động · Ngày " : "Thêm hoạt động tự tạo · Ngày ") + day.day_number} onClose={dismiss}>
+    <form noValidate className="space-y-4" onSubmit={handleSubmit(submit ?? (v => creation.run(payload(v))))}>
       <FormField label="Tên hoạt động" error={errors.title?.message}>
         <Input placeholder="Ví dụ: Nhận phòng khách sạn" {...register("title")} />
       </FormField>
@@ -52,7 +71,8 @@ export function CustomActivity({ day, time, close, item, submit, saving, failure
         <button type="button" className="shrink-0 font-bold underline" onClick={retry}>Thử lại</button>
         <button type="button" className="shrink-0 font-bold underline" onClick={() => window.location.reload()}>Tải lại</button>
       </div>}
-      <FormActions onClose={close} pending={isSubmitting || !!saving || !!failure} />
+      {creation.feedback}
+      <FormActions onClose={dismiss} pending={creation.busy || isSubmitting || !!saving || !!failure} />
     </form>
   </Modal>;
 }

@@ -30,7 +30,8 @@ export function useTripMutations() {
   const { id, data } = useTripState();
   function send<T>(path: string, method: string, value?: object) {
     if (!id) throw new Error("Vui lòng chọn chuyến đi.");
-    return api<T>("trips/" + id + path, method, value);
+    return api<T>("trips/" + id + path, method, value,
+      method === "POST" && (path === "/activities" || path === "/activities/batch") ? AbortSignal.timeout(30000) : undefined);
   }
   const service = {
     updateTrip: (t: Partial<Trip>) => send("", "PATCH", {
@@ -38,7 +39,7 @@ export function useTripMutations() {
       endDate: t.end_date, totalBudget: t.total_budget, transportMode: t.transport_mode,
       estimatedDistanceKm: t.estimated_distance_km, coverImageUrl: t.cover_image_url,
     }),
-    addActivityToDay: (a: Omit<Activity, "id" | "order_index" | "version"> & { beforeActivityId?: string; requestId?: string }) =>
+    addActivityToDay: (a: Omit<Activity, "id" | "order_index" | "version"> & { beforeActivityId?: string; requestId: string }) =>
       send<Activity & { dayVersion: number }>("/activities", "POST", { ...activityBody(a), beforeActivityId: a.beforeActivityId, requestId: a.requestId }),
     updateActivity: ({ id, expectedVersion, patch, retry = false }: {
       id: string; expectedVersion: number; patch: Partial<Activity>; retry?: boolean;
@@ -60,7 +61,7 @@ export function useTripMutations() {
       if (result === "conflict") throw conflict();
       return result === "saved" ? { dayVersion: state.days.find(d => d.id === body.dayId)!.version } : undefined;
     }, () => send<{ dayVersion: number }>("/activities/reorder", "POST", body)),
-    addPlacesBatchToDay: (body: { dayId: string; placeIds: string[]; startTime?: string }) => send("/activities/batch", "POST", body),
+    addPlacesBatchToDay: (body: { requestId: string; dayId: string; placeIds: string[]; startTime?: string }) => send("/activities/batch", "POST", body),
     addNote: (content: string) => send("/notes", "POST", { content }),
     updateNote: ({ id, content }: { id: string; content: string }) => send("/notes/" + id, "PATCH", { content }),
     removeNote: (key: string) => send("/notes/" + key, "DELETE"),
@@ -75,7 +76,7 @@ export function useTripMutations() {
     updateActivity: useTravelMutation(service.updateActivity, "activity", "always"),
     removeActivity: useTravelMutation(service.removeActivity, "activity", "always"),
     reorderDayActivities: useTravelMutation(service.reorderDayActivities, "activity", "always"),
-    addPlacesBatchToDay: useTravelMutation(service.addPlacesBatchToDay, "activity"),
+    addPlacesBatchToDay: useTravelMutation(service.addPlacesBatchToDay, "activity", "always"),
     addNote: useTravelMutation(service.addNote),
     updateNote: useTravelMutation(service.updateNote),
     removeNote: useTravelMutation(service.removeNote),

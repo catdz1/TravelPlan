@@ -1,3 +1,4 @@
+import { useCreateRetry } from "@/hooks/useCreateRetry";
 import { useEffect, useState } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { useCartPlaces } from "@/hooks/usePlaces";
@@ -41,6 +42,12 @@ export function Cart({ data, catalog }: { data: TravelState; catalog?: Place[] }
   const next = h * 60 + m + (last?.duration_minutes ?? 0);
   const suggested = next + duration > 1440 ? "08:00" :
     [Math.floor(next / 60), next % 60].map(n => String(n).padStart(2, "0")).join(":");
+  const body = { dayId: day?.id, placeIds: places.map(p => p.id), startTime: startTime || suggested };
+  const retry = useCreateRetry<typeof body, unknown>(addPlacesBatchToDay.mutateAsync, () => body, (_, sent, unchanged) => {
+    if (unchanged) { clear(); setTime(""); }
+    const number = data.days.find(d => d.id === sent.dayId)?.day_number;
+    toast("Đã thêm " + sent.placeIds.length + " địa điểm" + (number ? " vào Ngày " + number : "") + ".", "itinerary");
+  });
   return <aside className="sticky top-32">
     <Card className="space-y-4 p-5">
       <div className="flex flex-wrap items-center gap-2">
@@ -69,9 +76,7 @@ export function Cart({ data, catalog }: { data: TravelState; catalog?: Place[] }
       </div>
       <form className="space-y-4" onSubmit={e => {
         e.preventDefault();
-        addPlacesBatchToDay.mutate({ dayId: day.id, placeIds: places.map(p => p.id), startTime: startTime || suggested }, {
-          onSuccess: () => { clear(); setTime(""); toast("Đã thêm " + places.length + " địa điểm vào Ngày " + day.day_number + ".", "itinerary"); },
-        });
+        void retry.run(body);
       }}>
         <DaySelect days={data.days} />
         {places.length > 0 && <label className="flex items-center justify-between gap-2 text-xs">Giờ bắt đầu
@@ -79,7 +84,8 @@ export function Cart({ data, catalog }: { data: TravelState; catalog?: Place[] }
         </label>}
         {places.length > 0 && !startTime && next + duration > 1440 &&
           <p className="text-xs text-amber">Không đủ giờ để nối tiếp lịch. Giờ gợi ý có thể trùng hoạt động khác.</p>}
-        <Button className="w-full py-3!" type="submit" disabled={lookup.loading || !!lookup.error || !day || !places.length || addPlacesBatchToDay.isPending}>
+        {retry.feedback}
+        <Button className="w-full py-3!" type="submit" disabled={lookup.loading || !!lookup.error || !day || !places.length || retry.busy}>
           <Plus size={17} />Thêm vào lịch trình ngày
         </Button>
       </form>

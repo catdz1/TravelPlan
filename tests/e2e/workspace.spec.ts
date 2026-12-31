@@ -760,3 +760,100 @@ test("Danh mục 100 địa điểm tải từng trang theo yêu cầu", async (
   await expect(cart).toContainText("đ/người");
   expect(requests.slice(4).sort()).toEqual(["1/24", "ids=p99"]);
 });
+
+for (const flow of ["Chuyến", "Cart", "Booking", "Tự tạo"] as const) {
+  test(flow + " giữ yêu cầu cũ khi mất phản hồi và xác nhận trước khi gửi bản sửa", async ({ page }) => {
+    const trip = flow === "Chuyến";
+    const cart = flow === "Cart";
+    const custom = flow === "Tự tạo";
+    await setup(page, !trip);
+    const path = trip ? "**/api/trips" : "**/api/trips/latest/activities" + (cart ? "/batch" : "");
+    const sent: { requestId: string; title?: string; dayId?: string }[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    await page.route(path, async r => {
+      if (r.request().method() !== "POST") return r.fallback();
+      sent.push(r.request().postDataJSON());
+      if (sent.length === 1) {
+        await gate;
+        return r.abort("connectionreset");
+      }
+      if (sent.length === 2) return r.fulfill({ status: 502, body: "not json" });
+      const conflict = sent.length === 3;
+      return r.fulfill({ status: 409, json: {
+        code: conflict ? "IDEMPOTENCY_CONFLICT" : trip ? "TRIP_DELETED" : "ACTIVITY_DELETED",
+        message: conflict ? "Mã đã dùng cho nội dung khác" : "Dữ liệu đã bị xóa",
+      } });
+    });
+    await page.goto(trip ? "/trips/new?destination=Hue" : cart ? "/trips/latest/explore" :
+      custom ? "/trips/latest/itinerary" : "/places/" + place.slug + "?tripId=latest");
+    const title = page.getByLabel(trip ? "Tên chuyến đi" : "Tên hoạt động");
+    if (trip) {
+      await title.fill("Đi biển");
+      await page.getByLabel("Điểm xuất phát").fill("Huế");
+      await page.getByLabel("Phương tiện").fill("Tàu");
+    } else if (cart) {
+      await page.getByRole("button", { name: "Thêm vào lịch trình", exact: true }).first().click();
+    } else if (custom) {
+      await page.getByRole("button", { name: /Hoạt động tự tạo/ }).click();
+      await title.fill("Đi biển");
+    }
+    const form = page.locator("form").filter({ has: trip || custom ? title : page.getByLabel("Chọn ngày") });
+    const submit = form.locator('button[type="submit"]').last();
+    await submit.click();
+    await expect.poll(() => sent.length).toBe(1);
+    await expect(submit).toBeDisabled();
+    await form.evaluate(f => { (f as HTMLFormElement).requestSubmit(); });
+    release();
+    const retry = form.getByRole("button", { name: "Thử lại đúng yêu cầu cũ" });
+    await expect(retry).toBeVisible();
+    expect(sent).toHaveLength(1);
+    expect(sent[0].requestId).toMatch(/^[a-f0-9-]{36}$/);
+    if (trip || custom) await title.fill("Đi núi");
+    else await form.getByLabel("Chọn ngày").selectOption({ index: 1 });
+    const restart = form.getByRole("button", { name: /Bỏ theo dõi/ });
+    await expect(restart).toBeVisible();
+    await retry.click();
+    await expect.poll(() => sent.length).toBe(2);
+    expect(sent[1]).toEqual(sent[0]);
+    page.once("dialog", d => d.dismiss());
+    await restart.click();
+    await expect(retry).toBeVisible();
+    expect(sent).toHaveLength(2);
+    page.once("dialog", d => d.accept());
+    await restart.click();
+    await expect(form.getByText("Mã đã dùng cho nội dung khác")).toBeVisible();
+    expect(sent[2].requestId).not.toBe(sent[0].requestId);
+    if (trip || custom) expect(sent[2].title).toBe("Đi núi");
+    else expect(sent[2].dayId).not.toBe(sent[0].dayId);
+    await submit.click();
+    await expect(form.getByText("Dữ liệu đã bị xóa")).toBeVisible();
+    expect(sent[3].requestId).not.toBe(sent[2].requestId);
+    await expect(retry).toHaveCount(0);
+  });
+}
+
+test("Planner đổi ngày sau khi mất phản hồi, không báo đã lưu khi bị từ chối", async ({ page }) => {
+  await setup(page, true);
+  const sent: { requestId: string; dayId: string; beforeActivityId?: string }[] = [];
+  await page.route("**/api/trips/latest/activities", r => {
+    sent.push(r.request().postDataJSON());
+    if (sent.length === 1) return r.abort("connectionreset");
+    return r.fulfill({ status: 409, json: { message: "Hoạt động đã bị xóa", code: "ACTIVITY_DELETED" } });
+  });
+  await page.goto("/trips/latest/itinerary");
+  const planner = page.locator("#planner");
+  await planner.getByRole("button", { name: "Thêm " + place.name, exact: true }).click();
+  await expect(planner.getByText("Kiểm tra kết nối mạng.")).toBeVisible();
+  await planner.getByRole("button", { name: /^Ngày 2 / }).click();
+  page.once("dialog", d => d.accept());
+  await planner.getByRole("button", { name: /thêm vào cuối Ngày 2/ }).click();
+  await expect(planner.getByText("Hoạt động đã bị xóa")).toBeVisible();
+  expect(sent).toHaveLength(2);
+  expect(sent[1].requestId).not.toBe(sent[0].requestId);
+  expect(sent[1].dayId).not.toBe(sent[0].dayId);
+  expect(sent[1].beforeActivityId).toBeUndefined();
+  await expect(planner.getByText("Thử lại", { exact: true })).toHaveCount(0);
+  await planner.getByRole("button", { name: "Đóng", exact: true }).click();
+  await expect(planner.getByText("Đã lưu", { exact: true })).toHaveCount(0);
+});

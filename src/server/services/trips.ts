@@ -1,3 +1,4 @@
+import { CreateConflict, createHashKey } from "./create-request";
 import { randomUUID } from "node:crypto";
 import type { Trip, TripMember, Activity } from "@/generated/prisma/client";
 import type { TravelState, ActivityCategory, MemberRole } from "@/types/travel";
@@ -90,7 +91,7 @@ export async function tripDetail(member: TripMember, tx?: Tx) {
 }
 
 export async function newTrip(userId: string, input: unknown) {
-  const { place, ...v } = createTrip.parse(input);
+  const { place, requestId, ...v } = createTrip.parse(input);
   return getDb().$transaction(async tx => {
     const { startDate, endDate } = v;
     const count = dayCount(startDate, endDate);
@@ -98,6 +99,18 @@ export async function newTrip(userId: string, input: unknown) {
       departureCity: "Chưa xác định", transportMode: "Chưa xác định", totalBudget: 0,
       estimatedDistanceKm: 0, coverImageUrl: covers[0], ...v,
     });
+    const key = { userId, requestId };
+    const payloadHash = createHashKey({ ...data, place });
+    // INSERT ON CONFLICT chờ giao dịch cùng khóa kết thúc trước khi đọc lại.
+    const claim = await tx.tripRequest.createMany({ data: [{ ...key, payloadHash }], skipDuplicates: true });
+    if (!claim.count) {
+      const existing = await tx.tripRequest.findUniqueOrThrow({
+        where: { userId_requestId: key }, include: { trip: { select: { id: true, slug: true } } },
+      });
+      if (existing.payloadHash !== payloadHash) throw new CreateConflict("IDEMPOTENCY_CONFLICT");
+      if (!existing.trip) throw new CreateConflict("TRIP_DELETED");
+      return existing.trip;
+    }
     const trip = await tx.trip.create({
       data: {
         ...data, startDate: dbDate(startDate), endDate: dbDate(endDate),
@@ -110,11 +123,11 @@ export async function newTrip(userId: string, input: unknown) {
     });
     if (place) {
       const selected = await tx.place.findUnique({ where: { slug: place }, select: { id: true } });
-      if (selected) {
-        const day = await tx.tripDay.findFirstOrThrow({ where: { tripId: trip.id, dayNumber: 1 }, select: { id: true } });
-        await addPlaces(tx, trip.id, day.id, [], { dayId: day.id, placeIds: [selected.id] });
-      }
+      if (!selected) throw missing();
+      const day = await tx.tripDay.findFirstOrThrow({ where: { tripId: trip.id, dayNumber: 1 }, select: { id: true } });
+      await addPlaces(tx, trip.id, day.id, [], { placeIds: [selected.id] });
     }
+    await tx.tripRequest.update({ where: { userId_requestId: key }, data: { tripId: trip.id } });
     await rememberTrip(tx, userId, trip.id);
     return trip;
   });

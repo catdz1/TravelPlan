@@ -5,8 +5,8 @@ import * as schema from "@/lib/validation/trip";
 import { missing } from "./catalog";
 
 export async function addPlaces(tx: Tx, tripId: string, dayId: string,
-  items: { startTime: string; durationMinutes: number }[], input: unknown) {
-  const { placeIds, startTime } = schema.batch.parse(input);
+  items: { startTime: string; durationMinutes: number }[], input: { placeIds: string[]; startTime?: string }) {
+  const { placeIds, startTime } = input;
   const places = await tx.place.findMany({ where: { id: { in: placeIds } } });
   if (places.length !== placeIds.length) throw missing();
   const count = await tx.tripMember.count({ where: { tripId } });
@@ -18,11 +18,11 @@ export async function addPlaces(tx: Tx, tripId: string, dayId: string,
     if (minute >= 1440) throw new AuthError(400, "Không đủ giờ trong ngày. Hãy chọn giờ bắt đầu sớm hơn.");
     const time = [Math.floor(minute / 60), minute % 60].map(n => String(n).padStart(2, "0")).join(":");
     minute += p.suggestedDurationMinutes;
-    return { ...schema.addActivity.parse({
+    return { ...schema.activityFields.parse({
       dayId, placeId: key, title: p.name, startTime: time, category: p.expenseCategory,
       durationMinutes: p.suggestedDurationMinutes, cost: p.ticketPrice * count,
     }), orderIndex: items.length + i + 1 };
   });
-  const result = await tx.activity.createMany({ data });
-  return { ...result, dayVersion: await bumpDay(tx, tripId, dayId) };
+  const rows = await tx.activity.createManyAndReturn({ data, select: { id: true } });
+  return { activityIds: rows.map(row => row.id), count: rows.length, dayVersion: await bumpDay(tx, tripId, dayId) };
 }

@@ -1,6 +1,7 @@
+import { useCreateRetry } from "@/hooks/useCreateRetry";
 import { useWorkspace } from "@/components/layout/Workspace";
 import Link from "next/link";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { ArrowRight, CalendarDays, Heart, Plus, Share2 } from "lucide-react";
@@ -32,8 +33,20 @@ export function Booking({ place, data, nearby }: { place: Place; data: TravelSta
   const { addActivityToDay } = useTripMutations();
   const day = useDay(data.days);
   const count = acceptedMembers(data.members).length;
-  const { register, handleSubmit, formState: { errors } } = useForm({
+  const { register, control, handleSubmit, formState: { errors } } = useForm({
     resolver: zodResolver(schema), defaultValues: { time: "08:00", cost: place.ticket_price * count },
+  });
+  const payload = ({ time, cost }: z.infer<typeof schema>) => ({
+    day_id: day.id, place_id: place.id, start_time: time, cost, title: place.name,
+    category: toActivityCategory(place.expense_category), duration_minutes: place.suggested_duration_minutes, note: "",
+  });
+  const values = useWatch({ control });
+  const retry = useCreateRetry<ReturnType<typeof payload>, unknown>(addActivityToDay.mutateAsync, () => {
+    const parsed = schema.safeParse(values);
+    return parsed.success ? payload(parsed.data) : undefined;
+  }, (_, sent) => {
+    const number = data.days.find(d => d.id === sent.day_id)?.day_number;
+    toast("Đã thêm " + sent.title + (number ? " vào Ngày " + number : "") + ".", "itinerary");
   });
   async function share() {
     const ok = await copyLink(window.location.origin + "/places/" + place.id);
@@ -45,12 +58,7 @@ export function Booking({ place, data, nearby }: { place: Place; data: TravelSta
       <p className="flex items-center gap-2 rounded-lg bg-primary-soft p-3 text-sm font-semibold text-primary">
         <CalendarDays size={18} className="shrink-0" />{data.trip.title}
       </p>
-      <form noValidate className="space-y-4" onSubmit={handleSubmit(({ time, cost }) => {
-        addActivityToDay.mutate({
-          day_id: day.id, place_id: place.id, start_time: time, cost, title: place.name,
-          category: toActivityCategory(place.expense_category), duration_minutes: place.suggested_duration_minutes, note: "",
-        }, { onSuccess: () => toast("Đã thêm " + place.name + " vào Ngày " + day.day_number + ".", "itinerary") });
-      })}>
+      <form noValidate className="space-y-4" onSubmit={handleSubmit(values => retry.run(payload(values)))}>
         <div className="grid grid-cols-[3fr_2fr] gap-3">
           <DaySelect days={data.days} />
           <FormField label="Giờ bắt đầu" error={errors.time?.message}>
@@ -61,7 +69,8 @@ export function Booking({ place, data, nearby }: { place: Place; data: TravelSta
           <Input type="number" min={0} {...register("cost", { valueAsNumber: true })} />
         </FormField>
         <p className="text-xs text-muted">Giá vé tham khảo cho {count} thành viên đã tham gia.</p>
-        <Button className="w-full py-3!" type="submit" disabled={!day || addActivityToDay.isPending}><Plus size={17} />Thêm vào lịch trình</Button>
+        {retry.feedback}
+        <Button className="w-full py-3!" type="submit" disabled={!day || retry.busy}><Plus size={17} />Thêm vào lịch trình</Button>
       </form></>}
       <div className="grid grid-cols-2 gap-3 text-xs font-semibold [&>button]:flex [&>button]:items-center [&>button]:justify-center [&>button]:gap-2 [&>button]:rounded-lg [&>button]:border [&>button]:border-border [&>button]:py-3">
         <button aria-pressed={favorite} onClick={() => toggle()} className="aria-pressed:text-danger"><Heart size={16} fill={favorite ? "currentColor" : "none"} />{favorite ? "Đã yêu thích" : "Lưu yêu thích"}</button>

@@ -92,7 +92,7 @@ test("P1 5. Chèn đầu, giữa, cuối và từ chối đích đã xóa, sai n
   const otherTrip = await createTrip(owner);
   const day = await db.tripDay.findFirstOrThrow({ where: { tripId: otherTrip } });
   const foreign = await request(owner, "activities", "POST", { tripId: otherTrip }, {
-    title: "Chuyến khác", dayId: day.id, category: "FOOD", startTime: "12:00", durationMinutes: 30,
+    requestId: randomUUID(), title: "Chuyến khác", dayId: day.id, category: "FOOD", startTime: "12:00", durationMinutes: 30,
   });
   const before = await rows();
   for (const target of [middle, otherDay, foreign]) {
@@ -138,7 +138,8 @@ test("P2 8. Xuất ICS đúng giờ, tiêu đề và ký tự đặc biệt", as
   const ics = exportIcs(state.days, state.activities);
   expect(ics.startsWith("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n")).toBe(true);
   expect(ics.endsWith("END:VEVENT\r\nEND:VCALENDAR\r\n")).toBe(true);
-  expect(ics).toContain("BEGIN:VEVENT\r\nUID:" + activity.id + "@travelplan.vn");
+  // UID dài được gấp dòng ở octet 75 theo RFC 5545.
+  expect(ics.replace(/\r\n[ \t]/g, "")).toContain("BEGIN:VEVENT\r\nUID:" + activity.id + "@travelplan.vn");
   expect(ics).toContain("DTSTART:20270101T233000\r\nDTEND:20270102T001500");
   expect(ics).toContain("SUMMARY:Ngày 1\\, Huế\\; Việt Nam\r\nDESCRIPTION:A\\\\B\\nC\r\n");
   expect(ics).not.toContain("Ngày 1 Ngày 1");
@@ -540,4 +541,65 @@ test("Mã thanh toán bắt buộc, tách theo người gửi và không cho VIE
   await pay({}, 403, actor);
   await request(actor, "settlements", "DELETE", { tripId, settlementId: b.id }, undefined, 403);
   await check(20000, 2);
+});
+
+test("PRC trip replay", async () => {
+  const user = await account("An");
+  const body = { requestId: randomUUID(), title: "Huế", destination: "Huế", startDate: "2027-01-01", endDate: "2027-01-03" };
+  const send = (fields = {}, status = 200, actor = user) => request<{ id: string; code?: string }>(actor, "trips", "POST", {}, { ...body, ...fields }, status);
+  const [a,b] = await Promise.all([send(),send()]);
+  expect(a).toEqual(b);
+  await request(user, "trip", "PATCH", { tripId: a.id }, { title: "Tên mới", endDate: "2027-01-04" });
+  expect(await send()).toEqual(a);
+  expect((await send({ title: "Khác" },409)).code).toBe("IDEMPOTENCY_CONFLICT");
+  expect((await send({ requestId: randomUUID() })).id).not.toBe(a.id);
+  expect((await send({},200,await account("B"))).id).not.toBe(a.id);
+  await request(user, "trip", "DELETE", { tripId: a.id });
+  expect((await send({},409)).code).toBe("TRIP_DELETED");
+});
+
+for (const batch of [false,true]) for (const deleted of [false,true])
+  test("PRC replay " + (batch ? "Cart" : "Booking") + (deleted ? " deleted" : " changed"), async () => {
+    const {owner,tripId,days} = await setup();
+    const dayId = days[0].id;
+    const placeIds = [await createPlace(),await createPlace()];
+    const body = { dayId, requestId: randomUUID(), startTime: "08:00", ...(batch ? { placeIds } :
+      { placeId: placeIds[0], title: "Đi chơi", durationMinutes: 30, category: "FOOD" }) };
+    const send = (fields = {}, status = 200) => request<{ id: string; code?: string; version: number; dayVersion: number }>(
+      owner,batch ? "batch" : "activities","POST",{tripId},{ ...body,...fields },status);
+    const [a,b] = await Promise.all([send(),send()]);
+    expect(a).toEqual(b);
+    expect(a.dayVersion).toBe(2);
+    const count = batch ? 2 : 1;
+    expect(await db.activity.count({where:{dayId}})).toBe(count);
+    const activityId = (await db.activity.findFirstOrThrow({where:{dayId}})).id;
+    if (deleted) {
+      await request(owner,"activities","DELETE",{tripId,activityId},{expectedVersion:1});
+      expect((await send({},409)).code).toBe("ACTIVITY_DELETED");
+      expect(await db.activity.count({where:{dayId}})).toBe(count-1);
+    } else {
+      await request(owner,"activities","PATCH",{tripId,activityId},{expectedVersion:1,title:"Tên mới"});
+      expect(await send()).toMatchObject(batch ? {count,dayVersion:2} : {id:activityId,version:2,dayVersion:2});
+      expect((await send(batch ? {placeIds:[...placeIds].reverse()} : {title:"Khác"},409)).code).toBe("IDEMPOTENCY_CONFLICT");
+      expect((await send({requestId:randomUUID()})).dayVersion).toBe(3);
+      expect(await db.activity.count({where:{dayId}})).toBe(2*count);
+    }
+  });
+
+test("Không ghi sổ khi bị từ chối, không nhận vơ hoạt động cũ chưa có sổ", async () => {
+  const { owner, days, tripId, join, add } = await setup();
+  const { actor, member } = await join("B");
+  await db.tripMember.update({ where: { id: member.id }, data: { role: "VIEWER" } });
+  const requestId = randomUUID();
+  const batch = { requestId, dayId: days[0].id, placeIds: ["missing"] };
+  await request(actor, "batch", "POST", { tripId }, batch, 403);
+  await add("Thử", { requestId }, actor, 403);
+  await request(owner, "batch", "POST", { tripId }, batch, 404);
+  expect(await db.activityRequest.count({ where: { tripId } })).toBe(0);
+  await add("Cũ", { requestId });
+  await db.activityRequest.deleteMany({ where: { tripId, requestId } });
+  expect(await add("Cũ", { requestId }, owner, 409)).toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
+  await request(owner, "trips", "POST", {}, { requestId, title: "Huế", destination: "Huế",
+    startDate: "2027-01-01", endDate: "2027-01-03", place: "missing" }, 404);
+  expect(await db.tripRequest.count({ where: { requestId } })).toBe(0);
 });
