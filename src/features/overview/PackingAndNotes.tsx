@@ -1,6 +1,8 @@
 import { useWorkspace } from "@/components/layout/Workspace";
-import { useEffect, useRef, useState } from "react";
-import { CheckCheck, ListChecks, NotebookPen, Trash2 } from "lucide-react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useAuth } from "@/components/providers/AuthProvider";
+import { ListChecks, NotebookPen, Trash2 } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
@@ -8,68 +10,188 @@ import { Checkbox } from "@/components/ui/Checkbox";
 import { Badge } from "@/components/ui/Badge";
 import { useTripMutations } from "@/hooks/useTripMutations";
 import { checklistProgress } from "@/lib/selectors";
-import type { Note, TravelState } from "@/types/travel";
+import { tripKeys } from "@/lib/trip-queries";
+import { api, ApiError } from "@/services/api";
+import { dirty, packingRows, packingWarning, savedDraft, type PackingDraft, type PackingValue } from "@/lib/packing-draft";
+import type { TravelState } from "@/types/travel";
 
-function QuickAdd({ placeholder, add }: { placeholder: string; add: (value: string, done: () => void) => void }) {
+function QuickAdd({ placeholder, add }: { placeholder: string; add: (value: string) => Promise<unknown> }) {
   const [value, setValue] = useState("");
-  return <form className="mt-3 flex gap-2" onSubmit={e => {
+  const [busy, setBusy] = useState(false);
+  const running = useRef(false);
+  return <form className="mt-3 flex gap-2" onSubmit={async e => {
     e.preventDefault();
-    if (value.trim()) add(value.trim(), () => setValue(""));
+    if (!value.trim() || running.current) return;
+    running.current = true;
+    setBusy(true);
+    try {
+      await add(value.trim());
+      setValue(current => current === value ? "" : current);
+    } catch {
+      // useTravelMutation đã thông báo lỗi. Giữ nội dung để người dùng thử lại.
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
   }}>
     <Input className="flex-1" placeholder={placeholder} aria-label={placeholder} value={value} onChange={e => setValue(e.target.value)} />
-    <Button type="submit" disabled={!value.trim()}>Thêm</Button>
+    <Button type="submit" disabled={busy || !value.trim()}>Thêm</Button>
   </form>;
 }
 
-function NoteRow({ note, index, save, remove }: {
-  note: Note; index: number; save: (value: string) => void; remove: () => void;
+type Action = "save" | "delete" | "reload" | boolean;
+type Change = (update: (current: PackingDraft) => PackingDraft | undefined) => void;
+
+function EditableRow({ row, server, index, change, write, reload }: {
+  row: PackingDraft; server?: PackingValue; index: number; change: Change;
+  write: (action: Exclude<Action, "reload">) => Promise<PackingValue | undefined>;
+  reload: () => Promise<unknown>;
 }) {
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const flush = useRef<(() => void) | null>(null);
+  const running = useRef(false);
+  const { base, draft, busy } = row;
+  const note = base.checked === undefined;
+  const warning = packingWarning(row, server);
+  const modified = dirty(row);
+  const canSave = modified && !!draft.trim() && !busy && !warning;
+  const retry = row.retryable && modified && draft.trim() && server?.version === base.version;
+  async function run(action: Action) {
+    if (running.current || busy || (action !== "reload" && warning && !(action === "save" && retry))) return;
+    if (action === "reload" && modified && !window.confirm("Tải lại sẽ bỏ nội dung đang sửa. Tiếp tục?")) return;
+    if (action === "delete" && modified && !window.confirm("Xóa cả nội dung đang sửa?")) return;
+    running.current = true;
+    change(current => ({ ...current, busy: typeof action === "boolean" ? "save" : action }));
+    try {
+      if (action === "reload") {
+        await reload();
+        change(() => undefined);
+      } else {
+        const updated = await write(action);
+        change(current => updated ? savedDraft(current, action === "save" ? draft : undefined, updated) : undefined);
+      }
+    } catch (e) {
+      const status = e instanceof ApiError ? e.status : 0;
+      const error = status === 409 ? "Đã bị thành viên khác chỉnh sửa. Hãy tải lại."
+        : status === 404 ? "Đã bị thành viên khác xóa."
+        : e instanceof ApiError && status < 500 ? e.message
+        : "Mất kết nối hoặc máy chủ chưa phản hồi. Chưa xác nhận được kết quả.";
+      change(current => ({ ...current, busy: undefined, error, retryable: action === "save" && (!status || status >= 500) }));
+    } finally {
+      running.current = false;
+    }
+  }
+
+  const flush = useEffectEvent(() => { if (canSave) void run("save"); });
   useEffect(() => {
-    const commit = () => flush.current?.();
+    if (!note || !canSave) return;
+    const timer = setTimeout(() => flush(), 450);
+    return () => clearTimeout(timer);
+  }, [note, canSave, draft]);
+  useEffect(() => {
+    if (!note) return;
+    const commit = () => flush();
     window.addEventListener("pagehide", commit);
-    return () => {
-      window.removeEventListener("pagehide", commit);
-      commit();
-    };
-  }, []);
-  return <div className="flex items-start gap-2 rounded-lg bg-canvas p-3">
-    <textarea aria-label={`Ghi chú ${index + 1}`} defaultValue={note.content} rows={2}
-      className="field-sizing-content min-h-10 min-w-0 flex-1 resize-y leading-5"
-      onBlur={() => flush.current?.()}
-      onChange={e => {
-        const text = e.target.value;
-        clearTimeout(timer.current);
-        flush.current = () => {
-          clearTimeout(timer.current);
-          flush.current = null;
-          save(text);
-        };
-        timer.current = setTimeout(flush.current, 450);
-      }} />
-    <button aria-label={`Xóa ghi chú ${index + 1}`} className="text-muted hover:text-danger" onClick={remove}><Trash2 size={16} /></button>
+    return () => { window.removeEventListener("pagehide", commit); commit(); };
+  }, [note]);
+
+  const field = {
+    value: draft, readOnly: busy === "reload" || busy === "delete",
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      const value = e.target.value;
+      change(current => ({ ...current, draft: value }));
+    },
+    onBlur: (e: React.FocusEvent) => {
+      if (canSave && !e.currentTarget.closest("[data-packing-row]")?.contains(e.relatedTarget)) void run("save");
+    },
+  };
+  return <div data-packing-row className={note ? "rounded-lg bg-canvas p-3" : "py-1"}>
+    <div className={"flex gap-2 " + (note ? "items-start" : "items-center")}>
+      {note ? <textarea {...field} aria-label={"Ghi chú " + (index + 1)} rows={2} maxLength={4000}
+        className="field-sizing-content min-h-10 min-w-0 flex-1 resize-y leading-5" /> : <>
+        <Checkbox aria-label={base.text} disabled={!!busy || !!warning} checked={base.checked}
+          onChange={e => void run(e.currentTarget.checked)} />
+        <Input {...field} aria-label={"Tên vật dụng " + base.text} maxLength={250}
+          className={"flex-1 border-none! p-1! " + (base.checked ? "text-muted line-through" : "")} />
+      </>}
+      <button aria-label={note ? "Xóa ghi chú " + (index + 1) : "Xóa " + base.text}
+        disabled={!!busy || !!warning} className="text-muted hover:text-danger" onClick={() => run("delete")}><Trash2 size={16} /></button>
+    </div>
+    {warning ? <div role="alert" className="mt-1 flex flex-wrap gap-2 text-xs text-danger">
+      <span>{warning}</span>
+      {retry && <button className="font-semibold underline" onClick={() => run("save")}>Thử lưu lại</button>}
+      <button className="font-semibold underline" onClick={() => run("reload")}>Tải lại</button>
+    </div> : busy ? <p role="status" className="text-xs text-muted">{busy === "reload" ? "Đang tải lại…" : "Đang lưu…"}</p>
+      : modified && <button className="text-xs font-semibold text-primary" disabled={!canSave} onClick={() => run("save")}>
+        {canSave ? "Lưu" : "Nội dung không được để trống"}
+      </button>}
   </div>;
+}
+
+// Giữ nháp ở cấp danh sách để không mất ô đang sửa khi refetch không còn trả về ID đó.
+function EditableList({ values, note = false }: { values: PackingValue[]; note?: boolean }) {
+  const { id } = useWorkspace();
+  const { user } = useAuth();
+  const client = useQueryClient();
+  const [edits, setEdits] = useState(new Map<string, PackingDraft>());
+  const { updateNote, updateChecklistItem, removeNote, removeChecklistItem } = useTripMutations();
+  async function reload() {
+    if (!id) throw new Error();
+    const queryKey = tripKeys.trip(user?.id, id);
+    await client.cancelQueries({ queryKey, exact: true });
+    await client.fetchQuery({ queryKey, staleTime: 0, networkMode: "always", retry: false,
+      queryFn: () => api("trips/" + encodeURIComponent(id), "GET", undefined, AbortSignal.timeout(30000)) });
+  }
+  const server = new Map(values.map(v => [v.id, v]));
+  return packingRows(values, edits).map((row, index) => {
+    const key = row.base.id;
+    const snapshot = { id: key, expectedVersion: row.base.version };
+    const change: Change = update => setEdits(previous => {
+      const next = new Map(previous);
+      const current = previous.get(key);
+      const updated = update(current && current.base.version >= row.base.version ? current : row);
+      if (updated) next.set(key, updated);
+      else next.delete(key);
+      return next;
+    });
+    return <EditableRow key={key} row={row} server={server.get(key)} index={index} change={change} reload={reload}
+      write={async action => {
+        try {
+          if (action === "delete") {
+            await (note ? removeNote : removeChecklistItem).mutateAsync(snapshot);
+            return;
+          }
+          if (note) {
+            const saved = await updateNote.mutateAsync({ ...snapshot, content: row.draft });
+            return { id: key, text: saved.content, version: saved.version };
+          }
+          const saved = await updateChecklistItem.mutateAsync({ ...snapshot,
+            ...(typeof action === "boolean" ? { isChecked: action } : { label: row.draft }) });
+          return { id: key, text: saved.label, checked: saved.isChecked, version: saved.version };
+        } catch (error) {
+          // Lỗi đã lưu theo dòng, không để lỗi này chặn đồng bộ toàn chuyến.
+          if (action === "delete") (note ? removeNote : removeChecklistItem).reset();
+          else (note ? updateNote : updateChecklistItem).reset();
+          throw error;
+        }
+      }} />;
+  });
 }
 
 export function PackingAndNotes({ notes, checklist }: Pick<TravelState, "notes" | "checklist">) {
   const { viewer } = useWorkspace();
-  const { updateChecklistItem, addNote, updateNote, removeNote, toggleChecklistItem, addChecklistItem, removeChecklistItem } = useTripMutations();
+  const { addNote, addChecklistItem } = useTripMutations();
   const { checked, total } = checklistProgress(checklist);
   return <>
     <Card className="p-4 sm:p-5">
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <NotebookPen size={19} className="text-primary" />
         <h2 className="mr-auto text-base font-semibold">Ghi chú chuyến đi</h2>
-        {!viewer && <span title="Lưu vào chuyến đi">
-          <Badge tone="success"><CheckCheck size={16} />{updateNote.isPending ? "Đang lưu" : "Tự động lưu"}</Badge>
-        </span>}
+        {!viewer && <Badge>Tự động lưu</Badge>}
       </div>
       <div className="space-y-2">
-        {notes.map((note, index) => viewer ? <p key={note.id} className="wrap-anywhere whitespace-pre-wrap">{note.content}</p> : <NoteRow key={note.id} note={note} index={index}
-          save={content => updateNote.mutate({ id: note.id, content })} remove={() => removeNote.mutate(note.id)} />)}
+        {viewer ? notes.map(n => <p key={n.id} className="wrap-anywhere whitespace-pre-wrap">{n.content}</p>) :
+          <EditableList note values={notes.map(n => ({ id: n.id, text: n.content, version: n.version }))} />}
       </div>
-      {!viewer && <QuickAdd placeholder="Thêm ghi chú nhanh..." add={(v, done) => addNote.mutate(v, { onSuccess: done })} />}
+      {!viewer && <QuickAdd placeholder="Thêm ghi chú nhanh..." add={addNote.mutateAsync} />}
     </Card>
     <Card className="p-4 sm:p-5">
       <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -80,20 +202,12 @@ export function PackingAndNotes({ notes, checklist }: Pick<TravelState, "notes" 
       <div className="mb-4 h-2 overflow-hidden rounded-full bg-surface-low">
         <div className="h-full bg-primary transition-all" style={{ width: (total ? checked * 100 / total : 0) + "%" }} />
       </div>
-      {checklist.map(item => <div key={item.id} className="flex items-center gap-2 py-1">
-        <div className="flex min-w-0 flex-1 items-center gap-3 wrap-anywhere">
-          <Checkbox aria-label={item.label} disabled={viewer} checked={item.is_checked} onChange={() => toggleChecklistItem.mutate(item.id)} />
-          {viewer ? <span>{item.label}</span> : <Input aria-label={"Tên vật dụng " + item.label}
-            className={"flex-1 border-none! p-1! " + (item.is_checked ? "text-muted line-through" : "")}
-            defaultValue={item.label} onBlur={e => {
-              const label = e.target.value.trim();
-              if (!label) e.target.value = item.label;
-              else if (label !== item.label) updateChecklistItem.mutate({ id: item.id, label });
-            }} />}
-        </div>
-        {!viewer && <button aria-label={"Xóa " + item.label} className="text-muted hover:text-danger" onClick={() => removeChecklistItem.mutate(item.id)}><Trash2 size={16} /></button>}
-      </div>)}
-      {!viewer && <QuickAdd placeholder="Thêm đồ cần mang..." add={(v, done) => addChecklistItem.mutate(v, { onSuccess: done })} />}
+      {viewer ? checklist.map(item => <div key={item.id} className="flex items-center gap-3 py-1 wrap-anywhere">
+        <Checkbox aria-label={item.label} disabled checked={item.is_checked} /><span>{item.label}</span>
+      </div>) : <>
+        <EditableList values={checklist.map(i => ({ id: i.id, text: i.label, checked: i.is_checked, version: i.version }))} />
+        <QuickAdd placeholder="Thêm đồ cần mang..." add={addChecklistItem.mutateAsync} />
+      </>}
     </Card>
   </>;
 }

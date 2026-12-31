@@ -506,8 +506,10 @@ test("Tick checklist chỉ tải lại chi tiết chuyến đang mở", async ({
     ...SEED_DATA, role: "OWNER", activities: [], checklist: [item], trip: { ...SEED_DATA.trip, id: "latest" },
   } }));
   await page.route(path + "/checklist/" + item.id, r => {
+    expect(r.request().postDataJSON()).toEqual({ expectedVersion: 1, isChecked: true });
     item.is_checked = r.request().postDataJSON().isChecked;
-    return r.fulfill({ json: item });
+    item.version++;
+    return r.fulfill({ json: { id: item.id, label: item.label, isChecked: item.is_checked, version: item.version } });
   });
   await page.goto("/workspace/overview");
   const checkbox = page.getByRole("checkbox", { name: item.label });
@@ -856,4 +858,186 @@ test("Planner đổi ngày sau khi mất phản hồi, không báo đã lưu khi
   await expect(planner.getByText("Thử lại", { exact: true })).toHaveCount(0);
   await planner.getByRole("button", { name: "Đóng", exact: true }).click();
   await expect(planner.getByText("Đã lưu", { exact: true })).toHaveCount(0);
+});
+
+const overviewPath = "**/api/trips/latest";
+async function packingPage(page: Page, role = "EDITOR") {
+  await setup(page, true);
+  const data = {
+    ...SEED_DATA, role, activities: [], trip: { ...SEED_DATA.trip, id: "latest" },
+    notes: [{ ...SEED_DATA.notes[0], content: "Ban đầu" }],
+    checklist: [{ ...SEED_DATA.checklist[0], label: "Áo", is_checked: false }],
+  };
+  await page.route(overviewPath, route => route.fulfill({ json: data }));
+  await page.goto("/trips/latest/overview");
+  await expect(page.getByRole("heading", { name: "Ghi chú chuyến đi" })).toBeVisible();
+  return { data, note: page.getByLabel("Ghi chú 1", { exact: true }), title: page.getByLabel(/^Tên vật dụng/),
+    checkbox: page.getByRole("checkbox", { name: "Áo", exact: true }), reload: page.getByRole("button", { name: "Tải lại", exact: true }) };
+}
+
+test("Ghi chú và vật dụng giữ nháp khi refetch, kể cả khi vật dụng đã bị xóa", async ({ page }) => {
+  const { data, note, title, reload } = await packingPage(page);
+  const trigger = page.getByPlaceholder("Thêm đồ cần mang...");
+  await trigger.fill("Sạc");
+  await page.route(overviewPath + "/checklist", r => r.fulfill({ json: { id: "b", version: 1 } }));
+  // Tạm dừng bộ đếm tự lưu. Hoàn tất một mutation khác để ép refetch khi ô nhập vẫn có focus.
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 2000));
+  await note.fill("Bản của tôi");
+  data.notes[0].content = "Bản từ máy chủ";
+  data.notes[0].version++;
+  data.checklist[0].label = "Áo mới";
+  data.checklist[0].version++;
+  const submit = () => trigger.evaluate(el => (el as HTMLInputElement).form!.requestSubmit());
+  await submit();
+  await page.clock.resume();
+  await expect(title).toHaveValue("Áo mới");
+  await expect(note).toHaveValue("Bản của tôi");
+  await expect(page.getByText(/chỉnh sửa trên máy chủ/)).toBeVisible();
+  page.once("dialog", d => d.dismiss());
+  await reload.click();
+  await expect(note).toHaveValue("Bản của tôi");
+  page.once("dialog", d => d.accept());
+  await reload.click();
+  await expect(note).toHaveValue("Bản từ máy chủ");
+  await trigger.fill("Sạc");
+  await title.fill("Tên đang sửa");
+  data.checklist = [];
+  await submit();
+  await expect(page.getByText(/Đã bị thành viên khác xóa/)).toBeVisible();
+  await expect(title).toHaveValue("Tên đang sửa");
+  page.once("dialog", d => d.accept());
+  await reload.click();
+  await expect(title).toHaveCount(0);
+});
+
+test("Ghi chú gõ tiếp khi lưu, xung đột rồi mất mạng không làm mất chữ", async ({ page }) => {
+  const { data, note, reload } = await packingPage(page);
+  const writes: { expectedVersion: number; content: string }[] = [];
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const n = data.notes[0];
+  await page.route(overviewPath + "/notes/" + n.id, async r => {
+    writes.push(r.request().postDataJSON());
+    if (writes.length === 1) {
+      await gate;
+      n.content = "A";
+      n.version++;
+      return r.fulfill({ json: n });
+    }
+    if (writes.length === 2) {
+      n.content = "C";
+      n.version++;
+      return r.fulfill({ status: 409, json: { message: "Xung đột" } });
+    }
+    if (writes.length === 3) return r.abort("connectionreset");
+    n.version++;
+    n.content = "D";
+    return r.fulfill({ json: n });
+  });
+  await note.fill("A");
+  await expect.poll(() => writes.length).toBe(1);
+  await note.fill("AB");
+  release();
+  await expect(page.getByText(/Đã bị thành viên khác chỉnh sửa/)).toBeVisible();
+  await expect(note).toHaveValue("AB");
+  expect(writes).toEqual([{ expectedVersion: 1, content: "A" }, { expectedVersion: 2, content: "AB" }]);
+  page.once("dialog", d => d.accept());
+  await reload.click();
+  await expect(note).toHaveValue("C");
+  await note.fill("D");
+  await expect(page.getByText(/Mất kết nối hoặc/)).toBeVisible();
+  await expect(note).toHaveValue("D");
+  expect(writes[2]).toEqual({ expectedVersion: 3, content: "D" });
+  await expect(page.locator("section").filter({ has: note }).getByText("Đã lưu", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Thử lưu lại" }).click();
+  await expect.poll(() => writes.length).toBe(4);
+  expect(writes[3]).toEqual(writes[2]);
+  await expect(reload).toHaveCount(0);
+});
+
+test("Checklist không lật ô khi gặp 409, 404 hoặc mất mạng và chỉ thêm một lần", async ({ page }) => {
+  const { data, checkbox, reload, title } = await packingPage(page);
+  const item = data.checklist[0];
+  const bodies: object[] = [];
+  await page.route(overviewPath + "/checklist/" + item.id, r => {
+    bodies.push(r.request().postDataJSON());
+    if (bodies.length === 1) {
+      item.version++;
+      return r.fulfill({ status: 409, json: { message: "Xung đột" } });
+    }
+    if (bodies.length === 2) return r.abort("connectionreset");
+    data.checklist = [];
+    return r.fulfill({ status: 404, json: { message: "Không tìm thấy" } });
+  });
+  for (const message of [/Đã bị thành viên khác chỉnh sửa/, /Mất kết nối hoặc/, /Đã bị thành viên khác xóa/]) {
+    await expect(checkbox).toBeEnabled();
+    await checkbox.click();
+    await expect(page.getByText(message)).toBeVisible();
+    await expect(checkbox).not.toBeChecked();
+    await reload.click();
+  }
+  await expect(title).toHaveCount(0);
+  expect(bodies).toEqual([1, 2, 2].map(expectedVersion => ({ isChecked: true, expectedVersion })));
+  let added = 0;
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route(overviewPath + "/checklist", async r => {
+    added++;
+    await gate;
+    return r.fulfill({ json: { id: "new", version: 1 } });
+  });
+  const input = page.getByPlaceholder("Thêm đồ cần mang...");
+  await input.fill("Sạc");
+  await input.evaluate(el => {
+    const form = (el as HTMLInputElement).form!;
+    form.requestSubmit();
+    form.requestSubmit();
+  });
+  await expect.poll(() => added).toBe(1);
+  release();
+  await expect(input).toHaveValue("");
+  expect(added).toBe(1);
+});
+
+test("Tổng quan VIEWER chỉ đọc và không tràn ngang", async ({ page }) => {
+  const { checkbox, title, note } = await packingPage(page, "VIEWER");
+  await expect(checkbox).toBeDisabled();
+  await expect(title).toHaveCount(0);
+  await expect(note).toHaveCount(0);
+  await expect(page.getByText("Ban đầu")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^(Xóa|Thêm)/ })).toHaveCount(0);
+  for (const [width, height] of [[1280, 720], [768, 900], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/trips/latest/itinerary");
+  await expect(page.locator("#planner")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(720);
+});
+
+test("Polling Tổng quan tự cập nhật dòng sạch và giữ tên vật dụng đang sửa", async ({ page }) => {
+  await page.clock.install();
+  const { data, title, note, checkbox, reload } = await packingPage(page);
+  data.notes[0].content = "Bản mới";
+  data.notes[0].version++;
+  await page.clock.fastForward(16000);
+  await expect(note).toHaveValue("Bản mới");
+  await title.fill("Áo khoác");
+  data.checklist[0].label = "Áo mưa";
+  data.checklist[0].version++;
+  data.checklist[0].is_checked = true;
+  await page.clock.fastForward(16000);
+  await expect(title).toHaveValue("Áo khoác");
+  // Chuyển focus trong cùng dòng để polling tiếp tục mà chưa gửi tên mới.
+  await page.getByRole("button", { name: "Xóa Áo", exact: true }).focus();
+  await page.clock.fastForward(16000);
+  await expect(page.getByText(/chỉnh sửa trên máy chủ/)).toBeVisible();
+  await expect(title).toHaveValue("Áo khoác");
+  await expect(checkbox).not.toBeChecked();
+  page.once("dialog", dialog => dialog.accept());
+  await reload.click();
+  await expect(title).toHaveValue("Áo mưa");
+  await expect(page.getByRole("checkbox", { name: "Áo mưa" })).toBeChecked();
 });

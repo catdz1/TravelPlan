@@ -46,7 +46,7 @@ async function execute(route: Route, request: Request, params: Params) {
   if (route === "suggestions") return catalog.places(new URL(request.url), user.id, true);
   if (route === "invites") return manageInvites(member, method, method === "POST" ? await request.json() : undefined, params.invitationId);
   if (method === "GET") return trips.tripDetail(member);
-  const noBody = route === "visit" || (method === "DELETE" && route !== "activities" && route !== "expenses");
+  const noBody = route === "visit" || (method === "DELETE" && !["activities", "expenses", "notes", "checklist"].includes(route));
   const body = noBody ? undefined : await request.json();
   return trips.writeTrip<object>(member, async (tx, trip) => {
     const removing = method === "DELETE" && (route === "trip" || route === "members");

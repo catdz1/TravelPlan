@@ -27,11 +27,12 @@ function conflict() {
 }
 
 export function useTripMutations() {
-  const { id, data } = useTripState();
+  const { id } = useTripState();
   function send<T>(path: string, method: string, value?: object) {
     if (!id) throw new Error("Vui lòng chọn chuyến đi.");
-    return api<T>("trips/" + id + path, method, value,
-      method === "POST" && (path === "/activities" || path === "/activities/batch") ? AbortSignal.timeout(30000) : undefined);
+    const timed = path.startsWith("/notes") || path.startsWith("/checklist") ||
+      (method === "POST" && (path === "/activities" || path === "/activities/batch"));
+    return api<T>("trips/" + id + path, method, value, timed ? AbortSignal.timeout(30000) : undefined);
   }
   const service = {
     updateTrip: (t: Partial<Trip>) => send("", "PATCH", {
@@ -63,12 +64,15 @@ export function useTripMutations() {
     }, () => send<{ dayVersion: number }>("/activities/reorder", "POST", body)),
     addPlacesBatchToDay: (body: { requestId: string; dayId: string; placeIds: string[]; startTime?: string }) => send("/activities/batch", "POST", body),
     addNote: (content: string) => send("/notes", "POST", { content }),
-    updateNote: ({ id, content }: { id: string; content: string }) => send("/notes/" + id, "PATCH", { content }),
-    removeNote: (key: string) => send("/notes/" + key, "DELETE"),
+    updateNote: ({ id, ...body }: { id: string; content: string; expectedVersion: number }) =>
+      send<{ content: string; version: number }>("/notes/" + id, "PATCH", body),
+    removeNote: ({ id, expectedVersion }: { id: string; expectedVersion: number }) =>
+      send("/notes/" + id, "DELETE", { expectedVersion }),
     addChecklistItem: (label: string) => send("/checklist", "POST", { label }),
-    updateChecklistItem: ({ id, label }: { id: string; label: string }) => send("/checklist/" + id, "PATCH", { label }),
-    toggleChecklistItem: (key: string) => send("/checklist/" + key, "PATCH", { isChecked: !data?.checklist.find(i => i.id === key)?.is_checked }),
-    removeChecklistItem: (key: string) => send("/checklist/" + key, "DELETE"),
+    updateChecklistItem: ({ id, ...body }: { id: string; expectedVersion: number } & ({ label: string } | { isChecked: boolean })) =>
+      send<{ label: string; isChecked: boolean; version: number }>("/checklist/" + id, "PATCH", body),
+    removeChecklistItem: ({ id, expectedVersion }: { id: string; expectedVersion: number }) =>
+      send("/checklist/" + id, "DELETE", { expectedVersion }),
   };
   return {
     updateTrip: useTravelMutation(service.updateTrip, "settings"),
@@ -77,12 +81,11 @@ export function useTripMutations() {
     removeActivity: useTravelMutation(service.removeActivity, "activity", "always"),
     reorderDayActivities: useTravelMutation(service.reorderDayActivities, "activity", "always"),
     addPlacesBatchToDay: useTravelMutation(service.addPlacesBatchToDay, "activity", "always"),
-    addNote: useTravelMutation(service.addNote),
-    updateNote: useTravelMutation(service.updateNote),
-    removeNote: useTravelMutation(service.removeNote),
-    addChecklistItem: useTravelMutation(service.addChecklistItem),
-    updateChecklistItem: useTravelMutation(service.updateChecklistItem),
-    toggleChecklistItem: useTravelMutation(service.toggleChecklistItem),
-    removeChecklistItem: useTravelMutation(service.removeChecklistItem),
+    addNote: useTravelMutation(service.addNote, "packing", "always"),
+    updateNote: useTravelMutation(service.updateNote, "packing", "always"),
+    removeNote: useTravelMutation(service.removeNote, "packing", "always"),
+    addChecklistItem: useTravelMutation(service.addChecklistItem, "packing", "always"),
+    updateChecklistItem: useTravelMutation(service.updateChecklistItem, "packing", "always"),
+    removeChecklistItem: useTravelMutation(service.removeChecklistItem, "packing", "always"),
   };
 }

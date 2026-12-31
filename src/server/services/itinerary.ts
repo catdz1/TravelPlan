@@ -134,13 +134,43 @@ export async function activities(tx: Tx, trip: Trip, action: string, input: unkn
 
 export async function packing(tx: Tx, member: TripMember, kind: string, method: string, input: unknown, id?: string) {
   const { userId, tripId } = member;
-  if (kind === "notes") {
-    if (!id) return tx.note.create({ data: { tripId, authorUserId: userId, ...schema.noteSchema.parse(input) } });
-    const where = { id, tripId };
-    return method === "DELETE" ? tx.note.delete({ where }) : tx.note.update({ where, data: schema.noteSchema.parse(input) });
+  const note = kind === "notes";
+  const noteFields = { id: true, content: true, version: true };
+  const itemFields = { id: true, label: true, isChecked: true, version: true };
+  if (!id) {
+    if (note) return tx.note.create({
+      data: { tripId, authorUserId: userId, ...schema.noteSchema.parse(input) }, select: noteFields,
+    });
+    return tx.checklistItem.create({ data: { tripId, ...schema.checklistSchema.parse(input) }, select: itemFields });
   }
-  if (!id) return tx.checklistItem.create({ data: { tripId, ...schema.checklistSchema.parse(input) } });
+
   const where = { id, tripId };
-  return method === "DELETE" ? tx.checklistItem.delete({ where }) :
-    tx.checklistItem.update({ where, data: schema.patchItem.parse(input) });
+  // Chỉ đọc thêm khi ghi thất bại để phân biệt bản cũ với dòng đã bị xóa.
+  async function checked<T>(result: T | undefined) {
+    if (!result) {
+      const exists = note ? await tx.note.count({ where }) : await tx.checklistItem.count({ where });
+      if (!exists) throw new AuthError(404, (note ? "Ghi chú" : "Vật dụng") + " đã bị xóa. Vui lòng tải lại.");
+    }
+    return requireVersion(result);
+  }
+
+  if (method === "DELETE") {
+    const { expectedVersion: version } = schema.deleteVersion.parse(input);
+    const match = { where: { ...where, version } };
+    const { count } = note ? await tx.note.deleteMany(match) : await tx.checklistItem.deleteMany(match);
+    await checked(count);
+    return { id };
+  }
+  if (note) {
+    const { expectedVersion: version, content } = schema.patchNote.parse(input);
+    const [row] = await tx.note.updateManyAndReturn({
+      where: { ...where, version }, data: { content, version: { increment: 1 } }, select: noteFields,
+    });
+    return checked(row);
+  }
+  const { expectedVersion: version, ...patch } = schema.patchItem.parse(input);
+  const [row] = await tx.checklistItem.updateManyAndReturn({
+    where: { ...where, version }, data: { ...patch, version: { increment: 1 } }, select: itemFields,
+  });
+  return checked(row);
 }
