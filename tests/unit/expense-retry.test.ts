@@ -33,3 +33,21 @@ test("Giữ nội dung mới khi tìm lại yêu cầu cũ, dọn từng mã đ�
   expect(reconcileCreate(entry, [{ ...row, requestId: "r2", deleted: true }]).pending).toBeUndefined();
   expect(reconcileCreate(entry, []).pending).toEqual(entry);
 });
+
+for (const deleted of [false, true]) test("POST đã ghi, giữ 120.000 đ chưa gửi khi tải lại, deleted=" + deleted, () => {
+  const submitted = { ...draft, amount: 100000 };
+  const entry: PendingCreate = { version: 1, phase: "create", draft: { ...draft, amount: 120000 },
+    canonicalKey: canonicalExpenseKey(submitted), requestId: "r1", previousRequestIds: [], updatedAt: 1, outcomeUnknown: true };
+  const rows: RequestState[] = [{ requestId: "r1", status: "CREATED", deleted,
+    expenseId: deleted ? null : "e", expenseVersion: deleted ? null : 2 }];
+  const result = reconcileCreate(entry, rows);
+  expect(result.pending?.draft.amount).toBe(120000);
+  expect(result.refresh).toBe(true);
+  if (deleted) {
+    expect(result.pending).toMatchObject({ requestId: null, previousRequestIds: [], outcomeUnknown: false });
+    expect(result.message).toContain("xóa");
+  } else expect(result.pending).toMatchObject({ phase: "patch", patchTarget: { expenseId: "e", expectedVersion: 1 } });
+  const unchanged = reconcileCreate({ ...entry, draft: submitted }, rows);
+  expect(unchanged.pending).toBeUndefined();
+  expect(unchanged.refresh).toBe(true);
+});

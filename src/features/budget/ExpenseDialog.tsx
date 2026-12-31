@@ -49,9 +49,10 @@ export function ExpenseDialog({ draft, storageKey, expense, date, members, expen
       ...draft, draft: values.data, updatedAt: nextTimestamp(draft),
     });
   }
-  function discardPatch() {
-    if (draft?.phase !== "patch" || sending.current) return;
-    if (!window.confirm("Bỏ nội dung sửa trên thiết bị này? Khoản chi trên máy chủ sẽ được giữ nguyên. Không thể hoàn tác việc bỏ bản nháp.")) return;
+  const deleted = draft?.phase === "create" && draft.sourceDeleted;
+  function discardDraft() {
+    if (!draft || (draft.phase !== "patch" && !deleted) || sending.current) return;
+    if (!window.confirm("Bỏ nội dung sửa trên thiết bị này? Dữ liệu trên máy chủ sẽ không thay đổi. Không thể hoàn tác việc bỏ bản nháp.")) return;
     if (replacePending(storageKey, draft)) onClose();
     else toast("Bản nháp đã thay đổi. Vui lòng tải lại.", "error");
   }
@@ -68,14 +69,15 @@ export function ExpenseDialog({ draft, storageKey, expense, date, members, expen
         setError("amount", { message: totalLimitMessage });
         return;
       }
+      if (deleted && !window.confirm("Khoản chi trước đã bị xóa. Bạn muốn tạo khoản chi mới từ bản nháp này?")) return;
       sending.current = true;
       const callbacks = { onSuccess, onSettled: () => { sending.current = false; } };
       if (expense) updateExpense.mutate({ id: expense.id, expectedVersion: expense.version, patch }, callbacks);
       else addExpense.mutate({ input: patch, restoring: restoring.current }, callbacks);
     })(event)}>
-      {draft && <p className="text-sm text-amber">{draft.phase === "patch"
-        ? <>Lần lưu tiếp theo chỉ sửa khoản chi đã tạo.{" "}
-          <button type="button" disabled={addExpense.isPending} onClick={discardPatch} className="font-semibold underline">Bỏ bản nháp</button>
+      {draft && <p className="text-sm text-amber">{draft.phase === "patch" || deleted
+        ? <>{deleted ? "Khoản chi trước đã bị xóa. Bạn có thể tạo khoản mới hoặc bỏ bản nháp." : "Lần lưu tiếp theo chỉ sửa khoản chi đã tạo."}{" "}
+          <button type="button" disabled={addExpense.isPending} onClick={discardDraft} className="font-semibold underline">Bỏ bản nháp</button>
         </>
         : "Chưa xác nhận được lần gửi trước. Khi lưu, ứng dụng sẽ đối chiếu bản nháp này với máy chủ."}</p>}
       <div className="grid grid-cols-2 gap-4">

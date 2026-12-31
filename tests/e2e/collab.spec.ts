@@ -572,7 +572,7 @@ test("Chỉ giữ mã chưa rõ kết quả sau lỗi HTTP hoặc phản hồi h
 
 const storageKey = "travelplan:pending-expense:u:" + trip;
 
-async function lostCreate(page: Page, committed = true) {
+async function lostCreate(page: Page, committed = true, initialAmount = 90001) {
   await mock(page);
   const members = SEED_DATA.members.filter(m => m.invite_status === "accepted").slice(0, 2);
   const expenses: typeof SEED_DATA.expenses = [];
@@ -598,11 +598,11 @@ async function lostCreate(page: Page, committed = true) {
       version: 1, amount: body.amount, payer_id: body.payerMemberId, participant_ids: body.participantMemberIds,
       category: "Lưu trú" as const, status: "paid" as const };
     if (posts.length === 1) {
-      expect(body.amount).toBe(90001);
+      expect(body.amount).toBe(initialAmount);
       if (committed) expenses.push(item);
       return r.abort("connectionreset");
     }
-    if (body.amount === 90001) {
+    if (body.amount === initialAmount) {
       expect(body.requestId).toBe(posts[0]);
       expect(body.previousRequestIds).toEqual([]);
       return r.abort("connectionreset");
@@ -622,7 +622,7 @@ async function lostCreate(page: Page, committed = true) {
   const save = dialog.getByText("Lưu thay đổi");
   await open.click();
   await dialog.getByPlaceholder("Nhập nội dung khoản chi").fill("Tiền phòng");
-  await amount.fill("90001");
+  await amount.fill(String(initialAmount));
   await save.click();
   await expect(dialog.getByRole("alert")).toContainText("phản hồi");
   return { expenses, posts, lookups, path, read, open, restore, dialog, amount, save };
@@ -822,3 +822,66 @@ test("Hết phiên khi gửi vẫn giữ mã yêu cầu qua lần mở lại", a
   await expect(restore).toBeVisible();
   expect(await read()).toMatchObject({ requestId: posts[0], outcomeUnknown: true });
 });
+
+for (const mode of ["giữ nguyên", "đã xóa", "đã sửa"]) {
+  test("Giữ 120.000 đ chưa gửi sau reload khi khoản 100.000 đ " + mode, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    const { expenses, posts, path, read, restore, amount, save, dialog } = await lostCreate(page, true, 100000);
+    await amount.fill("120000");
+    expect(await read()).toMatchObject({ canonicalKey: expect.stringContaining('"amount":100000'), draft: { amount: 120000 } });
+    const patches: number[] = [];
+    await page.route(path + "/expenses/e", r => {
+      const body = r.request().postDataJSON();
+      patches.push(body.expectedVersion);
+      expect(r.request().method()).toBe("PATCH");
+      expect(body).toMatchObject({ amount: 120000, expectedVersion: 1 });
+      Object.assign(expenses[0], { amount: body.amount, version: 2 });
+      return r.fulfill({ json: { id: "e", version: 2 } });
+    });
+    if (mode === "đã xóa") {
+      expenses.pop();
+      await page.route(path + "/expense-requests?*", r => r.fulfill({ json: [{
+        requestId: posts[0], status: "CREATED", expenseId: null, expenseVersion: null, deleted: true,
+      }] }));
+    } else if (mode === "đã sửa") Object.assign(expenses[0], { amount: 110000, version: 2 });
+    await page.reload();
+    await expect(restore).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(720);
+    expect(patches).toEqual([]);
+    expect((await read()).draft.amount).toBe(120000);
+    if (mode === "giữ nguyên") {
+      expect(expenses).toMatchObject([{ amount: 100000, version: 1 }]);
+      await expect(page.getByText("100.000 đ", { exact: true }).first()).toBeVisible();
+    }
+    if (mode === "đã xóa") {
+      expect(await read()).toMatchObject({ requestId: null, sourceDeleted: true });
+      await page.reload();
+      await expect(restore).toBeVisible();
+      await page.setViewportSize({ width: 390, height: 844 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    }
+    await restore.click();
+    await expect(amount).toHaveValue("120000");
+    if (mode === "đã xóa") {
+      await expect(dialog).toContainText("đã bị xóa");
+      page.once("dialog", prompt => prompt.dismiss());
+      await save.click();
+      await expect(amount).toHaveValue("120000");
+      expect(expenses).toEqual([]);
+    } else {
+      expect((await read()).patchTarget).toEqual({ expenseId: "e", expectedVersion: 1 });
+      await save.click();
+      if (mode === "đã sửa") {
+        await expect(dialog.getByRole("button", { name: "Tải lại" })).toBeVisible();
+        await expect(amount).toHaveValue("120000");
+        expect(expenses).toMatchObject([{ amount: 110000, version: 2 }]);
+      } else {
+        await expect(dialog).toHaveCount(0);
+        expect(await read()).toBeNull();
+        expect(expenses).toMatchObject([{ amount: 120000, version: 2 }]);
+      }
+    }
+    expect(posts).toHaveLength(1);
+    expect(patches).toEqual(mode === "giữ nguyên" ? [1] : []);
+  });
+}

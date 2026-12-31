@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/components/providers/AuthProvider";
+import { canonicalExpenseKey } from "@/lib/expense-request";
 import { reconcileCreate, reconcileExpensePatch, type RequestState } from "@/lib/expense-retry";
 import { expenseStorageKey, parsePending, pendingSnapshot, readPending, replacePending, subscribePending } from "@/lib/pending-expense-store";
 import { tripKeys } from "@/lib/trip-queries";
@@ -43,12 +44,15 @@ export function usePendingExpense() {
         const { expenseId, expectedVersion } = entry.patchTarget;
         const rows = await freshExpenses(client, userId, id, signal);
         const result = reconcileExpensePatch(rows.find(e => e.id === expenseId), entry.draft, expectedVersion);
-        if (result === "resolved" && replacePending(key, entry)) toast("Thay đổi đã được lưu trên máy chủ.");
-        else if (result === "deleted" || result === "conflict") {
+        if (result === "resolved") {
+          if (canonicalExpenseKey(entry.draft) === entry.canonicalKey && replacePending(key, entry))
+            toast("Thay đổi đã được lưu trên máy chủ.");
+        } else if (result === "deleted" || result === "conflict") {
           toast(result === "deleted" ? "Khoản chi đã bị xóa. Bản nháp vẫn được giữ." : "Khoản chi đã thay đổi. Hãy kiểm tra bản nháp.", "error");
         }
         return;
       }
+      if (entry.sourceDeleted) return;
       const ids = [...entry.previousRequestIds, entry.requestId].filter(Boolean);
       const rows = await api<RequestState[]>("trips/" + encodeURIComponent(id) + "/expense-requests?ids=" + ids.join(","), "GET", undefined, signal);
       signal.throwIfAborted();
