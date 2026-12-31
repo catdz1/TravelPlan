@@ -1,4 +1,4 @@
-import { expense, settlement, ExpenseConflict } from "./finance";
+import { expense, expenseRequests, settlement, ExpenseConflict } from "./finance";
 import { inbox, manageInvites, manageMember } from "./invitations";
 import { publicShare, changeAccess } from "./sharing";
 import { connection } from "next/server";
@@ -13,7 +13,7 @@ import { activities, packing } from "./itinerary";
 
 type Route = "placeMeta" | "suggestions" | "places" | "place" | "favorites" | "favorite" | "trips" | "trip"
   | "visit" | "activities" | "batch" | "reorder" | "notes" | "checklist"
-  | "expenses" | "settlements" | "members" | "invites" | "inbox" | "accept" | "decline" | "share" | "publicShare";
+  | "expenseRequests" | "expenses" | "settlements" | "members" | "invites" | "inbox" | "accept" | "decline" | "share" | "publicShare";
 type Params = Record<string, string>;
 
 async function execute(route: Route, request: Request, params: Params) {
@@ -41,6 +41,7 @@ async function execute(route: Route, request: Request, params: Params) {
     || (route === "trip" && method !== "GET");
   const { member, user } = await requireTripRole(params.tripId, ownerOnly ? ["OWNER"] :
     method === "GET" || route === "members" || route === "visit" ? ["OWNER", "EDITOR", "VIEWER"] : ["OWNER", "EDITOR"]);
+  if (route === "expenseRequests") return expenseRequests(member, new URL(request.url).searchParams);
   if (route === "suggestions") return catalog.places(new URL(request.url), user.id, true);
   if (route === "invites") return manageInvites(member, method, method === "POST" ? await request.json() : undefined, params.invitationId);
   if (method === "GET") return trips.tripDetail(member);

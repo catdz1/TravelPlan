@@ -13,7 +13,7 @@ import { Settlement } from "@/features/budget/Settlement";
 import { Journal } from "@/features/budget/Journal";
 import { ExpenseDialog } from "@/features/budget/ExpenseDialog";
 import { useBudgetStatus } from "@/components/layout/Workspace";
-import type { ExpenseDraft } from "@/hooks/useBudgetMutations";
+import { usePendingExpense } from "@/hooks/usePendingExpense";
 import { useTripState } from "@/hooks/useTripState";
 import { acceptedMembers, budgetKpi, isPaid } from "@/lib/selectors";
 import { formatDate } from "@/lib/format";
@@ -24,13 +24,13 @@ export default function Page() {
   const { data, base, viewer, owner } = useTripState();
   const status = useBudgetStatus();
   const [editTrip, setEditTrip] = useState(false);
-  const [draft, setDraft] = useState<ExpenseDraft>();
+  const { draft, checking, storageKey } = usePendingExpense();
   const [editing, setEditing] = useState<Expense | "new" | null>(null);
   if (!data) return <Loading />;
   const { trip, expenses } = data;
   const kpi = budgetKpi(data);
   const members = acceptedMembers(data.members);
-  return <div className="workspace-shell space-y-4 py-5">
+  return <div className="workspace-shell space-y-4 py-5 lg:max-h-[calc(100dvh-4rem)] lg:overflow-y-auto print:max-h-none print:overflow-visible">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="min-w-0 space-y-1">
         <Link href={base + "/overview"} className="flex items-center gap-1.5 text-xs font-semibold wrap-anywhere text-primary hover:underline">
@@ -39,18 +39,21 @@ export default function Page() {
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <h1 className="text-2xl font-bold sm:text-[26px]">Ngân sách chuyến đi</h1>
           <span role="status">
-            <Badge tone={status === "failed" ? "error" : status === "saving" ? "info" : "success"}>
-              {status === "saving" ? "Đang lưu..." : status === "failed" ? "Lưu thất bại" : "Đã lưu trên máy chủ"}
+            <Badge tone={status === "failed" ? "error" : status === "saving" || checking ? "info" : draft ? "warning" : "success"}>
+              {status === "saving" ? "Đang lưu..." : status === "failed" ? "Lưu thất bại" : checking ? "Đang đối chiếu…" : draft ? "Có bản nháp chưa lưu" : "Đã lưu trên máy chủ"}
             </Badge>
           </span>
         </div>
         <p className="text-[13px] text-muted">{members.length} thành viên đã tham gia · {formatDate(trip.start_date)} – {formatDate(trip.end_date)}</p>
       </div>
       <div className="flex flex-wrap gap-2">
+        {draft && !checking && !editing && <button type="button" className="secondary-link h-10" onClick={() => setEditing("new")}>
+          Mở lại bản nháp
+        </button>}
         <button onClick={() => downloadExpenses(data)} className="secondary-link h-10">
           <Download size={17} />Xuất báo cáo
         </button>
-        {!viewer && <Button onClick={() => setEditing("new")}><Plus size={17}/>Thêm khoản chi</Button>}
+        {!viewer && <Button disabled={checking} onClick={() => setEditing("new")}><Plus size={17}/>Thêm khoản chi</Button>}
       </div>
     </div>
     <Summary budget={trip.total_budget} kpi={kpi} count={members.length} edit={owner ? () => setEditTrip(true) : undefined} />
@@ -59,7 +62,8 @@ export default function Page() {
       <Settlement data={data} />
     </div>
     <Journal data={data} edit={viewer ? undefined : setEditing} />
-    {!viewer && editing && <ExpenseDialog draft={editing === "new" ? draft : undefined} remember={setDraft} expenses={expenses} expense={editing === "new" ? undefined : editing} members={members}
+    {!viewer && editing && <ExpenseDialog key={storageKey} storageKey={storageKey}
+      draft={editing === "new" ? draft : undefined} expenses={expenses} expense={editing === "new" ? undefined : editing} members={members}
       date={trip.start_date} onClose={() => setEditing(null)} />}
     {owner && editTrip && <TripDialog trip={trip} onClose={() => setEditTrip(false)} />}
   </div>;

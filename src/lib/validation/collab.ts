@@ -21,6 +21,12 @@ export const expenseSchema = z.strictObject({
   status: z.enum(["PAID", "PENDING"]).optional(),
   payerMemberId: idSchema, participantMemberIds: z.array(idSchema).min(1).transform(ids => [...new Set(ids)]),
 });
+// Một yêu cầu hiện tại và tối đa 32 yêu cầu trước của cùng bản nháp.
+export const expenseRequestIds = z.string().max(37 * (MAX_PREVIOUS_REQUESTS + 1))
+  .transform(value => value.split(","))
+  .pipe(z.array(z.uuid()).min(1).max(MAX_PREVIOUS_REQUESTS + 1))
+  .refine(ids => new Set(ids).size === ids.length, "Mã yêu cầu bị trùng.");
+
 export const createExpense = expenseSchema.extend({
   requestId: z.uuid().optional(),
   previousRequestIds: z.array(z.uuid()).max(MAX_PREVIOUS_REQUESTS).optional(),

@@ -1,13 +1,31 @@
 import { canonicalExpenseKey } from "@/lib/expense-request";
 import { createHash } from "node:crypto";
 import type { TripMember } from "@/generated/prisma/client";
-import { expensePatch, createExpense, transferSchema, withinTripLimit, totalLimitMessage } from "@/lib/validation/collab";
+import { getDb } from "../db";
+import { expenseRequestIds, expensePatch, createExpense, transferSchema, withinTripLimit, totalLimitMessage } from "@/lib/validation/collab";
 import { dbDate, deleteVersion } from "@/lib/validation/trip";
 import { canSettle } from "@/lib/split-cost";
 import { AuthError } from "../auth/guards";
 import type { Tx } from "../auth/session";
 import { requireVersion } from "./version";
 import { tripDetail } from "./trips";
+
+export async function expenseRequests({ userId, tripId }: TripMember, params: URLSearchParams) {
+  const ids = expenseRequestIds.parse(params.getAll("ids").length === 1 ? params.get("ids") : null);
+  const rows = await getDb().expenseRequest.findMany({
+    where: { userId, tripId, requestId: { in: ids } },
+    select: { requestId: true, status: true, expenseId: true, expense: { select: { version: true } } },
+  });
+  const byId = new Map(rows.map(row => [row.requestId, row]));
+  return ids.map(requestId => {
+    const row = byId.get(requestId);
+    return {
+      requestId, status: row?.status ?? "UNKNOWN" as const,
+      expenseId: row?.expenseId ?? null, expenseVersion: row?.expense?.version ?? null,
+      deleted: row?.status === "CREATED" && !row.expense,
+    };
+  });
+}
 
 export function expenseId(userId: string, tripId: string, requestId: string) {
   return createHash("sha256").update(JSON.stringify([userId, tripId, requestId])).digest("hex");
