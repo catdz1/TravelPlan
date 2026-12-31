@@ -398,19 +398,19 @@ export const INITIAL_SETTLEMENTS: SettlementRecord[] = [];
 
 export const INITIAL_NOTES: Note[] = [
   {
-    id: 'note-1',
+    id: 'note-1', version: 1,
     trip_id: 'trip-dn-ha-2025',
     content: 'Check-in khách sạn sau 14:00 (đã nhắn lễ tân gửi hành lý sớm khi hạ cánh 09:30).',
     created_at: '2026-12-20T08:00:00Z',
   },
   {
-    id: 'note-2',
+    id: 'note-2', version: 1,
     trip_id: 'trip-dn-ha-2025',
     content: 'Nên mua vé cáp treo Bà Nà Hills online trước 2 ngày để tránh xếp hàng quầy vé.',
     created_at: '2026-12-22T10:30:00Z',
   },
   {
-    id: 'note-3',
+    id: 'note-3', version: 1,
     trip_id: 'trip-dn-ha-2025',
     content: 'Ngày 3 (11/01) nhớ ghé Phố cổ Hội An trước 17:30 để chụp đèn lồng và thả hoa đăng sông Hoài.',
     created_at: '2026-12-25T14:15:00Z',
@@ -419,12 +419,12 @@ export const INITIAL_NOTES: Note[] = [
 
 // 3 / 6 mục đã tick — khớp SCR-04
 export const INITIAL_CHECKLIST: ChecklistItem[] = [
-  { id: 'chk-1', trip_id: 'trip-dn-ha-2025', label: 'CCCD & vé máy bay điện tử', is_checked: true },
-  { id: 'chk-2', trip_id: 'trip-dn-ha-2025', label: 'Bằng lái xe ô tô (Phạm Hoàng Nam giữ)', is_checked: true },
-  { id: 'chk-3', trip_id: 'trip-dn-ha-2025', label: 'Sạc dự phòng & cáp sạc đa năng', is_checked: true },
-  { id: 'chk-4', trip_id: 'trip-dn-ha-2025', label: 'Kem chống nắng, kính râm & nón rộng vành', is_checked: false },
-  { id: 'chk-5', trip_id: 'trip-dn-ha-2025', label: 'Áo khoác mỏng (đi Bà Nà Hills)', is_checked: false },
-  { id: 'chk-6', trip_id: 'trip-dn-ha-2025', label: 'Đồ bơi & giày thể thao êm chân', is_checked: false },
+  { id: 'chk-1', version: 1, trip_id: 'trip-dn-ha-2025', label: 'CCCD & vé máy bay điện tử', is_checked: true },
+  { id: 'chk-2', version: 1, trip_id: 'trip-dn-ha-2025', label: 'Bằng lái xe ô tô (Phạm Hoàng Nam giữ)', is_checked: true },
+  { id: 'chk-3', version: 1, trip_id: 'trip-dn-ha-2025', label: 'Sạc dự phòng & cáp sạc đa năng', is_checked: true },
+  { id: 'chk-4', version: 1, trip_id: 'trip-dn-ha-2025', label: 'Kem chống nắng, kính râm & nón rộng vành', is_checked: false },
+  { id: 'chk-5', version: 1, trip_id: 'trip-dn-ha-2025', label: 'Áo khoác mỏng (đi Bà Nà Hills)', is_checked: false },
+  { id: 'chk-6', version: 1, trip_id: 'trip-dn-ha-2025', label: 'Đồ bơi & giày thể thao êm chân', is_checked: false },
 ];
 
 export const SEED_DATA: TravelPlanSeed = {

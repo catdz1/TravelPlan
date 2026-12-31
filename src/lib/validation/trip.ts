@@ -50,7 +50,9 @@ export const batch = z.strictObject({ requestId: z.uuid(), dayId: idSchema, plac
 export const reorder = z.strictObject({ dayId: idSchema, expectedDayVersion: expectedVersion, ids });
 export const noteSchema = z.strictObject({ content: text(4000) });
 export const checklistSchema = z.strictObject({ label: text(250), isChecked: z.boolean().optional() });
-export const patchItem = checklistSchema.partial().refine(nonempty);
+export const patchNote = noteSchema.extend({ expectedVersion });
+export const patchItem = checklistSchema.partial().extend({ expectedVersion })
+  .refine(v => v.label !== undefined || v.isChecked !== undefined, "Chưa có thay đổi.");
 export const catalogQuery = z.object({
   page: z.coerce.number().int().min(1).max(1_000_000).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(24),

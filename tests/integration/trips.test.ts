@@ -603,3 +603,78 @@ test("Không ghi sổ khi bị từ chối, không nhận vơ hoạt động cũ
     startDate: "2027-01-01", endDate: "2027-01-03", place: "missing" }, 404);
   expect(await db.tripRequest.count({ where: { requestId } })).toBe(0);
 });
+
+for (const kind of ["notes", "checklist"] as const) {
+  test("PRD " + kind + " không cho client cũ ghi đè hoặc xóa không kèm phiên bản", async () => {
+    const { tripId, owner, join } = await setup();
+    const { actor } = await join("B");
+    const note = kind === "notes";
+    const { id } = await request(owner, kind, "POST", { tripId }, note ? { content: "A" } : { label: "Áo" });
+    const params = { tripId, [note ? "noteId" : "itemId"]: id };
+    if (note) await db.note.update({ where: { id }, data: { content: "Mới" } });
+    else await db.checklistItem.update({ where: { id }, data: { isChecked: true } });
+    await request(actor, kind, "PATCH", params, note ? { content: "Cũ" } : { isChecked: false }, 400);
+    await request(actor, kind, "DELETE", params, {}, 400);
+    if (note) expect((await db.note.findUniqueOrThrow({ where: { id } })).content).toBe("Mới");
+    else expect((await db.checklistItem.findUniqueOrThrow({ where: { id } })).isChecked).toBe(true);
+  });
+}
+
+test("PRD hai biên tập viên sửa ghi chú, tải lại và xóa theo phiên bản", async () => {
+  const { tripId, owner, join } = await setup();
+  const a = (await join("A")).actor;
+  const b = (await join("B")).actor;
+  const { id: noteId } = await request(owner, "notes", "POST", { tripId }, { content: "Cũ" });
+  const params = { tripId, noteId };
+  const read = async (actor: typeof a) =>
+    (await request<{ notes: { version: number; content: string }[] }>(actor, "trip", "GET", { tripId })).notes[0];
+  const [first, second] = await Promise.all([read(a), read(b)]);
+  expect(first.version).toBe(1);
+  expect(second.version).toBe(1);
+  expect(await request(a, "notes", "PATCH", params, { content: "A", expectedVersion: first.version }))
+    .toMatchObject({ version: 2, content: "A" });
+  await request(b, "notes", "PATCH", params, { content: "B", expectedVersion: second.version }, 409);
+  await request(b, "notes", "DELETE", params, { expectedVersion: 1 }, 409);
+  const latest = await read(b);
+  expect(latest).toMatchObject({ version: 2, content: "A" });
+  expect(await request(b, "notes", "PATCH", params, { content: "B", expectedVersion: latest.version }))
+    .toMatchObject({ version: 3, content: "B" });
+  await request(a, "notes", "DELETE", params, { expectedVersion: 3 });
+  await request(b, "notes", "PATCH", params, { expectedVersion: 3, content: "C" }, 404);
+  expect(await read(a)).toBeUndefined();
+});
+
+test("PRD trạng thái đích, sửa đồng thời và xóa vật dụng", async () => {
+  const { tripId, owner, join, detail } = await setup();
+  const a = (await join("A")).actor;
+  const b = (await join("B")).actor;
+  const { id: itemId } = await request(owner, "checklist", "POST", { tripId }, { label: "Áo" });
+  const params = { tripId, itemId };
+  const target = { expectedVersion: 1, isChecked: true };
+  expect(await request(a, "checklist", "PATCH", params, target)).toMatchObject({ isChecked: true, version: 2 });
+  await request(b, "checklist", "PATCH", params, target, 409);
+  await request(b, "checklist", "PATCH", params, { label: "Cũ", expectedVersion: 1 }, 409);
+  await request(b, "checklist", "DELETE", params, { expectedVersion: 1 }, 409);
+  expect((await detail()).checklist[0]).toMatchObject({ label: "Áo", is_checked: true, version: 2 });
+  const results = await Promise.all([a, b].map((actor, i) => request(actor, "checklist", "PATCH", params,
+    { expectedVersion: 2, label: "Áo " + i }, [200, 409])));
+  expect(results.filter(r => r.id === itemId)).toHaveLength(1);
+  expect((await detail()).checklist[0]).toMatchObject({ version: 3, is_checked: true });
+  await request(a, "checklist", "DELETE", params, { expectedVersion: 3 });
+  await request(b, "checklist", "PATCH", params, { ...target, expectedVersion: 3 }, 404);
+  await request(b, "checklist", "DELETE", params, { expectedVersion: 3 }, 404);
+});
+
+test("PRD VIEWER không thể ghi chú hay thay đổi đồ cần mang", async () => {
+  const { tripId, owner, join } = await setup();
+  const { actor, member } = await join("C");
+  await db.tripMember.update({ where: { id: member.id }, data: { role: "VIEWER" } });
+  for (const kind of ["notes", "checklist"] as const) {
+    const body = kind === "notes" ? { content: "A" } : { label: "Áo" };
+    const { id } = await request(owner, kind, "POST", { tripId }, body);
+    const params = { tripId, [kind === "notes" ? "noteId" : "itemId"]: id };
+    await request(actor, kind, "POST", { tripId }, body, 403);
+    await request(actor, kind, "PATCH", params, { ...body, expectedVersion: 1 }, 403);
+    await request(actor, kind, "DELETE", params, { expectedVersion: 1 }, 403);
+  }
+});

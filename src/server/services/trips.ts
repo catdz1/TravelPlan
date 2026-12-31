@@ -76,8 +76,8 @@ export async function tripDetail(member: TripMember, tx?: Tx) {
       email: role === "OWNER" || m.userId === userId ? m.user.email ?? "" : "",
       role: m.role.toLowerCase() as MemberRole, invite_status: "accepted", is_current_user: m.userId === userId,
     })),
-    notes: t.notes.map(n => ({ id: n.id, trip_id: tripId, content: n.content, created_at: n.createdAt.toISOString() })),
-    checklist: t.checklist.map(i => ({ id: i.id, trip_id: tripId, label: i.label, is_checked: i.isChecked })),
+    notes: t.notes.map(n => ({ id: n.id, version: n.version, trip_id: tripId, content: n.content, created_at: n.createdAt.toISOString() })),
+    checklist: t.checklist.map(i => ({ id: i.id, version: i.version, trip_id: tripId, label: i.label, is_checked: i.isChecked })),
     expenses: t.expenses.map(e => ({
       id: e.id, version: e.version, trip_id: tripId, date: isoDay(e.date), category: toExpenseCategory(e.category.toLowerCase() as ActivityCategory),
       amount: e.amount, description: e.description, payer_id: e.payerMemberId, participant_ids: e.participants.map(p => p.memberId),

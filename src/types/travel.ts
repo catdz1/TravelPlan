@@ -116,11 +116,13 @@ export interface Member extends TripItem {
 }
 
 export interface Note extends TripItem {
+  version: number;
   content: string;
   created_at: string;
 }
 
 export interface ChecklistItem extends TripItem {
+  version: number;
   label: string;
   is_checked: boolean;
 }
