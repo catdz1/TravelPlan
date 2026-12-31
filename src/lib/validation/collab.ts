@@ -33,7 +33,7 @@ export const createExpense = expenseSchema.extend({
 }).refine(v => !v.previousRequestIds?.length || !!v.requestId, "Thiếu mã yêu cầu hiện tại.");
 export const expensePatch = expenseSchema.partial().extend({ expectedVersion }).refine(v => Object.keys(v).length > 1, "Chưa có thay đổi.");
 export const transferSchema = z.strictObject({
-  fromMemberId: idSchema, toMemberId: idSchema, amount: amountSchema,
+  requestId: z.uuid(), fromMemberId: z.string().trim().pipe(idSchema), toMemberId: z.string().trim().pipe(idSchema), amount: amountSchema,
 }).refine(v => v.fromMemberId !== v.toMemberId, "Người trả và người nhận phải khác nhau.");
 export const roleSchema = z.strictObject({ role: z.enum(["EDITOR", "VIEWER"]) });
 export const invitationSchema = roleSchema.extend({

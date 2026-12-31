@@ -139,7 +139,7 @@ test("Hai lần trả cùng số tiền vẫn tất toán và hoàn tác đúng 
   }));
   await page.route("**/api" + base + "/settlements", route => {
     expect(route.request().method()).toBe("POST");
-    expect(route.request().postDataJSON()).toEqual({ fromMemberId: from.id, toMemberId: to.id, amount: 50000 });
+    expect(route.request().postDataJSON()).toEqual({ requestId: expect.stringMatching(/^[0-9a-f-]{36}$/), fromMemberId: from.id, toMemberId: to.id, amount: 50000 });
     settlements.unshift({ ...half, id: "second" });
     return route.fulfill({ json: { id: "second" } });
   });
@@ -883,5 +883,68 @@ for (const mode of ["giữ nguyên", "đã xóa", "đã sửa"]) {
     }
     expect(posts).toHaveLength(1);
     expect(patches).toEqual(mode === "giữ nguyên" ? [1] : []);
+  });
+}
+
+for (const mode of ["mất phản hồi", "IDEMPOTENCY_CONFLICT", "SETTLEMENT_DELETED", "hủy"]) {
+  test("Thử lại thanh toán khi " + mode, async ({ page }) => {
+    await mock(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    const members = SEED_DATA.members.slice(0, 2);
+    const [to, from] = members;
+    const expense = { ...SEED_DATA.expenses[0], amount: 120000, status: "paid", payer_id: to.id, participant_ids: [from.id, to.id] };
+    const settlements: typeof SEED_DATA.settlements = [];
+    const keys: string[] = [];
+    await page.route("**/api" + base, r => r.fulfill({ json: {
+      ...SEED_DATA, role: "OWNER", members, expenses: [expense], settlements,
+    } }));
+    await page.route("**/api" + base + "/settlements", r => {
+      const body = r.request().postDataJSON();
+      expect(body).toMatchObject({ amount: 60000, requestId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
+      keys.push(body.requestId);
+      if (keys.length === 1 && mode === "hủy") return r.abort("connectionreset");
+      if (keys.length === 1 && mode !== "mất phản hồi")
+        return r.fulfill({ status: 409, json: { code: mode, message: "Xung đột" } });
+      if (!settlements.some(item => item.id === body.requestId)) settlements.push({
+        id: body.requestId, trip_id: trip, from_member_id: from.id, to_member_id: to.id, amount: 60000, settled_at: "2027-01-01",
+      });
+      if (mode === "mất phản hồi") {
+        if (keys.length === 1) return r.abort("connectionreset");
+        if (keys.length === 2) return r.fulfill({ status: 502, json: { message: "Lỗi máy chủ" } });
+        if (keys.length === 3) return r.fulfill({ body: "{" });
+      }
+      return r.fulfill({ json: { id: body.requestId } });
+    });
+    await page.goto(base + "/budget");
+    const pay = page.getByRole("button", { name: "Đánh dấu đã trả" });
+    await pay.click();
+    const badge = page.locator("main").getByRole("status");
+    await expect(badge).toHaveText("Lưu thất bại");
+    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(720);
+    const retry = page.getByRole("button", { name: "Thử lại thanh toán" });
+    if (mode === "mất phản hồi") {
+      await expect(pay).toBeDisabled();
+      await page.setViewportSize({ width: 390, height: 844 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+      for (let n = 2; n <= 4; n++) {
+        await retry.click();
+        await expect.poll(() => keys.length).toBe(n);
+      }
+      expect(new Set(keys).size).toBe(1);
+    } else {
+      if (mode === "hủy") {
+        page.once("dialog", prompt => prompt.accept());
+        await page.getByRole("button", { name: "Dừng thử lại" }).click();
+      } else {
+        await expect(page.getByRole("main").getByRole("alert")).toContainText(mode === "SETTLEMENT_DELETED" ? "hoàn tác" : "giao dịch khác");
+        await expect(retry).toHaveCount(0);
+      }
+      await pay.click();
+      await expect.poll(() => keys.length).toBe(2);
+      expect(keys[1]).not.toBe(keys[0]);
+    }
+    await expect(badge).toHaveText("Đã lưu trên máy chủ");
+    await expect(page.getByText("Không có khoản nào cần chuyển.")).toBeVisible();
+    expect(settlements).toHaveLength(1);
   });
 }

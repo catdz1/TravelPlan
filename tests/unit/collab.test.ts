@@ -15,7 +15,7 @@ test("Kiểm tra người trả, số nguyên đồng và loại trùng người
     { participantMemberIds: [] }, { participantMemberIds: [""] }]) {
     expect(expenseSchema.safeParse({ ...value, ...patch }).success).toBe(false);
   }
-  expect(transferSchema.safeParse({ fromMemberId: "a", toMemberId: "a", amount: 1 }).success).toBe(false);
+  expect(transferSchema.safeParse({ requestId: crypto.randomUUID(), fromMemberId: "a", toMemberId: "a", amount: 1 }).success).toBe(false);
 });
 
 test("Lời mời chỉ cấp quyền xem hoặc sửa, hết hiệu lực đúng hạn", () => {

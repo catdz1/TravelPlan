@@ -171,6 +171,7 @@ model Trip {
   days                TripDay[]
   notes               Note[]
   expenseRequests     ExpenseRequest[]
+  settlementRequests  SettlementRequest[]
   checklist           ChecklistItem[]
   expenses            Expense[]
   settlements         SettlementRecord[]
@@ -337,7 +338,24 @@ model ExpenseParticipant {
   @@map("expense_participants")
 }
 
+model SettlementRequest {
+  userId       String
+  tripId       String
+  trip         Trip              @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  requestId    String
+  payloadHash  String
+  settlementId String?
+  settlement   SettlementRecord? @relation(fields: [settlementId], references: [id], onDelete: SetNull)
+  createdAt    DateTime          @default(now())
+
+  @@id([userId, tripId, requestId])
+  @@index([tripId])
+  @@index([settlementId])
+  @@map("settlement_requests")
+}
+
 model SettlementRecord {
+  requests        SettlementRequest[]
   id              String     @id @default(cuid())
   tripId          String
   trip            Trip       @relation(fields: [tripId], references: [id], onDelete: Cascade)

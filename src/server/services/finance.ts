@@ -1,3 +1,4 @@
+import { canonicalSettlementKey } from "@/lib/settlement-request";
 import { canonicalExpenseKey } from "@/lib/expense-request";
 import { createHash } from "node:crypto";
 import type { TripMember } from "@/generated/prisma/client";
@@ -31,8 +32,8 @@ export function expenseId(userId: string, tripId: string, requestId: string) {
   return createHash("sha256").update(JSON.stringify([userId, tripId, requestId])).digest("hex");
 }
 
-export class ExpenseConflict extends Error {
-  constructor(public code: "REQUEST_SUPERSEDED" | "IDEMPOTENCY_CONFLICT" | "EXPENSE_DELETED" | "PREVIOUS_REQUEST_COMMITTED",
+export class FinanceConflict extends Error {
+  constructor(public code: "REQUEST_SUPERSEDED" | "IDEMPOTENCY_CONFLICT" | "EXPENSE_DELETED" | "SETTLEMENT_DELETED" | "PREVIOUS_REQUEST_COMMITTED",
     message: string, public details?: { expenseId: string | null; expenseVersion: number | null; deleted: boolean }) {
     super(message);
   }
@@ -53,11 +54,11 @@ async function checkRequests(tx: Tx, userId: string, tripId: string, requestId: 
   const current = ledger.get(requestId);
   if (current) {
     if (current.status === "SUPERSEDED")
-      throw new ExpenseConflict("REQUEST_SUPERSEDED", "Yêu cầu này đã được thay thế. Hãy tải lại ngân sách.");
+      throw new FinanceConflict("REQUEST_SUPERSEDED", "Yêu cầu này đã được thay thế. Hãy tải lại ngân sách.");
     if (current.payloadHash !== hash)
-      throw new ExpenseConflict("IDEMPOTENCY_CONFLICT", "Mã yêu cầu đã dùng cho nội dung khác. Vui lòng tải lại.");
+      throw new FinanceConflict("IDEMPOTENCY_CONFLICT", "Mã yêu cầu đã dùng cho nội dung khác. Vui lòng tải lại.");
     if (!current.expense)
-      throw new ExpenseConflict("EXPENSE_DELETED", "Khoản chi đã được tạo rồi bị xóa. Vui lòng tải lại.");
+      throw new FinanceConflict("EXPENSE_DELETED", "Khoản chi đã được tạo rồi bị xóa. Vui lòng tải lại.");
     return current.expense;
   }
 
@@ -66,12 +67,12 @@ async function checkRequests(tx: Tx, userId: string, tripId: string, requestId: 
     where: { tripId, id: { in: missing.map(id => expenseId(userId, tripId, id)) } },
     select: { id: true },
   });
-  if (legacy) throw new ExpenseConflict("IDEMPOTENCY_CONFLICT", "Khoản chi cũ chưa có dữ liệu đối chiếu. Vui lòng tải lại.");
+  if (legacy) throw new FinanceConflict("IDEMPOTENCY_CONFLICT", "Khoản chi cũ chưa có dữ liệu đối chiếu. Vui lòng tải lại.");
 
   for (const id of previous) {
     const entry = ledger.get(id);
     if (entry?.status === "CREATED") {
-      throw new ExpenseConflict("PREVIOUS_REQUEST_COMMITTED", entry.expense
+      throw new FinanceConflict("PREVIOUS_REQUEST_COMMITTED", entry.expense
         ? "Yêu cầu trước đã tạo khoản chi." : "Khoản chi trước đã được tạo rồi bị xóa. Vui lòng tải lại.", {
         expenseId: entry.expenseId, expenseVersion: entry.expense?.version ?? null, deleted: !entry.expense,
       });
@@ -146,17 +147,34 @@ export async function expense(tx: Tx, actor: TripMember, method: string, input: 
   return row;
 }
 
+export function settlementHash(transfer: Parameters<typeof canonicalSettlementKey>[0]) {
+  return createHash("sha256").update(canonicalSettlementKey(transfer)).digest("hex");
+}
+
 export async function settlement(tx: Tx, actor: TripMember, input: unknown, id?: string) {
   const { tripId, userId } = actor;
   if (id) return tx.settlementRecord.delete({ where: { id, tripId }, select: { id: true } });
-  const transfer = transferSchema.parse(input);
+  const { requestId, ...transfer } = transferSchema.parse(input);
+  const key = { userId, tripId, requestId };
+  const hash = settlementHash(transfer);
+  // writeTrip giữ khóa chuyến. Lần gửi lại có thể đến sau khi đã tất toán.
+  const existing = await tx.settlementRequest.findUnique({ where: { userId_tripId_requestId: key } });
+  if (existing) {
+    if (existing.payloadHash !== hash)
+      throw new FinanceConflict("IDEMPOTENCY_CONFLICT", "Mã thanh toán đã được dùng cho giao dịch khác.");
+    if (!existing.settlementId)
+      throw new FinanceConflict("SETTLEMENT_DELETED", "Giao dịch này đã được hoàn tác. Không thể ghi lại bằng mã cũ.");
+    return { id: existing.settlementId };
+  }
   const { fromMemberId, toMemberId, amount } = transfer;
   await validateMembers(tx, tripId, [fromMemberId, toMemberId]);
   const state = await tripDetail(actor, tx);
   if (!canSettle(state, { from_member_id: fromMemberId, to_member_id: toMemberId, amount }, true)) {
     throw new AuthError(409, "Giao dịch đã được thanh toán hoặc không khớp công nợ hiện tại.");
   }
-  return tx.settlementRecord.create({
+  const receipt = await tx.settlementRecord.create({
     data: { tripId, ...transfer, settledByUserId: userId }, select: { id: true },
   });
+  await tx.settlementRequest.create({ data: { ...key, payloadHash: hash, settlementId: receipt.id } });
+  return receipt;
 }

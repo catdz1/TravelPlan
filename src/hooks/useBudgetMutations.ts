@@ -11,7 +11,7 @@ import { useTravelMutation, useTripState } from "./useTripState";
 import { canonicalExpenseKey, MAX_PREVIOUS_REQUESTS, type ExpenseInput as Input } from "@/lib/expense-request";
 import { api, ApiError, deleteVersioned } from "@/services/api";
 import { toActivityCategory } from "@/lib/category-theme";
-import type { Expense, SplitCostResult } from "@/types/travel";
+import type { Expense, SettlementRecord, Transfer } from "@/types/travel";
 
 type Submission = { input: Input; restoring: boolean };
 type FetchExpenses = () => Promise<Expense[]>;
@@ -96,6 +96,8 @@ function expenseBody(input: Partial<Input>) {
   };
 }
 
+export type SettlementAction = { settlementId: SettlementRecord["id"] } | (Transfer & { requestId: string });
+
 export function useBudgetMutations() {
   const { id } = useTripState();
   const base = "trips/" + id;
@@ -113,14 +115,23 @@ export function useBudgetMutations() {
     removeExpense: useTravelMutation(async (snapshot: Pick<Expense, "id" | "version">) => {
       await deleteVersioned(base + "/expenses", snapshot);
     }, "budget", "always"),
-    toggleSettlement: useTravelMutation(async (t: SplitCostResult["transactions"][number]) => {
-      if (t.is_settled) await api(base + "/settlements/" + t.settlement_id, "DELETE");
+    toggleSettlement: useTravelMutation(async (t: SettlementAction) => {
+      if ("settlementId" in t) await api(base + "/settlements/" + t.settlementId, "DELETE");
       else {
         const amount = amountSchema.safeParse(t.amount);
         if (!amount.success) throw new Error(amount.error.issues[0].message);
-        await api(base + "/settlements", "POST", {
-          fromMemberId: t.from_member_id, toMemberId: t.to_member_id, amount: amount.data,
-        });
+        try {
+          await api(base + "/settlements", "POST", {
+            requestId: t.requestId, fromMemberId: t.from_member_id, toMemberId: t.to_member_id, amount: amount.data,
+          }, AbortSignal.timeout(30_000));
+        } catch (error) {
+          if (!(error instanceof ApiError)) throw new Error("Chưa nhận được phản hồi thanh toán. Vui lòng thử lại.");
+          if (error.code === "IDEMPOTENCY_CONFLICT")
+            throw new ApiError(409, "Mã thanh toán đã được dùng cho giao dịch khác.", error.details);
+          if (error.code === "SETTLEMENT_DELETED")
+            throw new ApiError(409, "Giao dịch đã được hoàn tác. Không thể ghi lại bằng mã cũ.", error.details);
+          throw error;
+        }
       }
     }, "budget", "always"),
   };
