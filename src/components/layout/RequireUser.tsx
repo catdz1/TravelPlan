@@ -1,22 +1,44 @@
 "use client";
 
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
-import { useEffect, type ReactNode } from "react";
+import { createContext, useContext, useEffect, type ReactNode } from "react";
 import { useAuth } from "../providers/AuthProvider";
 import { Loading, NavLink } from "./Screen";
 
+export function RetryNotice({ retry, message = "Chưa thể tải dữ liệu. Vui lòng kiểm tra kết nối." }: {
+  retry: () => void; message?: string;
+}) {
+  return <div role="alert" className="mx-auto flex max-w-lg flex-wrap items-center justify-center gap-2 rounded-lg bg-amber-soft p-3 text-sm text-amber">
+    {message}
+    <button type="button" className="font-semibold underline" onClick={retry}>Thử lại</button>
+  </div>;
+}
+
+// Workspace cũng được dùng bên ngoài layout /trips. Chỉ gắn một guard cho mỗi cây.
+const Guarded = createContext(false);
+
 export function RequireUser({ children }: { children: ReactNode }) {
-  const { isPending, user } = useAuth();
+  const guarded = useContext(Guarded);
+  return guarded ? children : <SessionGuard>{children}</SessionGuard>;
+}
+
+function SessionGuard({ children }: { children: ReactNode }) {
+  const { isPending, user, sessionError, retrySession } = useAuth();
   const router = useRouter();
   const path = usePathname();
   const query = useSearchParams().toString();
   useEffect(() => {
-    if (isPending) return;
+    if (isPending || sessionError) return;
     const next = encodeURIComponent(path + (query ? "?" + query : ""));
     if (!user) router.replace("/login?next=" + next);
     else if (user.email === null) router.replace("/complete-profile?next=" + next);
-  }, [isPending, user, router, path, query]);
-  return user && user.email !== null ? children : <Loading />;
+  }, [isPending, sessionError, user, router, path, query]);
+  const warning = sessionError && <RetryNotice message="Chưa thể kiểm tra phiên đăng nhập." retry={() => void retrySession()} />;
+  if (!user || user.email === null) return warning || <Loading />;
+  return <>
+    {warning && <div className="fixed inset-x-3 bottom-4 z-50">{warning}</div>}
+    <Guarded.Provider value>{children}</Guarded.Provider>
+  </>;
 }
 
 export function Failure({ message }: { message?: string }) {
