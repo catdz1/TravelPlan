@@ -1,8 +1,9 @@
-import { coverSchema as safeCover } from "@/lib/validation/trip";
+import { MAX_TRIP_DAYS, MAX_VND } from "@/lib/validation/limits";
+import { dayCount, tripSchema, coverSchema as safeCover } from "@/lib/validation/trip";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Modal } from "@/components/ui/Modal";
+import { Modal, useModalSubmission } from "@/components/ui/Modal";
 import { Input } from "@/components/ui/Input";
 import { SafeImage } from "@/components/ui/SafeImage";
 import { FormActions, FormField } from "@/components/ui/FormField";
@@ -10,14 +11,16 @@ import { useTripMutations } from "@/hooks/useTripMutations";
 import { useUiStore } from "@/store/useUiStore";
 import type { Trip } from "@/types/travel";
 
-const required = z.string().trim().min(1, "Vui lòng điền thông tin.");
 const date = z.iso.date("Ngày không hợp lệ.");
 const schema = z.object({
-  title: required, destination: required, departure_city: required, transport_mode: required,
+  title: tripSchema.shape.title, destination: tripSchema.shape.destination,
+  departure_city: tripSchema.shape.departureCity, transport_mode: tripSchema.shape.transportMode,
   start_date: date, end_date: date,
-  total_budget: z.int("Nhập số nguyên đồng.").positive("Ngân sách phải lớn hơn 0."),
+  total_budget: z.int("Nhập số nguyên đồng.").positive("Ngân sách phải lớn hơn 0.").max(MAX_VND, "Ngân sách quá lớn."),
   estimated_distance_km: z.number("Nhập quãng đường.").nonnegative("Quãng đường không được âm."),
-}).refine(v => v.start_date <= v.end_date, { path: ["end_date"], message: "Ngày về phải từ ngày đi trở đi." });
+}).refine(v => v.start_date <= v.end_date, { path: ["end_date"], message: "Ngày về phải từ ngày đi trở đi." })
+  .refine(v => dayCount(v.start_date, v.end_date) <= MAX_TRIP_DAYS,
+    { path: ["end_date"], message: `Chuyến đi tối đa ${MAX_TRIP_DAYS} ngày.` });
 
 const fields = [
   ["title", "Tên chuyến đi", "text"], ["destination", "Điểm đến", "text"],
@@ -29,15 +32,16 @@ const fields = [
 type Props = { trip: Trip; onClose: () => void };
 
 function useSaveTrip(onClose: () => void) {
+  const submission = useModalSubmission();
   const { updateTrip } = useTripMutations();
   const toast = useUiStore(s => s.toast);
   function save(patch: Parameters<typeof updateTrip.mutate>[0]) {
-    updateTrip.mutate(patch, { onSuccess: () => {
+    updateTrip.mutate(patch, { ...submission.start(), onSuccess: () => {
       toast("Đã cập nhật chuyến đi.");
       onClose();
     } });
   }
-  return { save, pending: updateTrip.isPending };
+  return { save, pending: submission.busy };
 }
 
 export function TripDialog({ trip, onClose }: Props) {
@@ -45,7 +49,7 @@ export function TripDialog({ trip, onClose }: Props) {
   const { register, handleSubmit, formState: { errors } } = useForm<z.infer<typeof schema>>({
     resolver: zodResolver(schema), defaultValues: trip,
   });
-  return <Modal open title="Chỉnh sửa chuyến đi" onClose={onClose}>
+  return <Modal open busy={pending} title="Chỉnh sửa chuyến đi" onClose={onClose}>
     <form noValidate onSubmit={handleSubmit(save)} className="space-y-4">
       <div className="grid grid-cols-2 gap-4">
         {fields.map(([key, label, type]) => <FormField key={key} label={label} error={errors[key]?.message}>
@@ -54,7 +58,7 @@ export function TripDialog({ trip, onClose }: Props) {
         </FormField>)}
       </div>
       <p className="text-xs text-muted">Lịch trình dịch theo ngày đi. Chỉ có thể cắt ngày cuối chưa có hoạt động.</p>
-      <FormActions onClose={onClose} pending={pending} />
+      <FormActions pending={pending} />
     </form>
   </Modal>;
 }
@@ -70,7 +74,7 @@ export function CoverDialog({ trip, onClose }: Props) {
     resolver: zodResolver(z.object({ cover_image_url: safeCover })), defaultValues: { cover_image_url: trip.cover_image_url },
   });
   const src = safeCover.safeParse(useWatch({ control, name: "cover_image_url" })).data;
-  return <Modal open title="Đổi ảnh bìa" onClose={onClose}>
+  return <Modal open busy={pending} title="Đổi ảnh bìa" onClose={onClose}>
     <form className="space-y-4" onSubmit={handleSubmit(save)}>
       <SafeImage src={src} alt="Xem trước ảnh bìa" className="h-40 rounded-xl" />
       <div className="grid grid-cols-3 gap-3">
@@ -83,7 +87,7 @@ export function CoverDialog({ trip, onClose }: Props) {
       <FormField label="Liên kết ảnh bìa" error={errors.cover_image_url?.message}>
         <Input {...register("cover_image_url")} placeholder="Dán liên kết ảnh…" />
       </FormField>
-      <FormActions pending={pending} onClose={onClose} />
+      <FormActions pending={pending} />
     </form>
   </Modal>;
 }

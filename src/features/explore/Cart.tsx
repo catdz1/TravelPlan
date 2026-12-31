@@ -1,3 +1,4 @@
+import { MAX_ACTIVITIES_PER_DAY, activityLimitMessage } from "@/lib/validation/limits";
 import { useCreateRetry } from "@/hooks/useCreateRetry";
 import { useEffect, useState } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
@@ -37,7 +38,8 @@ export function Cart({ data, catalog }: { data: TravelState; catalog?: Place[] }
   const [startTime, setTime] = useState("");
   const duration = places.reduce((sum,p) => sum + p.suggested_duration_minutes, 0);
   const cost = places.reduce((sum,p) => sum + p.ticket_price, 0);
-  const last = day && daySummary(day.id, data.activities).items.at(-1);
+  const activities = day ? daySummary(day.id, data.activities).items : [];
+  const last = activities.at(-1);
   const [h, m] = (last?.start_time ?? "08:00").split(":").map(Number);
   const next = h * 60 + m + (last?.duration_minutes ?? 0);
   const suggested = next + duration > 1440 ? "08:00" :
@@ -76,6 +78,7 @@ export function Cart({ data, catalog }: { data: TravelState; catalog?: Place[] }
       </div>
       <form className="space-y-4" onSubmit={e => {
         e.preventDefault();
+        if (!retry.pending && activities.length + places.length > MAX_ACTIVITIES_PER_DAY) return toast(activityLimitMessage, "error");
         void retry.run(body);
       }}>
         <DaySelect days={data.days} />

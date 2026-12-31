@@ -1,3 +1,4 @@
+import { MAX_ACTIVITY_TITLE, MAX_NOTE_LENGTH, MAX_VND } from "@/lib/validation/limits";
 import { useCreateRetry } from "@/hooks/useCreateRetry";
 import { useUiStore } from "@/store/useUiStore";
 import { useForm, useWatch } from "react-hook-form";
@@ -11,12 +12,12 @@ import { activityCategories, categoryTheme } from "@/lib/category-theme";
 import type { Activity, Day } from "@/types/travel";
 
 const schema = z.object({
-  title: z.string().trim().min(1, "Nhập tên hoạt động."),
+  title: z.string().trim().min(1, "Nhập tên hoạt động.").max(MAX_ACTIVITY_TITLE, `Tên tối đa ${MAX_ACTIVITY_TITLE} ký tự.`),
   category: z.enum(activityCategories),
   start_time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Nhập giờ từ 00:00 đến 23:59."),
   duration_minutes: z.int("Nhập số phút nguyên.").positive("Thời lượng phải lớn hơn 0.").max(1440, "Tối đa 1440 phút."),
-  cost: z.int("Nhập số nguyên đồng.").nonnegative("Chi phí không được âm."),
-  note: z.string().trim(),
+  cost: z.int("Nhập số nguyên đồng.").nonnegative("Chi phí không được âm.").max(MAX_VND, "Chi phí quá lớn."),
+  note: z.string().trim().max(MAX_NOTE_LENGTH, `Ghi chú tối đa ${MAX_NOTE_LENGTH} ký tự.`),
 });
 
 type Values = z.infer<typeof schema>;
@@ -42,10 +43,11 @@ export function CustomActivity({ create, day, time, close, item, submit, saving,
     toast(unchanged ? "Đã thêm hoạt động tự tạo." : "Đã thêm hoạt động cũ. Bản chỉnh sửa chưa được gửi.");
     if (unchanged) close();
   });
+  const busy = creation.busy || isSubmitting || !!saving;
   function dismiss() {
     if (!creation.busy && (!creation.pending || window.confirm("Chưa rõ hoạt động đã được thêm chưa. Bỏ theo dõi và đóng?"))) close();
   }
-  return <Modal open title={(item ? "Sửa hoạt động · Ngày " : "Thêm hoạt động tự tạo · Ngày ") + day.day_number} onClose={dismiss}>
+  return <Modal open busy={busy} title={(item ? "Sửa hoạt động · Ngày " : "Thêm hoạt động tự tạo · Ngày ") + day.day_number} onClose={dismiss}>
     <form noValidate className="space-y-4" onSubmit={handleSubmit(submit ?? (v => creation.run(payload(v))))}>
       <FormField label="Tên hoạt động" error={errors.title?.message}>
         <Input placeholder="Ví dụ: Nhận phòng khách sạn" {...register("title")} />
@@ -65,14 +67,14 @@ export function CustomActivity({ create, day, time, close, item, submit, saving,
           <Input type="number" {...register("cost", { valueAsNumber: true })} />
         </FormField>
       </div>
-      <FormField label="Ghi chú"><Input {...register("note")} /></FormField>
+      <FormField label="Ghi chú" error={errors.note?.message}><Input {...register("note")} /></FormField>
       {failure && <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg bg-danger-soft p-3 text-sm text-danger">
         <span>{failure}</span>
         <button type="button" className="shrink-0 font-bold underline" onClick={retry}>Thử lại</button>
         <button type="button" className="shrink-0 font-bold underline" onClick={() => window.location.reload()}>Tải lại</button>
       </div>}
       {creation.feedback}
-      <FormActions onClose={dismiss} pending={creation.busy || isSubmitting || !!saving || !!failure} />
+      <FormActions pending={busy || !!failure} />
     </form>
   </Modal>;
 }

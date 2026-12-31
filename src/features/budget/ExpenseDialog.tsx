@@ -1,6 +1,7 @@
+import { MAX_EXPENSE_DESCRIPTION } from "@/lib/validation/limits";
 import { useRef } from "react";
 import { ExpenseError } from "./ExpenseError";
-import { amountSchema, withinTripLimit, totalLimitMessage } from "@/lib/validation/collab";
+import { participants, amountSchema, withinTripLimit, totalLimitMessage } from "@/lib/validation/collab";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -8,7 +9,7 @@ import { FormActions, FormField } from "@/components/ui/FormField";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Checkbox } from "@/components/ui/Checkbox";
-import { Modal } from "@/components/ui/Modal";
+import { Modal, useModalSubmission } from "@/components/ui/Modal";
 import { nextTimestamp, replacePending, type PendingExpense } from "@/lib/pending-expense-store";
 import { useBudgetMutations } from "@/hooks/useBudgetMutations";
 import { useUiStore } from "@/store/useUiStore";
@@ -19,11 +20,11 @@ const categories = activityCategories.map(toExpenseCategory);
 const schema = z.object({
   date: z.iso.date("Vui lòng chọn ngày."),
   category: z.enum(categories, "Chọn hạng mục."),
-  description: z.string().trim().min(1, "Nhập mô tả khoản chi.").max(500, "Mô tả tối đa 500 ký tự."),
+  description: z.string().trim().min(1, "Nhập mô tả khoản chi.").max(MAX_EXPENSE_DESCRIPTION, `Mô tả tối đa ${MAX_EXPENSE_DESCRIPTION} ký tự.`),
   payer_id: z.string().min(1, "Chọn người thanh toán."),
   amount: amountSchema,
   status: z.enum(["paid", "pending"]),
-  participant_ids: z.array(z.string()).min(1, "Chọn ít nhất một thành viên."),
+  participant_ids: participants,
 });
 
 export function ExpenseDialog({ draft, storageKey, expense, date, members, expenses, onClose }: {
@@ -60,8 +61,9 @@ export function ExpenseDialog({ draft, storageKey, expense, date, members, expen
     toast(expense ? "Đã cập nhật khoản chi." : "Đã thêm khoản chi.");
     onClose();
   };
+  const { busy: pending, start } = useModalSubmission();
   const close = () => { if (!sending.current) onClose(); };
-  return <Modal open title={expense ? "Sửa khoản chi" : "Thêm khoản chi"} onClose={close}>
+  return <Modal open busy={pending} title={expense ? "Sửa khoản chi" : "Thêm khoản chi"} onClose={close}>
     <form noValidate onChange={keepEdits} className="space-y-4" onSubmit={event => handleSubmit(patch => {
       if (sending.current) return;
       const others = expenses.reduce((sum, e) => e.id === expense?.id ? sum : sum + e.amount, 0);
@@ -71,7 +73,7 @@ export function ExpenseDialog({ draft, storageKey, expense, date, members, expen
       }
       if (deleted && !window.confirm("Khoản chi trước đã bị xóa. Bạn muốn tạo khoản chi mới từ bản nháp này?")) return;
       sending.current = true;
-      const callbacks = { onSuccess, onSettled: () => { sending.current = false; } };
+      const callbacks = { onSuccess, ...start(() => { sending.current = false; }) };
       if (expense) updateExpense.mutate({ id: expense.id, expectedVersion: expense.version, patch }, callbacks);
       else addExpense.mutate({ input: patch, restoring: restoring.current }, callbacks);
     })(event)}>
@@ -113,7 +115,7 @@ export function ExpenseDialog({ draft, storageKey, expense, date, members, expen
         {errors.participant_ids && <p role="alert" className="text-danger">{errors.participant_ids.message}</p>}
       </fieldset>
       <ExpenseError error={updateExpense.error ?? addExpense.error} />
-      <FormActions pending={addExpense.isPending || updateExpense.isPending} onClose={close} />
+      <FormActions pending={pending} />
     </form>
   </Modal>;
 }

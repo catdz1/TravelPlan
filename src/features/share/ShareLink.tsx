@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, Copy, Globe, Link2, LockKeyhole } from "lucide-react";
-import { Modal } from "@/components/ui/Modal";
+import { Modal, useModalSubmission } from "@/components/ui/Modal";
 import { useTripState } from "@/hooks/useTripState";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -17,6 +17,7 @@ const modes = [
 
 export function ShareLink({ trip }: { trip: Trip }) {
   const { owner } = useTripState();
+  const regenerate = useModalSubmission();
   const [confirm, setConfirm] = useState(false);
   const { updateShareAccess } = useShareMutations();
   const toast = useUiStore(s => s.toast);
@@ -65,12 +66,11 @@ export function ShareLink({ trip }: { trip: Trip }) {
       <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
         <a className="secondary-link" href={trip.share_url} target="_blank" rel="noreferrer">Mở bản xem công khai</a>
         <button className="font-semibold text-primary" onClick={() => setConfirm(true)}>Tạo lại liên kết</button>
-        {confirm && <Modal open title="Tạo lại liên kết" onClose={() => setConfirm(false)}>
+        {confirm && <Modal open busy={regenerate.busy} title="Tạo lại liên kết" onClose={() => setConfirm(false)}>
           <p>Liên kết cũ sẽ mất hiệu lực ngay. Bạn cần gửi lại liên kết mới cho người xem.</p>
-          <Button className="mt-5" disabled={updateShareAccess.isPending} onClick={() => {
+          <Button className="mt-5" disabled={regenerate.busy || updateShareAccess.isPending} onClick={() => {
             setCopied(false);
-            setConfirm(false);
-            updateShareAccess.mutate("regenerate");
+            updateShareAccess.mutate("regenerate", regenerate.start(() => setConfirm(false)));
           }}>Xác nhận tạo lại</Button>
         </Modal>}
       </div>

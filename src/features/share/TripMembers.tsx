@@ -1,3 +1,4 @@
+import { MAX_TRIP_MEMBERS, memberLimitMessage } from "@/lib/validation/limits";
 import { refreshTrip, tripKeys } from "@/lib/trip-queries";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -12,7 +13,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Select } from "@/components/ui/Select";
 import { Input } from "@/components/ui/Input";
-import { Modal } from "@/components/ui/Modal";
+import { Modal, useModalSubmission } from "@/components/ui/Modal";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { invitationSchema } from "@/lib/validation/collab";
 import { api, roles } from "@/services/api";
@@ -74,6 +75,7 @@ export function TripMembers({ data }: { data: TravelState }) {
   const { register, handleSubmit, reset, formState: { errors } } = useForm<Invite>({
     resolver: zodResolver(invitationSchema), defaultValues: { role: "VIEWER", email: "" },
   });
+  const removal = useModalSubmission();
   const action = useMutation({
     mutationKey: [...tripKeys.writes(user?.id, id), "members"], gcTime: 0,
     mutationFn: (a: Action) => api(path + a.path, a.method, a.body),
@@ -100,10 +102,11 @@ export function TripMembers({ data }: { data: TravelState }) {
       </div>)}
     </dl>
     {owner && <form noValidate onSubmit={handleSubmit(body => action.mutate({ path: "invitations", method: "POST", body }))}>
+      {members.length >= MAX_TRIP_MEMBERS && <p role="alert">{memberLimitMessage}</p>}
       <div className="flex flex-wrap gap-2">
         <Input className="w-full sm:flex-1" aria-label="Email người nhận" placeholder="Nhập email người nhận" type="email" {...register("email")}/>
         <Select aria-label="Quyền lời mời" {...register("role")}><Options/></Select>
-        <Button type="submit" className="max-sm:flex-1" disabled={action.isPending}><Send size={16}/>Gửi lời mời</Button>
+        <Button type="submit" className="max-sm:flex-1" disabled={action.isPending || members.length >= MAX_TRIP_MEMBERS}><Send size={16}/>Gửi lời mời</Button>
       </div>
       {errors.email && <p role="alert" className="text-danger">Địa chỉ email không hợp lệ.</p>}
       <InvitationLink/>
@@ -126,11 +129,11 @@ export function TripMembers({ data }: { data: TravelState }) {
       <p className="flex-1 wrap-anywhere">{i.email}<span className="block text-xs text-muted">Đang chờ · {roles[i.role]}</span></p>
       <button className="text-danger" disabled={action.isPending} onClick={() => action.mutate({ path: "invitations/" + i.id, method: "DELETE" })}>Thu hồi</button>
     </div>)}
-    {remove && <Modal open title={owner ? "Xóa thành viên" : "Rời chuyến đi"} onClose={() => setRemove(undefined)}>
+    {remove && <Modal open busy={removal.busy} title={owner ? "Xóa thành viên" : "Rời chuyến đi"} onClose={() => setRemove(undefined)}>
       <p>{owner ? "Xóa " + remove.name + " khỏi chuyến đi?" : "Bạn sẽ mất quyền truy cập chuyến đi này."}</p>
-      <Button className="mt-5" disabled={action.isPending} onClick={() => {
-        action.mutate({ path: "members/" + remove.id, method: "DELETE", leave: !owner });
-        setRemove(undefined);
+      <Button className="mt-5" disabled={removal.busy || action.isPending} onClick={() => {
+        action.mutate({ path: "members/" + remove.id, method: "DELETE", leave: !owner },
+          removal.start(() => setRemove(undefined)));
       }}>Xác nhận</Button>
     </Modal>}
   </Card>;

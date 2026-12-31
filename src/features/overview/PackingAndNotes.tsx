@@ -1,3 +1,4 @@
+import { MAX_CHECKLIST_LENGTH, MAX_NOTE_LENGTH } from "@/lib/validation/limits";
 import { useWorkspace } from "@/components/layout/Workspace";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -15,7 +16,7 @@ import { api, ApiError } from "@/services/api";
 import { dirty, packingRows, packingWarning, savedDraft, type PackingDraft, type PackingValue } from "@/lib/packing-draft";
 import type { TravelState } from "@/types/travel";
 
-function QuickAdd({ placeholder, add }: { placeholder: string; add: (value: string) => Promise<unknown> }) {
+function QuickAdd({ placeholder, add, maxLength }: { maxLength: number; placeholder: string; add: (value: string) => Promise<unknown> }) {
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
@@ -34,7 +35,7 @@ function QuickAdd({ placeholder, add }: { placeholder: string; add: (value: stri
       setBusy(false);
     }
   }}>
-    <Input className="flex-1" placeholder={placeholder} aria-label={placeholder} value={value} onChange={e => setValue(e.target.value)} />
+    <Input maxLength={maxLength} className="flex-1" placeholder={placeholder} aria-label={placeholder} value={value} onChange={e => setValue(e.target.value)} />
     <Button type="submit" disabled={busy || !value.trim()}>Thêm</Button>
   </form>;
 }
@@ -105,11 +106,11 @@ function EditableRow({ row, server, index, change, write, reload }: {
   };
   return <div data-packing-row className={note ? "rounded-lg bg-canvas p-3" : "py-1"}>
     <div className={"flex gap-2 " + (note ? "items-start" : "items-center")}>
-      {note ? <textarea {...field} aria-label={"Ghi chú " + (index + 1)} rows={2} maxLength={4000}
+      {note ? <textarea {...field} aria-label={"Ghi chú " + (index + 1)} rows={2} maxLength={MAX_NOTE_LENGTH}
         className="field-sizing-content min-h-10 min-w-0 flex-1 resize-y leading-5" /> : <>
         <Checkbox aria-label={base.text} disabled={!!busy || !!warning} checked={base.checked}
           onChange={e => void run(e.currentTarget.checked)} />
-        <Input {...field} aria-label={"Tên vật dụng " + base.text} maxLength={250}
+        <Input {...field} aria-label={"Tên vật dụng " + base.text} maxLength={MAX_CHECKLIST_LENGTH}
           className={"flex-1 border-none! p-1! " + (base.checked ? "text-muted line-through" : "")} />
       </>}
       <button aria-label={note ? "Xóa ghi chú " + (index + 1) : "Xóa " + base.text}
@@ -191,7 +192,7 @@ export function PackingAndNotes({ notes, checklist }: Pick<TravelState, "notes" 
         {viewer ? notes.map(n => <p key={n.id} className="wrap-anywhere whitespace-pre-wrap">{n.content}</p>) :
           <EditableList note values={notes.map(n => ({ id: n.id, text: n.content, version: n.version }))} />}
       </div>
-      {!viewer && <QuickAdd placeholder="Thêm ghi chú nhanh..." add={addNote.mutateAsync} />}
+      {!viewer && <QuickAdd maxLength={MAX_NOTE_LENGTH} placeholder="Thêm ghi chú nhanh..." add={addNote.mutateAsync} />}
     </Card>
     <Card className="p-4 sm:p-5">
       <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -206,7 +207,7 @@ export function PackingAndNotes({ notes, checklist }: Pick<TravelState, "notes" 
         <Checkbox aria-label={item.label} disabled checked={item.is_checked} /><span>{item.label}</span>
       </div>) : <>
         <EditableList values={checklist.map(i => ({ id: i.id, text: i.label, checked: i.is_checked, version: i.version }))} />
-        <QuickAdd placeholder="Thêm đồ cần mang..." add={addChecklistItem.mutateAsync} />
+        <QuickAdd maxLength={MAX_CHECKLIST_LENGTH} placeholder="Thêm đồ cần mang..." add={addChecklistItem.mutateAsync} />
       </>}
     </Card>
   </>;

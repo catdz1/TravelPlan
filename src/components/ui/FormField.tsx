@@ -1,3 +1,4 @@
+import { ModalCancel } from "./Modal";
 import type { ReactNode } from "react";
 import { Button } from "./Button";
 
@@ -9,9 +10,9 @@ export function FormField({ label, error, children }: { label: string; error?: s
   </label>;
 }
 
-export function FormActions({ onClose, pending }: { onClose: () => void; pending: boolean }) {
+export function FormActions({ pending }: { pending: boolean }) {
   return <div className="flex justify-end gap-4 pt-2">
-    <button type="button" onClick={onClose}>Hủy</button>
+    <ModalCancel />
     <Button type="submit" disabled={pending}>Lưu thay đổi</Button>
   </div>;
 }

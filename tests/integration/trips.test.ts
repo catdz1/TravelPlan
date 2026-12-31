@@ -678,3 +678,92 @@ test("PRD VIEWER không thể ghi chú hay thay đổi đồ cần mang", async 
     await request(actor, kind, "DELETE", params, { expectedVersion: 1 }, 403);
   }
 });
+
+async function almostFull() {
+  const ctx = await setup();
+  const dayId = ctx.days[0].id;
+  await db.activity.createMany({ data: Array.from({ length: 499 }, (_, i) => ({
+    dayId, title: "Đi bộ", orderIndex: i + 1, startTime: "08:00", durationMinutes: 1,
+    category: "SIGHTSEEING" as const, cost: 0, note: "",
+  })) });
+  return { ...ctx, dayId };
+}
+
+test("PRF ngày đầy vẫn replay và sắp xếp được, không thể thêm hay chuyển vào", async () => {
+  const { owner, tripId, dayId, days, add } = await almostFull();
+  const fields = { requestId: randomUUID() };
+  const last = await add("Cuối", fields);
+  expect((await add("Cuối", fields)).id).toBe(last.id);
+  await add("Thừa", {}, owner, 400);
+  expect(await db.activityRequest.count({ where: { tripId } })).toBe(1);
+  const other = await add("Khác", { dayId: days[1].id });
+  await request(owner, "activities", "PATCH", { tripId, activityId: other.id }, { dayId, expectedVersion: 1 }, 400);
+  const ids = (await db.activity.findMany({ where: { dayId }, orderBy: { orderIndex: "asc" } })).map(a => a.id);
+  expect(ids).toHaveLength(500);
+  [ids[0], ids[1]] = [ids[1], ids[0]];
+  await request(owner, "reorder", "POST", { tripId }, { dayId, ids, expectedDayVersion: 2 });
+  expect(await db.activity.findUnique({ where: { id: ids[0] } })).toMatchObject({ orderIndex: 1 });
+});
+
+test("PRF không ghi một phần batch 499 + 2", async () => {
+  const { owner, tripId, dayId } = await almostFull();
+  await request(owner, "batch", "POST", { tripId }, {
+    requestId: randomUUID(), dayId, placeIds: [await createPlace(), await createPlace()], startTime: "08:00",
+  }, 400);
+  expect(await db.activity.count({ where: { dayId } })).toBe(499);
+  expect(await db.activityRequest.count({ where: { tripId } })).toBe(0);
+});
+
+test("PRF hai người cùng thêm mục cuối", async () => {
+  const { owner, tripId, dayId, join } = await almostFull();
+  const { actor } = await join("B");
+  const rows = await Promise.all([owner, actor].map(user => request<{ id?: string; message?: string }>(
+    user, "activities", "POST", { tripId }, { dayId, title: "Đi bộ", startTime: "09:00", durationMinutes: 1,
+      category: "SIGHTSEEING", requestId: randomUUID() }, [200, 400])));
+  expect(rows.filter(r => r.id)).toHaveLength(1);
+  expect(rows.find(r => r.message)?.message).toContain("500");
+  expect(await db.activity.count({ where: { dayId } })).toBe(500);
+  expect(await db.activityRequest.count({ where: { tripId } })).toBe(1);
+});
+
+test("PRF từ chối body quá lớn trước khi phân tích", async () => {
+  const { owner, tripId } = await setup();
+  await request(owner, "expenses", "POST", { tripId }, { requestId: randomUUID(), description: "ế".repeat(50000) }, 413);
+  expect(await db.expenseRequest.count({ where: { tripId } })).toBe(0);
+});
+
+test("PRF quá 100 người chia bị từ chối trước khi tra cứu thành viên, không ghi sổ", async () => {
+  const { owner, payer, tripId } = await setup();
+  const result = await request<{ message: string }>(owner, "expenses", "POST", { tripId }, {
+    requestId: randomUUID(), payerMemberId: payer.id, participantMemberIds: Array.from({ length: 101 }, () => randomUUID()),
+    description: "Ăn trưa", category: "FOOD", date: "2027-01-01", amount: 100,
+  }, 400);
+  expect(result.message).toContain("100 thành viên");
+  expect(await db.expense.count({ where: { tripId } })).toBe(0);
+  expect(await db.expenseRequest.count({ where: { tripId } })).toBe(0);
+});
+
+test("PRF hai lời mời tranh chỗ cuối, lời mời bị từ chối vẫn còn hiệu lực", async () => {
+  const { owner, tripId } = await setup();
+  const guests = [await account("B"), await account("C")];
+  const log = vi.spyOn(console, "info").mockImplementation(() => {});
+  const ids = Array.from({ length: 98 }, () => randomUUID());
+  try {
+    await db.user.createMany({ data: ids.map(id => ({ id, name: "Thành viên" })) });
+    await db.tripMember.createMany({ data: ids.map(userId => ({ tripId, userId, role: "VIEWER" as const })) });
+    const invites = await Promise.all(guests.map(g => request(owner, "invites", "POST", { tripId },
+      { email: g.email, role: "EDITOR" })));
+    const results = await Promise.all(guests.map((g, i) => request<{ tripId?: string; message?: string }>(
+      g, "accept", "POST", { invitationId: invites[i].id }, {}, [200, 400])));
+    expect(results.filter(r => r.tripId === tripId)).toHaveLength(1);
+    const rejected = results.findIndex(r => r.message?.includes("100 thành viên"));
+    expect(rejected).toBeGreaterThanOrEqual(0);
+    expect(await db.tripInvitation.findUnique({ where: { id: invites[rejected].id } })).toMatchObject({ status: "PENDING" });
+    expect(await db.tripMember.count({ where: { tripId } })).toBe(100);
+    await request(owner, "invites", "POST", { tripId }, { email: "full@example.org", role: "VIEWER" }, 400);
+  } finally {
+    log.mockRestore();
+    await db.tripMember.deleteMany({ where: { tripId, userId: { in: ids } } });
+    await db.user.deleteMany({ where: { id: { in: ids } } });
+  }
+});

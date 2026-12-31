@@ -1,3 +1,4 @@
+import { readBody } from "./body";
 import { CreateConflict } from "./create-request";
 import { expense, expenseRequests, settlement, FinanceConflict } from "./finance";
 import { inbox, manageInvites, manageMember } from "./invitations";
@@ -28,7 +29,7 @@ async function execute(route: Route, request: Request, params: Params) {
   }
   for (const value of Object.values(params)) idSchema.parse(value);
   if (route === "inbox" || route === "accept" || route === "decline") {
-    return inbox(route, route === "accept" && !params.invitationId ? await request.json() : undefined, params.invitationId);
+    return inbox(route, route === "accept" && !params.invitationId ? await readBody(request) : undefined, params.invitationId);
   }
   if (route === "favorites") return catalog.favorites((await requireAuth()).id);
   if (route === "favorite") return catalog.toggleFavorite((await requireAuth()).id, params.placeId);
@@ -36,7 +37,7 @@ async function execute(route: Route, request: Request, params: Params) {
     const user = await requireAuth();
     if (method === "GET") return trips.listTrips(user);
     if (!user.emailVerifiedAt) throw new AuthError(403, "Vui lòng xác minh email trước khi tạo chuyến đi.");
-    return trips.newTrip(user.id, await request.json());
+    return trips.newTrip(user.id, await readBody(request));
   }
   const ownerOnly = route === "invites" || route === "share" || (route === "members" && method === "PATCH")
     || (route === "trip" && method !== "GET");
@@ -44,10 +45,10 @@ async function execute(route: Route, request: Request, params: Params) {
     method === "GET" || route === "members" || route === "visit" ? ["OWNER", "EDITOR", "VIEWER"] : ["OWNER", "EDITOR"]);
   if (route === "expenseRequests") return expenseRequests(member, new URL(request.url).searchParams);
   if (route === "suggestions") return catalog.places(new URL(request.url), user.id, true);
-  if (route === "invites") return manageInvites(member, method, method === "POST" ? await request.json() : undefined, params.invitationId);
+  if (route === "invites") return manageInvites(member, method, method === "POST" ? await readBody(request) : undefined, params.invitationId);
   if (method === "GET") return trips.tripDetail(member);
   const noBody = route === "visit" || (method === "DELETE" && !["activities", "expenses", "notes", "checklist"].includes(route));
-  const body = noBody ? undefined : await request.json();
+  const body = noBody ? undefined : await readBody(request);
   return trips.writeTrip<object>(member, async (tx, trip) => {
     const removing = method === "DELETE" && (route === "trip" || route === "members");
     if (!removing && (route === "visit" || user.lastTripId !== trip.id)) await rememberTrip(tx, user.id, trip.id);
@@ -74,7 +75,11 @@ export function endpoint(route: Route) {
       if (err instanceof FinanceConflict) return json({ message: err.message, code: err.code, ...err.details }, 409);
       if (err instanceof AuthError) return json({ message: err.message }, err.status);
       if (err instanceof ZodError || err instanceof SyntaxError) {
-        const message = err instanceof ZodError && err.issues.find(i => i.code === "custom")?.message;
+        const issues = err instanceof ZodError ? err.issues : [];
+        const large = issues.find(i => i.code === "too_big");
+        const message = issues.find(i => i.code === "custom")?.message ??
+          (large?.origin === "array" ? `Danh sách chỉ được chứa tối đa ${large.maximum} mục.` :
+            large?.origin === "string" ? `Nội dung tối đa ${large.maximum} ký tự.` : undefined);
         return json({ message: message || "Dữ liệu không hợp lệ. Kiểm tra lại thông tin." }, 400);
       }
       if (err && typeof err === "object" && "code" in err) {
