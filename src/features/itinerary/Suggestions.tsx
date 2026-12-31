@@ -40,12 +40,13 @@ function Suggestion({ place, add }: { place: Place; add: (place: Place) => void 
 export function Suggestions({ disabled, add, create }: {
   disabled: boolean; add: (place: Place) => void; create: () => void;
 }) {
-  const { data: places = [], isPending, error } = usePlaces();
+  const { id } = useWorkspace();
   const [city, setCity] = useState("");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<ExpenseCategory>();
-  const results = places.filter(p => (!city || city === p.city) && (!category || category === p.expense_category)
-    && [p.name, p.full_address].some(s => s.toLocaleLowerCase("vi").includes(query.trim().toLocaleLowerCase("vi"))));
+  const { data: results = [], cities, isPending, error, hasNextPage, fetchNextPage, isFetchingNextPage } = usePlaces({
+    city, keyword: query, expenseCategory: category && toActivityCategory(category).toUpperCase(),
+  }, !!id, id);
 
   return <Card inert={disabled} className="flex min-h-0 min-w-0 flex-col overflow-hidden">
     <div className="space-y-2.5 border-b border-border p-3">
@@ -53,12 +54,12 @@ export function Suggestions({ disabled, add, create }: {
         <h2 className="text-base font-bold">Địa điểm gợi ý</h2>
         <Select aria-label="Khu vực" value={city} onChange={e => setCity(e.target.value)} className="py-1! text-[13px]">
           <option value="">Tất cả</option>
-          {[...new Set(places.map(p => p.city))].map(c => <option key={c}>{c}</option>)}
+          {cities.map(c => <option key={c}>{c}</option>)}
         </Select>
       </div>
       <div className="flex items-center gap-2 rounded-lg border border-border bg-canvas px-3 py-1.5 text-muted focus-within:border-primary">
         <Search size={16} />
-        <input aria-label="Tìm địa điểm gợi ý" placeholder="Tìm địa điểm, quán ăn..." className="min-w-0 flex-1 text-text outline-none!"
+        <input maxLength={150} aria-label="Tìm địa điểm gợi ý" placeholder="Tìm địa điểm, quán ăn..." className="min-w-0 flex-1 text-text outline-none!"
           value={query} onChange={e => setQuery(e.target.value)} />
         {query && <button aria-label="Xóa tìm kiếm" onClick={() => setQuery("")}><X size={16} /></button>}
       </div>
@@ -71,6 +72,8 @@ export function Suggestions({ disabled, add, create }: {
     </div>
     <div className="max-h-96 min-h-0 space-y-2 overflow-y-auto p-2.5 lg:max-h-none lg:flex-1">
       {results.map(place => <Suggestion key={place.id} place={place} add={add} />)}
+      {hasNextPage && <button className="w-full py-2 font-semibold text-primary" disabled={isFetchingNextPage}
+        onClick={() => void fetchNextPage()}>{isFetchingNextPage ? "Đang tải…" : "Xem thêm"}</button>}
       {isPending ? <p>Đang tải địa điểm…</p> : error ? <p role="alert">{error.message}</p> : !results.length && <p className="p-4 text-center text-sm leading-6 text-muted">
         Không tìm thấy địa điểm. Chọn “Hoạt động tự tạo” để thêm hoạt động của riêng bạn.
       </p>}

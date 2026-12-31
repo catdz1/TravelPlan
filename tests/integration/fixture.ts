@@ -59,12 +59,13 @@ type Actor = Awaited<ReturnType<typeof account>>;
 
 export async function request<T = { id: string }>(
   actor: Actor, route: Parameters<typeof endpoint>[0], method: string, params: Record<string, string>,
-  data?: object, status = 200, query?: URLSearchParams,
+  data?: object, status: number | number[] = 200, query?: URLSearchParams,
 ): Promise<T> {
   const req = new Request("http://localhost/api/" + route + (query ? "?" + query : ""), { method, body: JSON.stringify(data) });
   const response = await access.run(actor.token, () => endpoint(route)(req, { params: Promise.resolve(params) }));
   const result = await response.json();
-  expect(response.status, method + " " + route + " " + (result.message ?? "")).toBe(status);
+  if (Array.isArray(status)) expect(status).toContain(response.status);
+  else expect(response.status, method + " " + route + " " + (result.message ?? "")).toBe(status);
   return result;
 }
 
@@ -104,4 +105,16 @@ export async function createPlace() {
   await db.place.create({ data: { ...catalog[0], id, slug: id } });
   places.push(id);
   return id;
+}
+
+export async function createCatalog(prefix: string) {
+  const { catalog } = await import("../../prisma/seed-data");
+  const rows = Array.from({ length: 80 }, (_, i) => {
+    const id = randomUUID();
+    return { ...catalog[0], id, slug: id, name: prefix + String(i).padStart(2, "0"),
+      city: i === 79 ? "Huế" : "Đà Nẵng", category: i === 79 ? "FOOD" as const : "NATURE" as const };
+  });
+  await db.place.createMany({ data: rows });
+  places.push(...rows.map(p => p.id));
+  return rows.map(p => p.id);
 }

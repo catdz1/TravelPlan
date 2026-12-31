@@ -23,7 +23,15 @@ async function setup(page: Page, many = false) {
     if (path === "/auth/me") return ok({ user });
     if (path === "/trips" && request.method() === "POST") return ok({ id: "created" });
     if (path === "/trips") return ok({ trips: many ? trips : [], pendingInvitationsCount: 2 });
-    if (path === "/places") return ok([place, { ...SEED_DATA.places[0], id: "another", name: "Điểm thứ hai", slug: "other" }]);
+    if (path === "/places/meta") return ok({ cities: [place.city], categories: [place.category], total: 2 });
+    if (path.endsWith("/suggestions")) return ok({ items: SEED_DATA.places, hasMore: false, cities: [place.city] });
+    if (path === "/places") {
+      const items = [place, { ...SEED_DATA.places[0], id: "another", name: "Điểm thứ hai", slug: "other" }];
+      const params = new URL(request.url()).searchParams;
+      if (params.has("saved")) return ok({ items: saved ? [place] : [], hasMore: false });
+      const ids = params.get("ids");
+      return ok(ids ? items.filter(p => ids.split(",").includes(p.id)) : { items, hasMore: false });
+    }
     if (path === "/places/" + place.slug) return ok({ place, reviews: [], nearby_places: [] });
     if (path === "/favorites") return ok(saved ? [place] : []);
     if (path === "/favorites/" + place.id) return ok({ favorite: saved = !saved });
@@ -211,7 +219,11 @@ for (const tab of ["itinerary", "explore", "overview", "budget", "share"]) {
 
 test("Khám phá lọc theo giá và xóa bộ lọc trên điện thoại", async ({ page }) => {
   const errors = await setup(page);
-  await page.route("**/api/places?*", route => route.fulfill({ json: SEED_DATA.places }));
+  await page.route("**/api/places?*", route => {
+    const params = new URL(route.request().url()).searchParams;
+    const items = params.has("saved") ? [] : SEED_DATA.places.filter(p => !params.has("price") || !p.ticket_price);
+    return route.fulfill({ json: { items, hasMore: false } });
+  });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/workspace/explore");
   const featured = page.getByRole("region", { name: "Điểm đến nổi bật" });
@@ -245,7 +257,8 @@ test("Khám phá giữ chuyến hiện tại khi xem chi tiết và thêm vào g
 
 test("Lịch trình 1280×720 cuộn trong cột và cho phép trùng địa điểm trong ngày", async ({ page }) => {
   const errors = await setup(page, true);
-  await page.route("**/api/places?*", route => route.fulfill({ json: SEED_DATA.places }));
+  const catalogReads: string[] = [];
+  page.on("request", r => { if (r.url().includes("/api/places")) catalogReads.push(r.url()); });
   const activities: typeof SEED_DATA.activities = [];
   const base = "**/api/trips/latest";
   await page.route("https://router.project-osrm.org/**", route => route.fulfill({ json: { routes: [] } }));
@@ -279,6 +292,8 @@ test("Lịch trình 1280×720 cuộn trong cột và cho phép trùng địa đi
   await expect(planner.locator("section")).toHaveCount(3);
   const height = () => page.evaluate(() => document.documentElement.scrollHeight);
   expect(await height()).toBeLessThanOrEqual(722);
+  expect(await height()).toBe(720);
+  expect(catalogReads).toEqual([]);
 
   const add = suggestions.getByRole("button", { name: "Thêm " + place.name, exact: true });
   const cards = planner.getByRole("article");
@@ -667,8 +682,9 @@ test("Giỏ lấy địa điểm ở hai trang danh mục và thêm cùng lúc k
     const params = new URL(r.request().url()).searchParams;
     const number = Number(params.get("page"));
     const limit = Number(params.get("limit"));
+    if (params.has("ids")) return r.fulfill({ json: list.filter(p => params.get("ids")!.split(",").includes(p.id)) });
     pages.push(String(number));
-    return r.fulfill({ json: list.slice((number - 1) * limit, number * limit) });
+    return r.fulfill({ json: { items: list.slice((number - 1) * limit, number * limit), hasMore: number * limit < list.length } });
   });
   let submitted: string[] = [];
   await page.route("**/api/trips/latest/activities/batch", r => {
@@ -677,7 +693,14 @@ test("Giỏ lấy địa điểm ở hai trang danh mục và thêm cùng lúc k
   });
   await page.goto("/trips/latest/explore");
   const add = page.getByRole("button", { name: "Thêm vào lịch trình", exact: true });
+  await expect(add).toHaveCount(24);
+  const more = page.getByRole("button", { name: "Xem thêm địa điểm" });
+  await more.click();
+  await expect(add).toHaveCount(48);
+  expect(pages).toEqual(["1", "2"]);
+  await more.click();
   await expect(add).toHaveCount(51);
+  await expect(more).toHaveCount(0);
   await add.first().click();
   await add.last().click();
   const cart = page.getByRole("complementary");
@@ -686,5 +709,54 @@ test("Giỏ lấy địa điểm ở hai trang danh mục và thêm cùng lúc k
   await cart.getByRole("button", { name: "Thêm vào lịch trình ngày" }).click();
   await expect(cart.getByText("Chưa có địa điểm nào")).toBeVisible();
   expect(submitted).toEqual(["place-0", "place-50"]);
-  expect(pages).toEqual(["1", "2"]);
+  expect(pages).toEqual(["1", "2", "3"]);
+});
+
+test("Danh mục 100 địa điểm tải từng trang theo yêu cầu", async ({ page }) => {
+  await setup(page, true);
+  const list = Array.from({ length: 100 }, (_, i) => ({
+    ...place, id: "p" + i, slug: "p" + i, name: "Điểm " + i, city: i === 99 ? "Huế" : "Đà Nẵng",
+  }));
+  const requests: string[] = [];
+  let meta = 0;
+  await page.route("**/api/places/meta", r => {
+    meta++;
+    return r.fulfill({ json: { cities: ["Đà Nẵng", "Huế"], categories: [place.category], total: 100 } });
+  });
+  await page.route("**/api/places?*", r => {
+    const params = new URL(r.request().url()).searchParams;
+    if (params.has("ids")) {
+      requests.push("ids=" + params.get("ids"));
+      return r.fulfill({ json: list.filter(p => params.get("ids")!.split(",").includes(p.id)) });
+    }
+    const number = Number(params.get("page"));
+    const limit = Number(params.get("limit"));
+    const city = params.get("city"), q = params.get("q");
+    requests.push([number + "/" + limit, city, q].filter(Boolean).join("-"));
+    const results = list.filter(p => (!city || p.city === city) && (!q || p.name.includes(q)));
+    return r.fulfill({ json: { items: results.slice((number - 1) * limit, number * limit), hasMore: number * limit < results.length } });
+  });
+  await page.goto("/trips/latest/explore");
+  const add = page.getByRole("button", { name: "Thêm vào lịch trình", exact: true });
+  await expect(add).toHaveCount(24);
+  expect(requests).toEqual(["1/24"]);
+  expect(meta).toBe(1);
+  await page.getByRole("button", { name: "Xem thêm địa điểm" }).click();
+  await expect(add).toHaveCount(48);
+  expect(requests).toEqual(["1/24", "2/24"]);
+  await page.getByLabel("Thành phố", { exact: true }).selectOption("Huế");
+  await expect(page.getByRole("heading", { level: 3 })).toHaveText(["Điểm 99"]);
+  await page.getByLabel("Thành phố", { exact: true }).selectOption("");
+  await page.getByRole("searchbox").fill("Điểm 99");
+  await expect.poll(() => requests.at(-1)).toBe("1/24-Điểm 99");
+  await expect(page.getByRole("heading", { level: 3 })).toHaveText(["Điểm 99"]);
+  expect(requests).toEqual(["1/24", "2/24", "1/24-Huế", "1/24-Điểm 99"]);
+  expect(meta).toBe(1);
+  await page.goto("/trips/latest/explore?cart=p99");
+  await expect(add).toHaveCount(24);
+  const cart = page.getByRole("complementary");
+  await expect(cart.getByText("Điểm 99", { exact: true })).toBeVisible();
+  await expect(cart.locator("img")).toHaveCount(1);
+  await expect(cart).toContainText("đ/người");
+  expect(requests.slice(4).sort()).toEqual(["1/24", "ids=p99"]);
 });

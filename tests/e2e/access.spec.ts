@@ -44,7 +44,7 @@ test("Chuyển hướng trên server trước khi tải trang và kiểm tra đ�
   const rsc = await request.get("/trips/abc/overview?_rsc=key", { headers: { RSC: "1" }, maxRedirects: 0 });
   expect(rsc.status()).toBe(307);
   expect(await rsc.text()).not.toContain("members");
-  for (const path of ["/api/places", "/api/places/ba-na-hills", "/api/trips", "/api/invitations", "/api/favorites"]) {
+  for (const path of ["/api/places", "/api/places/meta", "/api/places/ba-na-hills", "/api/trips", "/api/invitations", "/api/favorites"]) {
     const res = await request.get(path);
     expect(res.status(), path).toBe(401);
     expect(res.headers()["cache-control"]).toContain("no-store");
@@ -90,7 +90,9 @@ test("Phiên hợp lệ mở lịch trình trống, tạo chuyến trống và t
     }
     if (path === "/trips") return ok({ trips: [], pendingInvitationsCount: 0 });
     if (path === base) return ok({ ...state, role: "OWNER" });
-    if (path === "/places" || path === "/favorites") return ok([item]);
+    if (path === "/places/meta") return ok({ cities: [item.city], categories: [item.category], total: 1 });
+    if (path === "/places" || path === base + "/suggestions") return ok({ items: [item], cities: [item.city], hasMore: false });
+    if (path === "/favorites") return ok([item]);
     if (path === "/places/" + item.slug) return ok({ place: item, reviews: [], nearby_places: [] });
     return route.fulfill({ status: 404, json: {} });
   });

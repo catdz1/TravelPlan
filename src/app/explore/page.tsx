@@ -7,20 +7,13 @@ import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
 import { useSaved } from "@/hooks/useAccount";
 import { useTripState } from "@/hooks/useTripState";
-import { usePlaces, type PlaceFilters } from "@/hooks/usePlaces";
+import { usePlaces, usePlacesMeta, type PlaceFilters } from "@/hooks/usePlaces";
 import { FeaturedPlaces, PlaceCard } from "@/features/explore/PlaceCard";
 import { Cart } from "@/features/explore/Cart";
 import type { PlaceCategory } from "@/types/travel";
 
-const categories: PlaceCategory[] = ["Văn hóa", "Ẩm thực", "Thiên nhiên", "Mua sắm", "Giải trí"];
-type Sort = NonNullable<PlaceFilters["sort"]> | "duration";
-const prices = [
-  { label: "Mọi mức giá", matches: () => true },
-  { label: "Miễn phí", matches: (price: number) => price === 0 },
-  { label: "Dưới 100.000 đ", matches: (price: number) => price >= 0 && price < 100_000 },
-  { label: "100.000 – 500.000 đ", matches: (price: number) => price >= 100_000 && price <= 500_000 },
-  { label: "Trên 500.000 đ", matches: (price: number) => price > 500_000 },
-];
+type Sort = NonNullable<PlaceFilters["sort"]>;
+const prices = ["Mọi mức giá", "Miễn phí", "Dưới 100.000 đ", "100.000 – 500.000 đ", "Trên 500.000 đ"];
 
 export default function Page() {
   const { data, viewer } = useTripState();
@@ -35,14 +28,12 @@ export default function Page() {
   const query = keyword.trim();
   const filters = city || query || category || sort !== "popular";
   const active = filters || savedOnly || price !== 0;
-  const all = usePlaces();
-  const filtered = usePlaces({ city, keyword: query, category, sort: sort === "duration" || sort === "popular" ? undefined : sort }, !!filters);
-  const { data: results, error, isPending } = filters ? filtered : all;
-  const cities = [...new Set(all.data?.map(p => p.city))];
-  const selected = results?.filter(p => prices[price].matches(p.ticket_price) &&
-    (!savedOnly || saved.data?.some(s => s.id === p.id)));
-  const places = sort === "duration" ? selected?.toSorted((a, b) => a.suggested_duration_minutes - b.suggested_duration_minutes) : selected;
-  const failure = error || (savedOnly && saved.error);
+  const meta = usePlacesMeta();
+  const { cities = [], categories = [] } = meta.data ?? {};
+  const { data: places, error, isPending, hasNextPage, isFetchingNextPage, fetchNextPage } = usePlaces({
+    city, keyword: query, category, sort, price, savedIds: savedOnly ? saved.data?.map(p => p.id) : undefined,
+  }, !savedOnly || !!saved.data);
+  const failure = (!places && error) || (savedOnly && saved.error);
   const loading = isPending || (savedOnly && saved.isPending);
   const cart = data && !viewer;
 
@@ -92,12 +83,13 @@ export default function Page() {
       <label className="relative grid min-w-0">
         <Wallet size={16} className="pointer-events-none absolute top-3.5 left-3 z-10 hidden text-primary lg:block"/>
         <Select aria-label="Mức giá" className="h-11 truncate text-xs lg:pl-9 lg:text-sm" value={price} onChange={e => setPrice(Number(e.target.value))}>
-          {prices.map(({ label }, index) => <option key={label} value={index}>{label}</option>)}
+          {prices.map((label, index) => <option key={label} value={index}>{label}</option>)}
         </Select>
       </label>
       <Button type="submit" className="h-11 px-6">Tìm kiếm</Button>
     </form>
-    {!active && all.data && <FeaturedPlaces places={all.data}/>}
+    {meta.error && <p role="alert">{meta.error.message}</p>}
+    {!active && places && <FeaturedPlaces places={places}/>}
     <div className={cart ? "grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_360px]" : ""}>
       <section aria-labelledby="results" className="min-w-0 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -123,8 +115,12 @@ export default function Page() {
           <div className={`grid gap-4 sm:grid-cols-2 ${cart ? "xl:grid-cols-3" : "lg:grid-cols-3 xl:grid-cols-4"}`}>
             {places.map(place => <PlaceCard key={place.id} place={place} data={data}/>)}
           </div>}
+        {places && error && <p role="alert">{error.message}</p>}
+        {hasNextPage && <Button disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>
+          {isFetchingNextPage ? "Đang tải…" : "Xem thêm địa điểm"}
+        </Button>}
       </section>
-      {cart && <Cart data={data} catalog={all.data}/>}
+      {cart && <Cart data={data} catalog={places}/>}
     </div>
   </div>;
 }
