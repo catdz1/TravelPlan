@@ -65,3 +65,12 @@ test("Chỉ bỏ mã vừa bị từ chối, giữ mã cũ và giữ toàn bộ 
   expect(readPending(key)).toEqual(next);
   expect(afterCreateError({ ...pending, previousRequestIds: [] }, 409, "IDEMPOTENCY_CONFLICT")).toBeUndefined();
 });
+
+test("Đọc bản v1 cũ có thay đổi chưa gửi, chỉ cho phép bỏ hết mã khi khoản gốc đã xóa", () => {
+  const legacy = { ...pending, draft: { ...draft, amount: 120000 } };
+  expect(parsePending(JSON.stringify(legacy))).toEqual(legacy);
+  const detached = { ...legacy, requestId: null, previousRequestIds: [], outcomeUnknown: false };
+  expect(parsePending(JSON.stringify(detached))).toBeUndefined();
+  expect(parsePending(JSON.stringify({ ...detached, sourceDeleted: true }))?.draft.amount).toBe(120000);
+  expect(parsePending(JSON.stringify({ ...legacy, sourceDeleted: true }))).toBeUndefined();
+});

@@ -29,7 +29,19 @@ export function reconcileCreate(entry: PendingCreate, rows: RequestState[]): {
   const states = new Map(rows.map(row => [row.requestId, row]));
   const current = entry.requestId && states.get(entry.requestId);
   const deleted = "Khoản chi trước đã được tạo rồi bị xóa bởi thành viên trong chuyến.";
+  const edited = canonicalExpenseKey(entry.draft) !== entry.canonicalKey;
+  const keepDeleted = () => ({
+    pending: { ...entry, requestId: null, previousRequestIds: [], sourceDeleted: true as const,
+      outcomeUnknown: false, updatedAt: entry.updatedAt + 1 },
+    refresh: true, message: deleted + " Nội dung sửa vẫn được giữ trong bản nháp.",
+  });
   if (current && current.status === "CREATED") {
+    if (edited) {
+      if (current.deleted) return keepDeleted();
+      if (!current.expenseId) return { pending: entry };
+      return { pending: patchDraft(entry, current.expenseId), refresh: true,
+        message: "Khoản chi đã được tạo. Bạn còn thay đổi chưa gửi." };
+    }
     return { refresh: true, message: current.deleted ? deleted : "Khoản chi đã được lưu trên máy chủ." };
   }
   const older = entry.previousRequestIds.map(id => states.get(id));
@@ -41,7 +53,10 @@ export function reconcileCreate(entry: PendingCreate, rows: RequestState[]): {
   const requestId = current && current.status === "SUPERSEDED" ? null : entry.requestId;
   const previousRequestIds = entry.previousRequestIds.filter(id => (states.get(id)?.status ?? "UNKNOWN") === "UNKNOWN");
   const message = older.some(row => row?.deleted) ? deleted : undefined;
-  if (!requestId && !previousRequestIds.length) return { message, refresh: true };
+  if (!requestId && !previousRequestIds.length) {
+    if (message && (edited || !entry.requestId)) return keepDeleted();
+    return { message, refresh: true };
+  }
   if (requestId === entry.requestId && previousRequestIds.length === older.length) return { pending: entry };
   return { pending: { ...entry, requestId, previousRequestIds, updatedAt: entry.updatedAt + 1 }, message };
 }

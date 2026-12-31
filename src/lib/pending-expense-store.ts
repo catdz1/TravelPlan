@@ -11,6 +11,7 @@ const fields = {
     amount: amountSchema, description: z.string().trim().min(1).max(500),
     payer_id: idSchema, status: z.enum(["paid", "pending"]), participant_ids: z.array(idSchema).min(1),
   }),
+  // Khóa của lần gửi gần nhất. Sửa form chỉ cập nhật draft, kể cả với bản ghi v1 cũ.
   canonicalKey: z.string().min(1),
   previousRequestIds: z.array(z.uuid()).max(MAX_PREVIOUS_REQUESTS),
   outcomeUnknown: z.boolean(),
@@ -19,14 +20,16 @@ const fields = {
 
 const record = z.discriminatedUnion("phase", [
   // Khi mã hiện tại bị từ chối, các mã cũ vẫn có thể chưa rõ kết quả.
-  z.object({ ...fields, phase: z.literal("create"), requestId: z.uuid().nullable() }),
+  z.object({ ...fields, phase: z.literal("create"), requestId: z.uuid().nullable(), sourceDeleted: z.literal(true).optional() }),
   z.object({ ...fields, phase: z.literal("patch"), patchTarget: z.object({
     expenseId: idSchema, expectedVersion: z.literal(1),
   }) }),
 ]).refine(value => {
   const ids = value.previousRequestIds;
   if (new Set(ids).size !== ids.length) return false;
-  return value.phase === "patch" || (value.requestId ? !ids.includes(value.requestId) : ids.length > 0);
+  if (value.phase === "patch") return true;
+  if (value.sourceDeleted) return !value.requestId && !ids.length && !value.outcomeUnknown;
+  return value.requestId ? !ids.includes(value.requestId) : ids.length > 0;
 });
 
 export type PendingExpense = z.infer<typeof record>;
