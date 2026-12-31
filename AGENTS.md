@@ -1,23 +1,23 @@
-# AGENTS.md — TravelPlan Frontend
+# AGENTS.md — TravelPlan
 
-Hướng dẫn bắt buộc cho Codex/AI coding agents khi xây dựng ứng dụng **TravelPlan** (6 màn hình Desktop, 100% tiếng Việt).
+Hướng dẫn bắt buộc cho Codex khi **phát triển cục bộ (development only)**. Triển khai production, cấu hình Facebook OAuth, gửi email thật và thiết lập HTTPS/cookie `Secure` nằm ngoài phạm vi. Xem `SECURITY.md`.
 
 ## 1. Tech Stack & Lệnh chuẩn
 
 - **Framework:** Next.js (App Router), TypeScript (`strict: true`), React 19
 - **Styling:** Tailwind CSS v4 (khai báo token trong `src/app/globals.css` bằng `@theme`)
-- **Server-state & Data layer:** `TanStack Query` bọc quanh `src/services/*` (Giai đoạn 1 dùng adapter `localStorage` trả `Promise`, sẵn sàng thay bằng REST API / Route Handlers + PostgreSQL + Prisma ở Giai đoạn 2)
-- **Client UI state:** `Zustand` (chỉ giữ state thuần UI: giỏ địa điểm tạm ở SCR-02, ngày đang chọn, bộ lọc, modal mở/đóng; **không** nhân bản entity dữ liệu vào Zustand)
+- PostgreSQL là nguồn chuẩn. TanStack Query quản lý dữ liệu máy chủ qua `src/services/api.ts` → REST API (Route Handlers) → `src/server/services/` → Prisma.
+- Zustand chỉ giữ trạng thái UI như giỏ địa điểm và ngày đang chọn. Không sao chép dữ liệu máy chủ vào store.
+- Chỉ `src/lib/pending-expense-store.ts` được dùng `localStorage` cho nháp khoản chi theo `userId` + `tripId`. Giữ nguyên giới hạn trong `tests/unit/page-access.test.ts`. Không lưu token phiên tại đây.
 - **Forms & Validation:** `React Hook Form` + `Zod`
 - **Tiện ích UI:** `lucide-react` (outline icons `16px–20px`), `@dnd-kit/core` + `@dnd-kit/sortable` (SCR-01 kéo-thả), `recharts` (SCR-05 Donut), `maplibre-gl` (SCR-01 & SCR-03, **bắt buộc** import qua `next/dynamic(..., { ssr: false })` trong Client Component)
 - **Font:** `Plus Jakarta Sans` qua `next/font/google` (`subsets: ['latin', 'vietnamese']`)
 
-```bash
-npm run dev      # Dev server
-npm run lint     # ESLint
-npm run build    # Production build + kiểm tra SSR/hydration
-npx tsc --noEmit # Kiểm tra kiểu dữ liệu
-```
+Dùng Node.js 22. Chạy `npm ci`, `npm run db:generate` rồi thiết lập DB theo `README.md` trước khi chạy `npm run dev`.
+
+- Kiểm tra như CI bằng `npm run typecheck`, `npm run lint`, `npm test` (Vitest) và `npm run build`.
+- Playwright dùng API mô phỏng. Cài Chromium bằng `npx playwright install --with-deps chromium` trên CI và chạy `npm run test:e2e` sau build.
+- Tích hợp dùng PostgreSQL tạm riêng. Kiểm tra `DATABASE_URL` trỏ đến `travelplan_test` cục bộ trước khi chạy `npx prisma generate`, `npx prisma migrate deploy` và `npm run test:integration`. Không dùng DB phát triển. CI chạy thêm `npm audit --omit=dev --audit-level=high`.
 
 ## 2. Design Tokens (Meridian — hiệu chỉnh từ 6 ảnh Stitch)
 
@@ -47,39 +47,36 @@ Mọi component phải dùng token bên dưới, không hardcode mã màu tùy �
   - Tiền tệ: `Intl.NumberFormat('vi-VN').format(amount) + ' đ'` (ví dụ `12.500.000 đ`).
   - Phần trăm & khoảng cách: dấu phẩy thập phân (`62,5%`, `5,2 km`).
   - Giờ giấc: **24h** (`08:00`, `14:15`) thống nhất trên cả 6 màn (không dùng AM/PM).
-  - Ngày tháng: `DD/MM/YYYY` đầy đủ hoặc `DD/MM` trên pill ngắn. Dữ liệu nội bộ luôn lưu ISO `YYYY-MM-DD`.
-- **`TopNavBar` duy nhất (`src/components/layout/TopNavBar.tsx`):**
-  - Nền `#ffffff`, viền dưới mảnh `#d8dce4`, cố định toàn chiều rộng.
-  - Thứ tự bắt buộc bên phải: `[Search] [Chia sẻ] [Chuông] [?] [Avatar]`.
-  - 5 tab bên trái: `Lịch trình` (`/itinerary`), `Khám phá` (`/explore`), `Tổng quan` (`/overview`), `Ngân sách` (`/budget`), `Chia sẻ` (`/share`).
-  - Tab active **chỉ** dùng gạch chân `#006193` (không đổ nền tint xám).
-  - Ở `/share`, nút `Chia sẻ` trên Header focus vào ô URL / copy liên kết thay vì điều hướng rỗng.
-  - Ở `/explore`, có thể ẩn ô Search nhỏ trên Header nếu muốn tránh trùng với thanh Search lớn trong trang.
+  - Ngày tháng: `DD/MM/YYYY` đầy đủ hoặc `DD/MM` trên pill ngắn. Ngày trong DTO dùng ISO `YYYY-MM-DD`.
+- `src/components/layout/TopNavBar.tsx` dùng `LandingHeader` ở `/` và `WorkspaceNav` cho khu vực đã đăng nhập.
+  - Dùng `tabs` và `workspacePath` trong `src/lib/page-access.ts` cho Lịch trình, Khám phá, Tổng quan, Ngân sách, Chia sẻ tại `/trips/[tripId]/[tab]` hoặc `/workspace/[tab]`. Tab hiện tại có gạch chân màu primary, không tô nền. Trên mobile, các tab nằm trong menu.
+  - Bên phải lần lượt là Chọn chuyến đi, Tạo chuyến đi, Thông báo và Menu tài khoản.
 
 ## 4. Quy tắc Bắt buộc & Lỗi Stitch cần tránh
 
 1. **Single Source of Truth:** Không bao giờ hardcode số tổng. `Tổng điểm đến`, `Tổng chi phí`, `Chi phí/ngày`, `Donut`, `KPI ngân sách`, `Split Cost` và `Bản xem trước SCR-06` đều phải tính động từ dữ liệu gốc qua selector/helper.
 2. **Không lặp icon nút:** Nút tạo mới chỉ gồm 1 icon `Plus` của `lucide-react` + nhãn `"Thêm khoản chi"` / `"Thêm vào lịch trình"` (tuyệt đối không viết `"+ + Thêm"`).
-3. **Thanh tiến trình ngân sách (SCR-05):** Đặt mốc `50%` và `80%` bằng `position: absolute` ở đúng `left: 50%` và `left: 80%` kèm vạch chia mảnh; thanh tô màu `#006193` (<80%), cam (`80%–100%`), đỏ (`>100%`).
-4. **Quy tắc `Split Cost` & `Chờ xác nhận` (SCR-05 / SCR-06):**
-   - Chỉ chia đều cho thành viên có `invite_status === 'accepted'`.
-   - Mọi khoản chi đã ghi nhận đều vào tổng chi & chia tiền; `status: 'pending'` chỉ đánh dấu chứng từ chờ nhóm xác nhận (hiển thị rõ chú thích ngay trên UI).
-   - SCR-06 tách rõ số thành viên đã tham gia và số lời mời đang chờ; mọi dropdown quyền (trừ `owner`) phải có icon `ChevronDown`.
-5. **Xuất file & In ấn Giai đoạn 1 (không cần backend):**
+3. Giữ hai vạch trên thanh ngân sách ở `left: 50%` và `left: 80%` với `position: absolute`. Dùng màu primary dưới 80%, amber từ 80% và danger khi chi vượt ngân sách.
+4. **Chia tiền** (`src/lib/split-cost.ts`, `src/server/services/finance.ts`)
+   - Chỉ tính `paid` vào tổng đã chi, thống kê chi tiêu và công nợ. Giữ `pending` trong nhật ký và CSV với nhãn “Chờ xác nhận”. Trần 2.147.483.647 đ mỗi chuyến áp dụng cho cả hai trạng thái.
+   - Chia đều từng khoản bằng số nguyên VND cho thành viên `accepted` trong `participant_ids`. Phân từng đồng dư theo ID thành viên tăng dần, mỗi người tối đa 1 đ. Người ứng ngoài nhóm chia chịu 0 đ cho khoản đó.
+   - API yêu cầu ít nhất một người chia. Nếu dữ liệu đọc vào có danh sách rỗng, `splitCost` chia cho tất cả thành viên đã tham gia.
+   - Số dư bằng tiền ứng trừ phần chịu. Thanh toán cộng vào số dư người trả và trừ ở người nhận. Cho phép trả một phần trong giới hạn nợ, hoàn tác theo ID giao dịch.
+5. **Xuất file và in ấn**
    - Báo cáo chi tiêu (SCR-05): xuất `.csv` **có UTF-8 BOM (`\uFEFF`)** để mở thẳng Excel không lỗi tiếng Việt.
    - PDF / In lịch trình (SCR-06): dùng template in `@media print` + `window.print()`.
    - Google Calendar (SCR-06): xuất file `.ics` chuẩn RFC 5545 để import vào Google Calendar / Apple Calendar.
-6. **Badge đồng bộ (SCR-06):** Khi chạy localStorage, tooltip/chú thích phải ghi rõ *"Đã lưu tự động trên trình duyệt này"*.
-7. **Hydration & Ảnh:**
-   - Đọc `localStorage` qua guard `typeof window !== 'undefined'` và `useEffect` / `isMounted` (hoặc `QueryClient` client-only) để tránh React hydration mismatch.
-   - Component ảnh phải hỗ trợ fallback nền nhạt + icon khi file trong `public/images/` chưa tồn tại.
-8. **Không đụng ngoài phạm vi:** Không tự ý cài thư viện ngoài danh sách, không refactor module đang chạy tốt, không thêm Auth/OAuth giả.
+6. Máy chủ kiểm tra phiên, thành viên và phạm vi chuyến cho cả bản ghi con. `VIEWER` chỉ xem nội dung, `EDITOR` được sửa lịch trình và ngân sách. `OWNER` còn quản lý thông tin chuyến, thành viên và chia sẻ. Hiển thị riêng lời mời đang chờ và dùng `Select` có `ChevronDown` khi chọn quyền.
+7. PATCH/DELETE `Activity` và `Expense` cần `expectedVersion`. Sắp xếp lại cần `expectedDayVersion`. Tạo hoạt động đơn hoặc hàng loạt không yêu cầu phiên bản ngày, chỉ tăng `TripDay.version` một lần khi thực sự thêm.
+8. Để tránh ghi trùng, giữ `requestId` và nội dung gốc khi thử lại. `trip_requests` dùng khóa `(userId, requestId)`. `activity_requests` (đơn và hàng loạt), `expense_requests` và `settlement_requests` dùng `(userId, tripId, requestId)`. Đối chiếu `payloadHash` gốc trong giao dịch. Trả 409 khi dùng lại mã với nội dung khác hoặc bản ghi đã bị xóa.
+9. Giữ lần render đầu khớp HTML máy chủ. Khi thiếu ảnh trong `public/images/`, hiển thị nền nhạt và biểu tượng dự phòng.
+10. Không tự ý cài thư viện ngoài danh sách, không refactor module đang chạy tốt, không thêm Auth/OAuth giả.
 
 ## 5. Quy trình làm việc cho mỗi task
 
 - Kiểm tra `src/types/travel.ts` và `ARCHITECTURE.md` trước khi tạo service/component mới.
 - Viết hàm logic thuần (tính tổng, split cost, format, export) trong `src/lib/` tách khỏi JSX.
-- Sau mỗi thay đổi: chạy `npx tsc --noEmit`, `npm run lint` và đảm bảo không lỗi console/hydration khi mở route liên quan.
+- Sau mỗi thay đổi, chạy `npm run typecheck`, `npm run lint` và đảm bảo không lỗi console/hydration khi mở route liên quan.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
