@@ -15,6 +15,8 @@ TravelPlan giúp các nhóm bạn lập lịch trình du lịch trên máy tính
 | SCR-05 | Ngân sách | `/trips/[tripId]/budget` | Quản lý khoản chi, biểu đồ vành khuyên Recharts, tối ưu giao dịch chia tiền và xuất `.csv` có UTF-8 BOM. |
 | SCR-06 | Chia sẻ | `/trips/[tripId]/share` | Quản lý thành viên, xem trước lịch trình, xuất `.ics`, in hoặc lưu PDF với `@media print`. |
 
+Khi tab hiển thị, TanStack Query làm mới chi tiết chuyến đang mở mỗi 15 giây và kiểm tra lại dữ liệu cũ khi quay về tab. Việc làm mới tạm dừng khi đang nhập, kéo thả, ghi dữ liệu hoặc chờ xử lý lỗi lưu. Khi mất quyền truy cập hoặc chuyến đã bị xóa, ứng dụng dừng hỏi lại máy chủ. Trên màn Ngân sách, nhãn cạnh tiêu đề phản ánh trạng thái lưu khoản chi và thanh toán.
+
 ## 3. Công nghệ sử dụng
 
 - Next.js 16.5.3 (App Router), React 19.3.1 và TypeScript 5.
@@ -52,8 +54,23 @@ npm run test:e2e   # Khởi động máy chủ và kiểm thử sáu màn hình 
 
 Dùng `npm run test:watch` để tự kiểm tra lại khi sửa mã. Playwright khởi động riêng máy chủ production trên cổng 3000 hoặc cổng trống do `PORT` chỉ định. Bộ kiểm thử dùng khóa tạm, mô phỏng truy vấn phiên và API, không cần PostgreSQL. Bản dựng cần tải phông từ Google Fonts.
 
+### Kiểm thử tích hợp PostgreSQL
+
+Tạo cơ sở dữ liệu trống `travelplan_test` riêng trên PostgreSQL cục bộ. Dùng một terminal mới và thay thông tin kết nối mẫu bằng tài khoản kiểm thử. Kiểm tra tên DB **trước khi chạy migration** vì bộ kiểm thử chỉ kiểm tra URL sau bước này. Không dùng DB phát triển `travelplan`. Kho hiện có 4 migration trong `prisma/migrations`.
+
+```powershell
+$env:DATABASE_URL = "postgresql://tester:password@localhost:5432/travelplan_test"
+npm run db:generate
+npx prisma migrate deploy
+npm run test:integration
+```
+
+Trên Bash, dùng `export DATABASE_URL="postgresql://tester:password@localhost:5432/travelplan_test"` rồi chạy ba lệnh tương tự. Bộ kiểm thử chỉ nhận `localhost`, `127.0.0.1` hoặc `[::1]` với đúng tên DB, không có tham số truy vấn hoặc fragment. Các ca tự tạo và dọn dữ liệu thử, không cần chạy seed.
+
+### GitHub Actions
+
 Workflow [TravelPlan CI](.github/workflows/ci.yml) chạy khi đẩy mã lên `main`, mở hoặc cập nhật yêu cầu hợp nhất vào `main`, hoặc kích hoạt thủ công.
 
 - **quality** kiểm tra kiểu, lint, chạy Vitest và dựng ứng dụng.
 - **e2e** chỉ chạy sau khi `quality` đạt. Job dựng lại trên máy riêng để tránh chuyển thư mục `.next` giữa hai máy. Cả hai bước dựng đều ghi thời gian thực tế vào nhật ký. Khi có lỗi, GitHub lưu báo cáo Playwright và kết quả kiểm thử trong 7 ngày.
-- **audit** chạy song song với `quality` để kiểm tra các gói dùng khi chạy ứng dụng. Cảnh báo từ job này không chặn hợp nhất.
+- **integration** chạy song song với `quality` trên PostgreSQL `postgres:16-alpine`. Job đợi `pg_isready`, chạy `npm ci`, `npx prisma generate`, `npx prisma migrate deploy`, `npm run test:integration` và kết thúc bằng bước `npm audit --omit=dev --audit-level=high`.

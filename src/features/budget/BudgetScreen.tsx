@@ -12,6 +12,7 @@ import { Allocation } from "@/features/budget/Allocation";
 import { Settlement } from "@/features/budget/Settlement";
 import { Journal } from "@/features/budget/Journal";
 import { ExpenseDialog } from "@/features/budget/ExpenseDialog";
+import { useBudgetStatus } from "@/components/layout/Workspace";
 import { useTripState } from "@/hooks/useTripState";
 import { acceptedMembers, budgetKpi, isPaid } from "@/lib/selectors";
 import { formatDate } from "@/lib/format";
@@ -20,6 +21,7 @@ import type { Expense } from "@/types/travel";
 
 export default function Page() {
   const { data, base, viewer, owner } = useTripState();
+  const status = useBudgetStatus();
   const [editTrip, setEditTrip] = useState(false);
   const [editing, setEditing] = useState<Expense | "new" | null>(null);
   if (!data) return <Loading />;
@@ -34,7 +36,11 @@ export default function Page() {
         </Link>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <h1 className="text-2xl font-bold sm:text-[26px]">Ngân sách chuyến đi</h1>
-          <Badge tone="success">Đã lưu trên máy chủ</Badge>
+          <span role="status">
+            <Badge tone={status === "failed" ? "error" : status === "saving" ? "info" : "success"}>
+              {status === "saving" ? "Đang lưu..." : status === "failed" ? "Lưu thất bại" : "Đã lưu trên máy chủ"}
+            </Badge>
+          </span>
         </div>
         <p className="text-[13px] text-muted">{members.length} thành viên đã tham gia · {formatDate(trip.start_date)} – {formatDate(trip.end_date)}</p>
       </div>

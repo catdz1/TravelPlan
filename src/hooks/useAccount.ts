@@ -1,5 +1,6 @@
 "use client";
 
+import { tripKeys } from "@/lib/trip-queries";
 import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -9,7 +10,7 @@ import type { Place } from "@/types/travel";
 export function useTrips(enabled = true) {
   const { user } = useAuth();
   return useQuery({
-    queryKey: ["trips", user?.id], enabled: !!user && enabled, staleTime: 30000, retry: false,
+    queryKey: tripKeys.trips(user?.id), enabled: !!user && enabled, staleTime: 30000, retry: false,
     queryFn: () => api<TripList>("trips"),
   });
 }
@@ -22,11 +23,11 @@ export function useRememberTrip(tripId?: string) {
   const { mutate } = useMutation({
     scope: { id: "visit-" + userId },
     mutationFn: (id: string) => api("trips/" + encodeURIComponent(id) + "/visit", "PUT"),
-    onError: () => client.invalidateQueries({ queryKey: ["trips", userId] }),
+    onError: () => client.invalidateQueries({ queryKey: tripKeys.trips(userId) }),
   });
   useEffect(() => {
     if (!userId || !tripId) return;
-    const key = ["trips", userId];
+    const key = tripKeys.trips(userId);
     const data = client.getQueryData<TripList>(key);
     if (!data || data.lastTripId === tripId) return;
     client.setQueryData<TripList>(key, { ...data, lastTripId: tripId });

@@ -1,3 +1,4 @@
+import { usePlaces } from "@/hooks/usePlaces";
 import { useWorkspace } from "@/components/layout/Workspace";
 import Link from "next/link";
 import { useState } from "react";
@@ -36,9 +37,10 @@ function Suggestion({ place, add }: { place: Place; add: (place: Place) => void 
   </div>;
 }
 
-export function Suggestions({ disabled, places, add, create }: {
-  disabled: boolean; places: Place[]; add: (place: Place) => void; create: () => void;
+export function Suggestions({ disabled, add, create }: {
+  disabled: boolean; add: (place: Place) => void; create: () => void;
 }) {
+  const { data: places = [], isPending, error } = usePlaces();
   const [city, setCity] = useState("");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<ExpenseCategory>();
@@ -69,7 +71,7 @@ export function Suggestions({ disabled, places, add, create }: {
     </div>
     <div className="max-h-96 min-h-0 space-y-2 overflow-y-auto p-2.5 lg:max-h-none lg:flex-1">
       {results.map(place => <Suggestion key={place.id} place={place} add={add} />)}
-      {!results.length && <p className="p-4 text-center text-sm leading-6 text-muted">
+      {isPending ? <p>Đang tải địa điểm…</p> : error ? <p role="alert">{error.message}</p> : !results.length && <p className="p-4 text-center text-sm leading-6 text-muted">
         Không tìm thấy địa điểm. Chọn “Hoạt động tự tạo” để thêm hoạt động của riêng bạn.
       </p>}
     </div>

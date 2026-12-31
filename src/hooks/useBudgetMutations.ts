@@ -21,13 +21,13 @@ export function useBudgetMutations() {
   return {
     addExpense: useTravelMutation(async (input: Input & { requestId: string }) => {
       await api(base + "/expenses", "POST", { ...expenseBody(input), requestId: input.requestId });
-    }),
+    }, "budget", "always"),
     updateExpense: useTravelMutation(async (args: { id: string; expectedVersion: number; patch: Partial<Input> }) => {
       await api(base + "/expenses/" + args.id, "PATCH", { ...expenseBody(args.patch), expectedVersion: args.expectedVersion });
-    }),
+    }, "budget", "always"),
     removeExpense: useTravelMutation(async (snapshot: Pick<Expense, "id" | "version">) => {
       await deleteVersioned(base + "/expenses", snapshot);
-    }),
+    }, "budget", "always"),
     toggleSettlement: useTravelMutation(async (t: SplitCostResult["transactions"][number]) => {
       if (t.is_settled) await api(base + "/settlements/" + t.settlement_id, "DELETE");
       else {
@@ -37,6 +37,6 @@ export function useBudgetMutations() {
           fromMemberId: t.from_member_id, toMemberId: t.to_member_id, amount: amount.data,
         });
       }
-    }),
+    }, "budget", "always"),
   };
 }

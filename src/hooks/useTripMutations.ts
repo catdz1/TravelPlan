@@ -70,12 +70,12 @@ export function useTripMutations() {
     removeChecklistItem: (key: string) => send("/checklist/" + key, "DELETE"),
   };
   return {
-    updateTrip: useTravelMutation(service.updateTrip),
-    addActivityToDay: useTravelMutation(service.addActivityToDay, undefined, "always"),
-    updateActivity: useTravelMutation(service.updateActivity, undefined, "always"),
-    removeActivity: useTravelMutation(service.removeActivity, undefined, "always"),
-    reorderDayActivities: useTravelMutation(service.reorderDayActivities, undefined, "always"),
-    addPlacesBatchToDay: useTravelMutation(service.addPlacesBatchToDay),
+    updateTrip: useTravelMutation(service.updateTrip, "settings"),
+    addActivityToDay: useTravelMutation(service.addActivityToDay, "activity", "always"),
+    updateActivity: useTravelMutation(service.updateActivity, "activity", "always"),
+    removeActivity: useTravelMutation(service.removeActivity, "activity", "always"),
+    reorderDayActivities: useTravelMutation(service.reorderDayActivities, "activity", "always"),
+    addPlacesBatchToDay: useTravelMutation(service.addPlacesBatchToDay, "activity"),
     addNote: useTravelMutation(service.addNote),
     updateNote: useTravelMutation(service.updateNote),
     removeNote: useTravelMutation(service.removeNote),

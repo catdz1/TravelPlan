@@ -1,3 +1,5 @@
+import { useAuth } from "@/components/providers/AuthProvider";
+import { tripKeys } from "@/lib/trip-queries";
 import { useState } from "react";
 import { Trash2 } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -8,12 +10,14 @@ import { Button } from "@/components/ui/Button";
 
 export function DeleteTrip({ id }: { id: string }) {
   const [open, show] = useState(false);
+  const { user } = useAuth();
   const client = useQueryClient();
   const router = useRouter();
   const remove = useMutation({
     mutationFn: () => api("trips/" + id, "DELETE"),
     onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: ["trips"] });
+      client.removeQueries({ queryKey: tripKeys.trip(user?.id, id) });
+      await client.invalidateQueries({ queryKey: tripKeys.trips(user?.id) });
       router.replace("/workspace/itinerary");
     },
   });

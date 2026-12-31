@@ -3,6 +3,7 @@
 import { Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { refreshTrip, tripKeys } from "@/lib/trip-queries";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { RequireUser } from "@/components/layout/RequireUser";
 import { Card } from "@/components/ui/Card";
@@ -17,13 +18,13 @@ function Inbox() {
   const client = useQueryClient();
   const router = useRouter();
   const list = useQuery({
-    queryKey: ["invitations", user?.id], enabled: !!user?.emailVerifiedAt, staleTime: 0, refetchOnWindowFocus: true, retry: false,
+    queryKey: tripKeys.invitations(user?.id), enabled: !!user?.emailVerifiedAt, staleTime: 0, refetchOnWindowFocus: true, retry: false,
     queryFn: () => api<Invite[]>("invitations"),
   });
   const reply = useMutation({
     mutationFn: (action: string) => api<{ tripId: string }>("invitations/" + action, "POST", action === "accept" ? { token } : {}),
     onSuccess: async ({ tripId }, action) => {
-      await Promise.all(["trips", "invitations"].map(key => client.invalidateQueries({ queryKey: [key] })));
+      await refreshTrip(client, user?.id, tripId, "members");
       if (!action.endsWith("/decline")) router.replace("/trips/" + tripId + "/itinerary");
     },
   });

@@ -21,7 +21,7 @@ export function placeDto(p: Row): Place & { slug: string } {
 }
 
 export async function places(url: URL) {
-  const { q, city, category, sort, slug } = catalogQuery.parse(Object.fromEntries(url.searchParams));
+  const { q, city, category, sort, slug, page, limit } = catalogQuery.parse(Object.fromEntries(url.searchParams));
   const codes = Object.keys(labels) as (keyof typeof labels)[];
   const code = codes.find(c => c === category || labels[c] === category);
   if (category && !code) throw new AuthError(400, "Danh mục không hợp lệ.");
@@ -32,8 +32,9 @@ export async function places(url: URL) {
       OR: q ? [{ name: search }, { city: search }, { fullAddress: search },
         { category: { in: codes.filter(c => labels[c].toLowerCase().includes(q.toLowerCase())) } }] : undefined,
     },
-    orderBy: sort === "rating" ? { rating: "desc" } : sort === "price" ? { ticketPrice: "asc" } :
-      sort === "duration" ? { suggestedDurationMinutes: "asc" } : sort === "name" ? { name: "asc" } : { reviewCount: "desc" },
+    skip: (page - 1) * limit, take: limit,
+    orderBy: [sort === "rating" ? { rating: "desc" } : sort === "price" ? { ticketPrice: "asc" } :
+      sort === "duration" ? { suggestedDurationMinutes: "asc" } : sort === "name" ? { name: "asc" } : { reviewCount: "desc" }, { id: "asc" }],
   });
   return rows.map(placeDto);
 }

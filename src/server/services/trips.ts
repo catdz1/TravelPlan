@@ -50,19 +50,19 @@ export async function listTrips(user: { id: string; email: string | null; emailV
 export async function tripDetail(member: TripMember, tx?: Tx) {
   const db = tx ?? getDb();
   const { tripId, role, userId } = member;
-  const [t, places] = await Promise.all([
-    db.trip.findUnique({
-      where: { id: tripId, isTemplate: false, members: { some: { userId, role } } },
-      include: {
-        days: { orderBy: { dayNumber: "asc" }, include: { activities: { orderBy: { orderIndex: "asc" } } } },
-        members: { orderBy: [{ joinedAt: "asc" }, { id: "asc" }], include: { user: { select: { name: true, avatarUrl: true, email: true } } } },
-        checklist: { orderBy: { createdAt: "asc" } }, notes: { orderBy: { createdAt: "asc" } },
-        expenses: { orderBy: [{ createdAt: "asc" }, { id: "asc" }], include: { participants: true } },
-        settlements: { orderBy: [{ settledAt: "desc" }, { id: "asc" }] },
-      },
-    }), tx ? [] : db.place.findMany(),
-  ]);
+  const t = await db.trip.findUnique({
+    where: { id: tripId, isTemplate: false, members: { some: { userId, role } } },
+    include: {
+      days: { orderBy: { dayNumber: "asc" }, include: { activities: { orderBy: { orderIndex: "asc" } } } },
+      members: { orderBy: [{ joinedAt: "asc" }, { id: "asc" }], include: { user: { select: { name: true, avatarUrl: true, email: true } } } },
+      checklist: { orderBy: { createdAt: "asc" } }, notes: { orderBy: { createdAt: "asc" } },
+      expenses: { orderBy: [{ createdAt: "asc" }, { id: "asc" }], include: { participants: true } },
+      settlements: { orderBy: [{ settledAt: "desc" }, { id: "asc" }] },
+    },
+  });
   if (!t) throw missing();
+  const placeIds = new Set(t.days.flatMap(d => d.activities.flatMap(a => a.placeId ? [a.placeId] : [])));
+  const places = !tx && placeIds.size ? await db.place.findMany({ where: { id: { in: [...placeIds] } } }) : [];
   return {
     version: 2, role, trip: {
       ...tripDto(t), share_url: role === "OWNER" && t.shareAccess === "PUBLIC" && t.shareToken
@@ -137,14 +137,19 @@ export async function editTrip(tx: Tx, t: Trip, input: unknown) {
   const endDate = patch.endDate ?? isoDay(t.endDate);
   patchTrip.parse({ startDate, endDate });
   const tripId = t.id;
-  if (patch.startDate || patch.endDate) {
+  if (startDate !== isoDay(t.startDate) || endDate !== isoDay(t.endDate)) {
     const count = dayCount(startDate, endDate);
-    const excess = { tripId, dayNumber: { gt: count } };
-    if (await tx.tripDay.count({ where: { ...excess, activities: { some: {} } } })) {
-      throw new AuthError(400, "Ngày bị cắt còn hoạt động. Hãy chuyển hoặc xóa hoạt động trước khi rút ngắn chuyến đi.");
+    const previousCount = dayCount(isoDay(t.startDate), isoDay(t.endDate));
+    if (count < previousCount) {
+      const excess = { tripId, dayNumber: { gt: count } };
+      if (await tx.tripDay.count({ where: { ...excess, activities: { some: {} } } })) {
+        throw new AuthError(400, "Ngày bị cắt còn hoạt động. Hãy chuyển hoặc xóa hoạt động trước khi rút ngắn chuyến đi.");
+      }
+      await tx.tripDay.deleteMany({ where: excess });
     }
-    await tx.tripDay.deleteMany({ where: excess });
-    for (let dayNumber = 1; dayNumber <= count; dayNumber++) {
+    // Khi ngày đi giữ nguyên, chỉ cần tạo thêm các ngày ở cuối.
+    const first = startDate === isoDay(t.startDate) ? previousCount + 1 : 1;
+    for (let dayNumber = first; dayNumber <= count; dayNumber++) {
       const date = dbDate(shiftDay(startDate, dayNumber - 1));
       await tx.tripDay.upsert({
         where: { tripId_dayNumber: { tripId, dayNumber } }, update: { date },

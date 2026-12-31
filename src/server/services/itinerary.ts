@@ -1,3 +1,4 @@
+import { orderDiff } from "@/lib/order-diff";
 import { bumpDay, requireVersion } from "./version";
 import { createHash } from "node:crypto";
 import type { TripMember, Trip } from "@/generated/prisma/client";
@@ -12,18 +13,18 @@ async function checkPlace(tx: Tx, id?: string | null) {
   if (id && !await tx.place.count({ where: { id } })) throw missing();
 }
 
-async function setOrder(tx: Tx, tripId: string, dayId: string, ids: string[]) {
-  for (const [i, id] of ids.entries()) {
-    await tx.activity.update({ where: { id, dayId, day: { tripId } }, data: { orderIndex: i + 1 } });
+async function setOrder(tx: Tx, tripId: string, dayId: string,
+  current: { id: string; orderIndex: number }[], ids: string[]) {
+  for (const { id, orderIndex } of orderDiff(current, ids)) {
+    await tx.activity.update({ where: { id, dayId, day: { tripId } }, data: { orderIndex } });
   }
-  return { ok: true };
 }
 
 async function closeGap(tx: Tx, tripId: string, dayId: string) {
   const remaining = await tx.activity.findMany({
-    where: { dayId, day: { tripId } }, orderBy: { orderIndex: "asc" }, select: { id: true },
+    where: { dayId, day: { tripId } }, orderBy: { orderIndex: "asc" }, select: { id: true, orderIndex: true },
   });
-  await setOrder(tx, tripId, dayId, remaining.map(a => a.id));
+  await setOrder(tx, tripId, dayId, remaining, remaining.map(a => a.id));
   return bumpDay(tx, tripId, dayId);
 }
 
@@ -78,7 +79,7 @@ export async function activities(tx: Tx, trip: Trip, action: string, input: unkn
     if (ids.length !== items.length || items.some(a => !ids.includes(a.id))) {
       throw new AuthError(400, "Cần gửi đủ hoạt động của đúng ngày đã chọn.");
     }
-    await setOrder(tx, tripId, dayId, ids);
+    await setOrder(tx, tripId, dayId, items, ids);
     return { ok: true, dayVersion };
   }
   if (action === "batch") return addPlaces(tx, tripId, dayId, items, input);

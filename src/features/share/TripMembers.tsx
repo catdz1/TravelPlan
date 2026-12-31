@@ -1,3 +1,4 @@
+import { refreshTrip, tripKeys } from "@/lib/trip-queries";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -65,7 +66,7 @@ export function TripMembers({ data }: { data: TravelState }) {
   const [remove, setRemove] = useState<Member>();
   const path = "trips/" + id + "/";
   const invites = useQuery({
-    queryKey: ["invitations", user?.id, id], enabled: owner, staleTime: 0, refetchOnWindowFocus: true, retry: false,
+    queryKey: [...tripKeys.invitations(user?.id), id], enabled: owner, staleTime: 0, refetchOnWindowFocus: true, retry: false,
     queryFn: () => api<(Invite & { id: string; status: string })[]>(path + "invitations"),
   });
   const pending = invites.data?.filter(i => i.status === "PENDING");
@@ -74,15 +75,16 @@ export function TripMembers({ data }: { data: TravelState }) {
     resolver: zodResolver(invitationSchema), defaultValues: { role: "VIEWER", email: "" },
   });
   const action = useMutation({
+    mutationKey: [...tripKeys.writes(user?.id, id), "members"], gcTime: 0,
     mutationFn: (a: Action) => api(path + a.path, a.method, a.body),
     onSuccess: async (_, a) => {
       if (a.method === "POST") reset();
       if (a.leave) {
-        client.removeQueries({ queryKey: ["workspace", user?.id, id] });
+        client.removeQueries({ queryKey: tripKeys.trip(user?.id, data.trip.id) });
         router.replace("/workspace/itinerary");
-        await client.invalidateQueries({ queryKey: ["trips"] });
+        await client.invalidateQueries({ queryKey: tripKeys.trips(user?.id) });
       } else {
-        await Promise.all(["workspace", "invitations", "trips"].map(key => client.invalidateQueries({ queryKey: [key] })));
+        await refreshTrip(client, user?.id, data.trip.id, "members");
       }
     },
   });

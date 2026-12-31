@@ -36,7 +36,7 @@ export default function Page() {
   const filters = city || query || category || sort !== "popular";
   const active = filters || savedOnly || price !== 0;
   const all = usePlaces();
-  const filtered = usePlaces({ city, keyword: query, category, sort: sort === "duration" ? undefined : sort }, !!filters);
+  const filtered = usePlaces({ city, keyword: query, category, sort: sort === "duration" || sort === "popular" ? undefined : sort }, !!filters);
   const { data: results, error, isPending } = filters ? filtered : all;
   const cities = [...new Set(all.data?.map(p => p.city))];
   const selected = results?.filter(p => prices[price].matches(p.ticket_price) &&
@@ -124,7 +124,7 @@ export default function Page() {
             {places.map(place => <PlaceCard key={place.id} place={place} data={data}/>)}
           </div>}
       </section>
-      {cart && <Cart data={data}/>}
+      {cart && <Cart data={data} catalog={all.data}/>}
     </div>
   </div>;
 }
