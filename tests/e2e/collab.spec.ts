@@ -948,3 +948,46 @@ for (const mode of ["mất phản hồi", "IDEMPOTENCY_CONFLICT", "SETTLEMENT_DE
     expect(settlements).toHaveLength(1);
   });
 }
+
+test("Phục hồi POST khoản chi giữ mã cũ và chỉ gửi lại khi xác nhận", async ({ page }) => {
+  const { path, read, save, posts, dialog } = await lostCreate(page, false);
+  const sent: { requestId: string; previousRequestIds: string[] }[] = [];
+  let rotations = 0;
+  await page.route("**/api/auth/refresh", r => {
+    rotations++;
+    return r.fulfill({ json: { ok: true } });
+  });
+  await page.route(path + "/expenses", r => {
+    sent.push(r.request().postDataJSON());
+    return sent.length === 1 ? r.fulfill({ status: 401, json: {} }) : r.fulfill({ json: { id: "e", version: 1 } });
+  });
+  await save.click();
+  await expect(dialog.getByRole("alert")).toContainText("xác nhận gửi lại");
+  expect(rotations).toBe(1);
+  expect(sent).toHaveLength(1);
+  expect(await read()).toMatchObject({ requestId: posts[0], previousRequestIds: [], outcomeUnknown: true });
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  expect(sent).toHaveLength(2);
+  expect(sent[1]).toEqual(sent[0]);
+  expect(sent[0].requestId).toBe(posts[0]);
+});
+
+test("Phục hồi bị từ chối 401 chuyển sang đăng nhập và giữ nháp khoản chi", async ({ page }) => {
+  const { path, read, save, posts } = await lostCreate(page, false);
+  const draft = await read();
+  let rotations = 0;
+  await page.route(path + "/expenses", r => r.fulfill({ status: 401, json: {} }));
+  await page.route("**/api/auth/me", r => r.fulfill({ json: { user: null } }));
+  await page.route("**/api/auth/refresh", async r => {
+    rotations++;
+    await page.context().clearCookies();
+    return r.fulfill({ status: 401, json: {} });
+  });
+  await save.click();
+  await expect(page).toHaveURL(/\/login\?next=/);
+  await expect(page.getByText("Ngân sách chuyến đi")).toHaveCount(0);
+  await expect(page.getByLabel("Menu tài khoản")).toHaveCount(0);
+  expect(rotations).toBe(1);
+  expect(await read()).toMatchObject({ requestId: posts[0], draft: draft.draft });
+});

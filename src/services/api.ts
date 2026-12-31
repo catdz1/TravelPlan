@@ -1,3 +1,4 @@
+import { expireSession, recoverSession, sessionStamp } from "./session";
 import type { listTrips } from "@/server/services/trips";
 
 export type TripList = Awaited<ReturnType<typeof listTrips>>;
@@ -11,11 +12,36 @@ export class ApiError extends Error {
 }
 
 export async function api<T>(path: string, method = "GET", data?: unknown, signal?: AbortSignal): Promise<T> {
-  const response = await fetch("/api/" + path, {
+  const stamp = sessionStamp();
+  const protectedPath = !path.startsWith("auth/") && !path.startsWith("public/");
+  const read = method === "GET" || method === "HEAD";
+  const request = () => fetch("/api/" + path, {
     method, signal, cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
   });
+  let response = await request();
+  if (protectedPath && response.status === 401) {
+    signal?.throwIfAborted();
+    const outcome = await recoverSession(stamp);
+    const details = (await response.json().catch(() => null)) ?? {};
+    if (outcome === "transient") {
+      throw new ApiError(503, "Chưa thể làm mới phiên. Hãy thử lại trước khi đăng nhập lại.", details);
+    }
+    if (outcome !== "ok" || stamp.identity !== sessionStamp().identity)
+      throw new ApiError(401, "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.", details);
+    if (!read) throw new ApiError(401, "Phiên đã được làm mới. Vui lòng xác nhận gửi lại.", details);
+    signal?.throwIfAborted();
+    const renewed = sessionStamp();
+    response = await request();
+    if (response.status === 401) expireSession(renewed);
+  }
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    throw new ApiError(response.status, error?.message || "Không thể tải dữ liệu.", error ?? {});
+  }
+  if (method === "HEAD" || response.status === 204) return undefined as T;
   const value = await response.json();
-  if (!response.ok) throw new ApiError(response.status, value.message || "Không thể tải dữ liệu.", value);
+  if (protectedPath && stamp.identity !== sessionStamp().identity)
+    throw new ApiError(401, "Phiên đăng nhập đã thay đổi.");
   return value;
 }
 

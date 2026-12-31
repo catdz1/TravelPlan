@@ -662,6 +662,8 @@ for (const status of [403, 404]) test("Ngừng đồng bộ sau HTTP " + status,
   await setup(page, true);
   await page.route("**/api/trips", r => r.fulfill({ json: { trips, lastTripId: "latest" } }));
   let reads = 0;
+  let refreshes = 0;
+  await page.route("**/api/auth/refresh", r => { refreshes++; return r.fulfill({ json: { ok: true } }); });
   await page.route("**/api/trips/latest", r => ++reads === 1
     ? r.fulfill({ json: { ...SEED_DATA, role: "VIEWER", trip: { ...SEED_DATA.trip, id: "latest" } } })
     : r.fulfill({ status, json: { message: "Không còn quyền truy cập" } }));
@@ -672,6 +674,12 @@ for (const status of [403, 404]) test("Ngừng đồng bộ sau HTTP " + status,
   await page.clock.fastForward(45000);
   await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
   expect(reads).toBe(2);
+  expect(refreshes).toBe(0);
+  await expect(page.getByRole("heading", { name: "Ngân sách chuyến đi" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: status === 403 ? /không còn quyền/ : /Không tìm thấy/ })).toBeVisible();
+  await page.getByRole("button", { name: "Về danh sách chuyến đi" }).click();
+  await expect(page.locator("#trip-picker")).toBeVisible();
+  await expect(page.locator("#trip-picker a[href*='/latest/']")).toHaveCount(0);
 });
 
 test("Giỏ lấy địa điểm ở hai trang danh mục và thêm cùng lúc khi chuyến chưa có địa điểm", async ({ page }) => {
@@ -863,6 +871,8 @@ test("Planner đổi ngày sau khi mất phản hồi, không báo đã lưu khi
 const overviewPath = "**/api/trips/latest";
 async function packingPage(page: Page, role = "EDITOR") {
   await setup(page, true);
+  // Không để PUT /visit tạm dừng polling ngay khi đồng hồ kiểm thử nhảy 16 giây.
+  await page.route("**/api/trips", r => r.fulfill({ json: { trips, lastTripId: "latest" } }));
   const data = {
     ...SEED_DATA, role, activities: [], trip: { ...SEED_DATA.trip, id: "latest" },
     notes: [{ ...SEED_DATA.notes[0], content: "Ban đầu" }],
@@ -1040,4 +1050,122 @@ test("Polling Tổng quan tự cập nhật dòng sạch và giữ tên vật d�
   await reload.click();
   await expect(title).toHaveValue("Áo mưa");
   await expect(page.getByRole("checkbox", { name: "Áo mưa" })).toBeChecked();
+});
+
+test("Phục hồi GET trước 60 giây, tiếp tục polling và giữ nháp checklist", async ({ page }) => {
+  await page.clock.install();
+  const { data, title, note } = await packingPage(page);
+  let reads = 0;
+  let refreshes = 0;
+  await page.route("**/api/auth/refresh", r => {
+    refreshes++;
+    return r.fulfill({ json: { ok: true } });
+  });
+  await page.route(overviewPath, r => ++reads === 1 ? r.fulfill({ status: 401, json: {} }) : r.fulfill({ json: data }));
+  await title.fill("Chưa lưu");
+  await page.getByRole("button", { name: "Xóa Áo", exact: true }).focus();
+  data.notes[0].version++;
+  data.notes[0].content = "Đã kết nối";
+  data.checklist[0].version++;
+  data.checklist[0].label = "Áo mới";
+  await page.clock.fastForward(16000);
+  await expect(note).toHaveValue("Đã kết nối");
+  await expect(title).toHaveValue("Chưa lưu");
+  await expect(page.getByText(/chỉnh sửa trên máy chủ/)).toBeVisible();
+  expect({ reads, refreshes }).toEqual({ reads: 2, refreshes: 1 });
+  await page.clock.fastForward(16000);
+  await expect.poll(() => reads).toBe(3);
+  expect(refreshes).toBe(1);
+});
+
+test("Phục hồi danh sách và chi tiết đồng thời chỉ refresh một lần", async ({ page }) => {
+  await setup(page, true);
+  let refreshes = 0;
+  const counts = [0, 0];
+  let release!: () => void;
+  const both = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/api/auth/refresh", r => {
+    refreshes++;
+    return r.fulfill({ json: { ok: true } });
+  });
+  for (const [i, path] of ["**/api/trips", overviewPath].entries()) {
+    await page.route(path, async r => {
+      if (++counts[i] > 1) return r.fallback();
+      if (counts.every(Boolean)) release();
+      await both;
+      return r.fulfill({ status: 401, json: {} });
+    });
+  }
+  await page.goto("/trips/latest/overview");
+  await expect(page.getByRole("heading", { name: "Ghi chú chuyến đi" })).toBeVisible();
+  await expect.poll(() => counts).toEqual([2, 2]);
+  expect(refreshes).toBe(1);
+});
+
+for (const mode of ["503", "offline", "refresh"]) {
+  test("Phục hồi lỗi tạm thời " + mode + " giữ dữ liệu cũ và cho thử lại", async ({ page }) => {
+    await page.clock.install();
+    const { data, note } = await packingPage(page);
+    let fails = true;
+    let refreshes = 0;
+    await page.route("**/api/auth/refresh", r => {
+      refreshes++;
+      return r.fulfill({ status: 503, json: {} });
+    });
+    await page.route(overviewPath, r => !fails ? r.fulfill({ json: data }) : mode === "offline" ?
+      r.abort("connectionreset") : r.fulfill({ status: mode === "503" ? 503 : 401, json: {} }));
+    await page.clock.fastForward(16000);
+    const retry = page.getByRole("button", { name: "Thử lại", exact: true });
+    await expect(retry).toBeVisible();
+    await expect(note).toHaveValue("Ban đầu");
+    await expect(page.getByLabel("Menu tài khoản")).toBeVisible();
+    expect(refreshes).toBe(mode === "refresh" ? 1 : 0);
+    data.notes[0].content = "Đã kết nối";
+    data.notes[0].version++;
+    fails = false;
+    await retry.click();
+    await expect(note).toHaveValue("Đã kết nối");
+    await expect(retry).toHaveCount(0);
+  });
+}
+
+test("Phục hồi PATCH ghi chú cần người dùng xác nhận gửi lại", async ({ page }) => {
+  const { data, note } = await packingPage(page);
+  const writes: object[] = [];
+  let refreshes = 0;
+  await page.route("**/api/auth/refresh", r => {
+    refreshes++;
+    return r.fulfill({ json: { ok: true } });
+  });
+  await page.route(overviewPath + "/notes/" + data.notes[0].id, r => {
+    writes.push(r.request().postDataJSON());
+    if (writes.length === 1) return r.fulfill({ status: 401, json: {} });
+    data.notes[0].content = "Nháp";
+    data.notes[0].version++;
+    return r.fulfill({ json: data.notes[0] });
+  });
+  await note.fill("Nháp");
+  const retry = page.getByRole("button", { name: "Thử lưu lại" });
+  await expect(retry).toBeVisible();
+  await expect(note).toHaveValue("Nháp");
+  expect(writes).toEqual([{ content: "Nháp", expectedVersion: 1 }]);
+  expect(refreshes).toBe(1);
+  await retry.click();
+  await expect.poll(() => writes.length).toBe(2);
+  expect(writes[1]).toEqual(writes[0]);
+  await expect(retry).toHaveCount(0);
+});
+
+test("Phục hồi kiểm tra phiên 503 giữ workspace, không chuyển sang đăng nhập", async ({ page }) => {
+  await page.clock.install();
+  const { note } = await packingPage(page);
+  let fail = true;
+  await page.route("**/api/auth/me", r => fail ? r.fulfill({ status: 503, json: {} }) : r.fulfill({ json: { user } }));
+  await page.clock.fastForward(61000);
+  await expect(page.getByText("Chưa thể kiểm tra phiên đăng nhập.")).toBeVisible();
+  await expect(note).toHaveValue("Ban đầu");
+  fail = false;
+  await page.getByRole("button", { name: "Thử lại", exact: true }).click();
+  await expect(page.getByText("Chưa thể kiểm tra phiên đăng nhập.")).toHaveCount(0);
+  await expect(note).toHaveValue("Ban đầu");
 });

@@ -34,6 +34,11 @@ export function canSync(busy: boolean, error: unknown) {
   return !busy && !terminalError(error) && !(error instanceof ApiError && error.status === 409);
 }
 
+// Một lần ghi bị từ chối vẫn cần người dùng gửi lại, nhưng không khóa đọc sau khi làm mới phiên.
+export function blocksSyncAfterWrite(error: unknown) {
+  return error instanceof ApiError && [403, 404, 409].includes(error.status);
+}
+
 export function budgetStatus(statuses: MutationStatus[]) {
   if (statuses.includes("pending")) return "saving";
   return statuses.includes("error") ? "failed" : "saved";

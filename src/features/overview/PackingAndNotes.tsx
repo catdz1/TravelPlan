@@ -74,7 +74,7 @@ function EditableRow({ row, server, index, change, write, reload }: {
         : status === 404 ? "Đã bị thành viên khác xóa."
         : e instanceof ApiError && status < 500 ? e.message
         : "Mất kết nối hoặc máy chủ chưa phản hồi. Chưa xác nhận được kết quả.";
-      change(current => ({ ...current, busy: undefined, error, retryable: action === "save" && (!status || status >= 500) }));
+      change(current => ({ ...current, busy: undefined, error, retryable: action === "save" && (!status || status === 401 || status >= 500) }));
     } finally {
       running.current = false;
     }

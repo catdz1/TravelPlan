@@ -6,6 +6,7 @@ import { useUiStore } from "@/store/useUiStore";
 import { usePathname, useSearchParams } from "next/navigation";
 
 import Link from "next/link";
+import { terminalError } from "@/lib/trip-queries";
 import { AuthProvider } from "./AuthProvider";
 
 function ToastContainer() {
@@ -30,7 +31,10 @@ function ToastContainer() {
 
 export function QueryProvider({ children }: { children: ReactNode }) {
   const [client] = useState(() => new QueryClient({
-    defaultOptions: { queries: { staleTime: Infinity, refetchOnWindowFocus: false } },
+    defaultOptions: { queries: {
+      retry: (count, error) => !terminalError(error) && count < 3,
+      staleTime: Infinity, refetchOnWindowFocus: false,
+    } },
   }));
   return <QueryClientProvider client={client}>
     <Suspense fallback={<p className="p-10 text-center">Đang tải…</p>}><AuthProvider>{children}</AuthProvider></Suspense>
