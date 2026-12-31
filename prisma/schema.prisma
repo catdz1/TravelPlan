@@ -71,6 +71,7 @@ enum ExpenseStatus {
 }
 
 model User {
+  tripRequests        TripRequest[]
   id                  String              @id @default(cuid())
   name                String
   email               String?             @unique
@@ -148,7 +149,46 @@ model VerificationToken {
   @@map("verification_tokens")
 }
 
+model TripRequest {
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  requestId   String
+  payloadHash String
+  tripId      String?
+  trip        Trip?    @relation(fields: [tripId], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+
+  @@id([userId, requestId])
+  @@index([tripId])
+  @@map("trip_requests")
+}
+
+enum ActivityOperation {
+  SINGLE
+  BATCH
+}
+
+model ActivityRequest {
+  userId      String
+  tripId      String
+  trip        Trip              @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  requestId   String
+  operation   ActivityOperation
+  payloadHash String
+  activityId  String?
+  activity    Activity?         @relation(fields: [activityId], references: [id], onDelete: SetNull)
+  activityIds String[]          @default([])
+  createdAt   DateTime          @default(now())
+
+  @@id([userId, tripId, requestId])
+  @@index([tripId])
+  @@index([activityId])
+  @@map("activity_requests")
+}
+
 model Trip {
+  requests            TripRequest[]
+  activityRequests    ActivityRequest[]
   id                  String             @id @default(cuid())
   slug                String             @unique
   title               String
@@ -233,6 +273,7 @@ model TripDay {
 }
 
 model Activity {
+  requests        ActivityRequest[]
   id              String           @id @default(cuid())
   version         Int                  @default(1)
   dayId           String

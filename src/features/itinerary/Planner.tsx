@@ -58,7 +58,7 @@ export function Planner({ data }: { data: TravelState }) {
   const [dragging, setDragging] = useState("");
   const list = useRef<HTMLDivElement>(null);
   const { addActivityToDay, updateActivity, reorderDayActivities, removeActivity } = useTripMutations();
-  const { save, status, message, retry } = usePlannerSave();
+  const { save, status, message, retry, creating, rejected, dismissed, discardCreate } = usePlannerSave();
   usePlannerPause(!!dragging || status !== "saved" || !!editing || custom);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -74,19 +74,19 @@ export function Planner({ data }: { data: TravelState }) {
 
   function add(place: Place, before?: string) {
     const index = before ? ids.indexOf(before) : -1;
-    const requestId = crypto.randomUUID();
-    save(async versions => {
-      const item = await addActivityToDay.mutateAsync({
-        requestId, beforeActivityId: before,
+    const body = {
+        requestId: crypto.randomUUID(), beforeActivityId: before,
         day_id: day.id, place_id: place.id, title: place.name, category: toActivityCategory(place.expense_category),
         start_time: index >= 0 ? nextTime(items[index - 1]) : time,
         duration_minutes: place.suggested_duration_minutes, note: "",
         cost: place.ticket_price * acceptedMembers(data.members).length,
-      });
+    };
+    save(async versions => {
+      const item = await addActivityToDay.mutateAsync(body);
       versions.set("day:" + day.id, item.dayVersion);
       toast("Đã thêm " + place.name + " vào Ngày " + day.day_number + ".");
       requestAnimationFrame(() => document.getElementById("activity-" + item.id)?.scrollIntoView({ block: "nearest" }));
-    }, true);
+    }, { place, dayId: day.id });
   }
 
   function drop({ active, over }: DragEndEvent) {
@@ -132,17 +132,25 @@ export function Planner({ data }: { data: TravelState }) {
             <div className="flex flex-wrap items-center gap-1.5">
               <h2 className="text-base font-bold">Lịch trình theo ngày</h2>
               {!viewer && <span role="status">
-                <Badge tone={status === "failed" ? "error" : status === "saving" ? "info" : "success"}>
-                  {status === "failed" ? "Lưu thất bại" : status === "saving" ? "Đang lưu..." : "Đã lưu"}
+                <Badge tone={status === "failed" ? "error" : status === "saving" || dismissed ? "info" : "success"}>
+                  {status === "failed" ? "Lưu thất bại" : status === "saving" ? "Đang lưu..." : dismissed ? "Đã ngừng theo dõi" : "Đã lưu"}
                 </Badge>
               </span>}
             </div>
             <input type="search" aria-label="Tìm hoạt động" placeholder="Tìm hoạt động" value={keyword} onChange={e => setKeyword(e.target.value)}
               className="h-9 w-full rounded-lg border border-border bg-canvas px-3 text-[13px] sm:w-32 xl:w-40"/>
           </div>
-          {!viewer && status === "failed" && <div role="alert" className="flex items-center gap-2 text-xs text-danger">
+          {!viewer && status === "failed" && <div role="alert" className="flex flex-wrap items-center gap-2 text-xs text-danger">
             <span className="min-w-0 flex-1 wrap-anywhere">{message}</span>
-            <button className="font-semibold underline" onClick={retry}>Thử lại</button>
+            {creating && !rejected && <span>Chưa rõ kết quả. Thử lại sẽ giữ nguyên ngày và vị trí cũ.</span>}
+            {!rejected && <button className="font-semibold underline" onClick={retry}>Thử lại</button>}
+            {creating && !rejected && creating.dayId !== day.id &&
+              <button className="font-semibold underline" onClick={() => add(creating.place)}>
+                Bỏ theo dõi và thêm vào cuối Ngày {day.day_number}
+              </button>}
+            {creating && <button className="font-semibold underline" onClick={discardCreate}>
+              {rejected ? "Đóng" : "Bỏ theo dõi để tạo yêu cầu mới"}
+            </button>}
             <button className="font-semibold underline" onClick={() => window.location.reload()}>Tải lại</button>
           </div>}
           <div className="flex gap-1 overflow-x-auto rounded-lg bg-surface-low p-1">
@@ -184,14 +192,8 @@ export function Planner({ data }: { data: TravelState }) {
         toast("Đã cập nhật hoạt động.");
       });
     }} close={() => setEditing(undefined)} />}
-    {custom && !viewer && <CustomActivity day={day} time={time} submit={values => {
-      const requestId = crypto.randomUUID();
-      if (save(async versions => {
-        const added = await addActivityToDay.mutateAsync({ ...values, day_id: day.id, place_id: null, requestId });
-        versions.set("day:" + day.id, added.dayVersion);
-        toast("Đã thêm hoạt động tự tạo.");
-      }, true)) setCustom(false);
-    }} close={() => setCustom(false)} />}
+    {custom && !viewer && <CustomActivity day={day} time={time}
+      create={addActivityToDay.mutateAsync} close={() => setCustom(false)} />}
     {deleting && !viewer && <Modal open title="Xóa hoạt động" onClose={() => setDeleting(undefined)}>
       <p>Bạn muốn xóa “{deleting.title}” khỏi Ngày {day.day_number}?</p>
       <div className="mt-6 flex justify-end gap-4">

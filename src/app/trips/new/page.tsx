@@ -1,5 +1,6 @@
 "use client";
 
+import { useCreateRetry } from "@/hooks/useCreateRetry";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -55,12 +56,21 @@ function TripForm({ place }: { place?: Place }) {
   const [cover, title, destination, departure, arrival] = useWatch({
     control, name: ["coverImageUrl", "title", "destination", "startDate", "endDate"],
   });
+  const values = useWatch({ control });
+  const [notice, setNotice] = useState("");
+  const payload = (v: Values) => ({ ...v, place: include ? place?.slug : undefined });
   const create = useMutation({
-    mutationFn: (v: Values) => api<{ id: string }>("trips", "POST", { ...v, place: include ? place?.slug : undefined }),
-    onSuccess: async ({ id }) => {
-      await refreshTrip(client, user?.id, id, "settings");
-      router.replace("/trips/" + id + "/itinerary");
-    },
+    networkMode: "always",
+    mutationFn: (v: ReturnType<typeof payload> & { requestId: string }) =>
+      api<{ id: string }>("trips", "POST", v, AbortSignal.timeout(30000)),
+    onSuccess: ({ id }) => refreshTrip(client, user?.id, id, "settings"),
+  });
+  const retry = useCreateRetry<ReturnType<typeof payload>, { id: string }>(create.mutateAsync, () => {
+    const parsed = tripSchema.safeParse(values);
+    return parsed.success ? payload(parsed.data) : undefined;
+  }, ({ id }, _, unchanged) => {
+    if (unchanged) router.replace("/trips/" + id + "/itinerary");
+    else setNotice("Đã tạo chuyến đi theo yêu cầu cũ. Bản chỉnh sửa hiện tại chưa được gửi.");
   });
 
   function field([key, label, type, placeholder]: typeof tripFields[number] | typeof estimateFields[number]) {
@@ -73,7 +83,7 @@ function TripForm({ place }: { place?: Place }) {
   }
 
   return <form onSubmit={handleSubmit(v => {
-    if (user?.emailVerifiedAt) create.mutate(v);
+    if (user?.emailVerifiedAt) { setNotice(""); return retry.run(payload(v)); }
   })} className="space-y-4" noValidate>
     <VerificationNotice/>
     <div className="grid items-start gap-5 lg:grid-cols-[1.55fr_1fr]">
@@ -127,9 +137,10 @@ function TripForm({ place }: { place?: Place }) {
               </button>)}</div>
           </fieldset>
         </Card>
-        {create.error && <p role="alert" className="text-danger">{create.error.message}</p>}
-        <Button type="submit" className="h-11 w-full" disabled={!user?.emailVerifiedAt || create.isPending}>
-          <Plus size={18}/>{create.isPending ? "Đang tạo chuyến đi…" : "Tạo chuyến đi"}
+        {notice && <p role="status">{notice}</p>}
+        {retry.feedback}
+        <Button type="submit" className="h-11 w-full" disabled={!user?.emailVerifiedAt || retry.busy}>
+          <Plus size={18}/>{retry.busy ? "Đang tạo chuyến đi…" : "Tạo chuyến đi"}
         </Button>
       </div>
     </div>

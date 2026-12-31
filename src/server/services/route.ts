@@ -1,3 +1,4 @@
+import { CreateConflict } from "./create-request";
 import { expense, expenseRequests, settlement, FinanceConflict } from "./finance";
 import { inbox, manageInvites, manageMember } from "./invitations";
 import { publicShare, changeAccess } from "./sharing";
@@ -69,6 +70,7 @@ export function endpoint(route: Route) {
     try {
       return json(await execute(route, request, (await ctx.params) ?? {}));
     } catch (err) {
+      if (err instanceof CreateConflict) return json({ message: err.message, code: err.code }, 409);
       if (err instanceof FinanceConflict) return json({ message: err.message, code: err.code, ...err.details }, 409);
       if (err instanceof AuthError) return json({ message: err.message }, err.status);
       if (err instanceof ZodError || err instanceof SyntaxError) {

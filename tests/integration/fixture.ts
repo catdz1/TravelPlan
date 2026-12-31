@@ -71,7 +71,7 @@ export async function request<T = { id: string }>(
 
 export async function createTrip(owner: Actor) {
   const { id } = await request(owner, "trips", "POST", {}, {
-    title: "Hành trình Huế", destination: "Huế", startDate: "2027-01-01", endDate: "2027-01-03",
+    requestId: randomUUID(), title: "Hành trình Huế", destination: "Huế", startDate: "2027-01-01", endDate: "2027-01-03",
   });
   return id;
 }
@@ -89,7 +89,7 @@ export async function setup() {
   }
   const add = (title: string, fields: object = {}, actor = owner, status = 200) =>
     request(actor, "activities", "POST", { tripId }, {
-      dayId: days[0].id, title, startTime: "09:00", durationMinutes: 45, category: "SIGHTSEEING", ...fields,
+      requestId: randomUUID(), dayId: days[0].id, title, startTime: "09:00", durationMinutes: 45, category: "SIGHTSEEING", ...fields,
     }, status);
   const expense = (amount: number, participantMemberIds: string[], status = "PAID") =>
     request(owner, "expenses", "POST", { tripId }, {

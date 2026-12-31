@@ -29,7 +29,7 @@ export const tripSchema = fields.refine(dates, range);
 const nonempty = (obj: object) => Object.keys(obj).length > 0;
 export const patchTrip = fields.partial().refine(nonempty, "Thiếu nội dung thay đổi.").refine(dates, range);
 export const placeSlug = z.string().max(160).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
-export const createTrip = fields.partial().extend({ place: placeSlug.optional() }).required({ title: true, destination: true, startDate: true, endDate: true })
+export const createTrip = fields.partial().extend({ requestId: z.uuid(), place: placeSlug.optional() }).required({ title: true, destination: true, startDate: true, endDate: true })
   .refine(dates, range);
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Giờ phải có dạng HH:mm.");
 const activity = z.strictObject({
@@ -37,7 +37,8 @@ const activity = z.strictObject({
   durationMinutes: z.int().min(1).max(1440), cost: money.default(0), note: z.string().max(4000).default(""),
   category: z.enum(["ACCOMMODATION", "FOOD", "TRANSPORT", "SIGHTSEEING", "SHOPPING"]),
 });
-export const addActivity = activity.extend({ dayId: idSchema, beforeActivityId: idSchema.optional(), requestId: z.uuid().optional() });
+export const activityFields = activity.extend({ dayId: idSchema });
+export const addActivity = activityFields.extend({ beforeActivityId: idSchema.optional(), requestId: z.uuid() });
 export const expectedVersion = z.int().positive().max(2147483646);
 export const deleteVersion = z.strictObject({ expectedVersion: z.int().positive().max(2147483647) });
 const activityChanges = activity.extend({ cost: money, note: z.string().max(4000) }).partial()
@@ -45,7 +46,7 @@ const activityChanges = activity.extend({ cost: money, note: z.string().max(4000
 export const moveActivity = activityChanges.extend({ dayId: idSchema });
 export const patchActivity = activityChanges.refine(v => Object.keys(v).length > 1, "Chưa có thay đổi.");
 const ids = z.array(idSchema).min(1).max(500).refine(v => new Set(v).size === v.length, "Danh sách bị trùng.");
-export const batch = z.strictObject({ dayId: idSchema, placeIds: ids, startTime: time.optional() });
+export const batch = z.strictObject({ requestId: z.uuid(), dayId: idSchema, placeIds: ids, startTime: time.optional() });
 export const reorder = z.strictObject({ dayId: idSchema, expectedDayVersion: expectedVersion, ids });
 export const noteSchema = z.strictObject({ content: text(4000) });
 export const checklistSchema = z.strictObject({ label: text(250), isChecked: z.boolean().optional() });
