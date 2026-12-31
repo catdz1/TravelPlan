@@ -9,7 +9,8 @@ import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Modal } from "@/components/ui/Modal";
-import { useBudgetMutations, type ExpenseDraft } from "@/hooks/useBudgetMutations";
+import { nextTimestamp, replacePending, type PendingExpense } from "@/lib/pending-expense-store";
+import { useBudgetMutations } from "@/hooks/useBudgetMutations";
 import { useUiStore } from "@/store/useUiStore";
 import { activityCategories, toExpenseCategory } from "@/lib/category-theme";
 import type { Expense, Member } from "@/types/travel";
@@ -18,34 +19,49 @@ const categories = activityCategories.map(toExpenseCategory);
 const schema = z.object({
   date: z.iso.date("Vui lòng chọn ngày."),
   category: z.enum(categories, "Chọn hạng mục."),
-  description: z.string().trim().min(1, "Nhập mô tả khoản chi."),
+  description: z.string().trim().min(1, "Nhập mô tả khoản chi.").max(500, "Mô tả tối đa 500 ký tự."),
   payer_id: z.string().min(1, "Chọn người thanh toán."),
   amount: amountSchema,
   status: z.enum(["paid", "pending"]),
   participant_ids: z.array(z.string()).min(1, "Chọn ít nhất một thành viên."),
 });
 
-export function ExpenseDialog({ draft, remember, expense, date, members, expenses, onClose }: {
-  draft?: ExpenseDraft; remember: (draft?: ExpenseDraft) => void;
+export function ExpenseDialog({ draft, storageKey, expense, date, members, expenses, onClose }: {
+  draft?: PendingExpense; storageKey?: string;
   expense?: Expense; expenses: Expense[]; date: string; members: Member[]; onClose: () => void;
 }) {
   const { addExpense, updateExpense } = useBudgetMutations();
   const sending = useRef(false);
+  const restoring = useRef(!!draft);
   const toast = useUiStore(s => s.toast);
-  const { control, register, handleSubmit, setError, formState: { errors } } = useForm<z.infer<typeof schema>>({
+  const { control, register, getValues, handleSubmit, setError, formState: { errors } } = useForm<z.infer<typeof schema>>({
     resolver: zodResolver(schema),
-    defaultValues: expense ?? draft?.input ?? {
+    defaultValues: expense ?? draft?.draft ?? {
       date, category: categories[0], payer_id: members.find(m => m.is_current_user)?.id ?? members[0]?.id,
       status: "paid", participant_ids: members.map(m => m.id),
     },
   });
+  function keepEdits() {
+    if (!draft || sending.current) return;
+    const values = schema.safeParse(getValues());
+    // Giữ khóa của lần gửi gốc để phân biệt chỉnh sửa với gửi lại cùng nội dung.
+    if (values.success) replacePending(storageKey, draft, {
+      ...draft, draft: values.data, updatedAt: nextTimestamp(draft),
+    });
+  }
+  function discardPatch() {
+    if (draft?.phase !== "patch" || sending.current) return;
+    if (!window.confirm("Bỏ nội dung sửa trên thiết bị này? Khoản chi trên máy chủ sẽ được giữ nguyên. Không thể hoàn tác việc bỏ bản nháp.")) return;
+    if (replacePending(storageKey, draft)) onClose();
+    else toast("Bản nháp đã thay đổi. Vui lòng tải lại.", "error");
+  }
   const onSuccess = () => {
     toast(expense ? "Đã cập nhật khoản chi." : "Đã thêm khoản chi.");
     onClose();
   };
   const close = () => { if (!sending.current) onClose(); };
   return <Modal open title={expense ? "Sửa khoản chi" : "Thêm khoản chi"} onClose={close}>
-    <form noValidate className="space-y-4" onSubmit={event => handleSubmit(patch => {
+    <form noValidate onChange={keepEdits} className="space-y-4" onSubmit={event => handleSubmit(patch => {
       if (sending.current) return;
       const others = expenses.reduce((sum, e) => e.id === expense?.id ? sum : sum + e.amount, 0);
       if (!draft && (!expense || patch.amount > expense.amount) && !withinTripLimit(others, patch.amount)) {
@@ -55,10 +71,12 @@ export function ExpenseDialog({ draft, remember, expense, date, members, expense
       sending.current = true;
       const callbacks = { onSuccess, onSettled: () => { sending.current = false; } };
       if (expense) updateExpense.mutate({ id: expense.id, expectedVersion: expense.version, patch }, callbacks);
-      else addExpense.mutate({ input: patch, draft, remember }, callbacks);
+      else addExpense.mutate({ input: patch, restoring: restoring.current }, callbacks);
     })(event)}>
-      {draft && <p className="text-sm text-amber">{draft.target
-        ? "Lần lưu tiếp theo chỉ sửa khoản chi đã tạo."
+      {draft && <p className="text-sm text-amber">{draft.phase === "patch"
+        ? <>Lần lưu tiếp theo chỉ sửa khoản chi đã tạo.{" "}
+          <button type="button" disabled={addExpense.isPending} onClick={discardPatch} className="font-semibold underline">Bỏ bản nháp</button>
+        </>
         : "Chưa xác nhận được lần gửi trước. Khi lưu, ứng dụng sẽ đối chiếu bản nháp này với máy chủ."}</p>}
       <div className="grid grid-cols-2 gap-4">
         <FormField label="Ngày" error={errors.date?.message}><Input type="date" {...register("date")} /></FormField>

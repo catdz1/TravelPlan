@@ -419,3 +419,49 @@ test("Metadata, trang cuối, bộ lọc và giỏ theo ID độc lập với tr
   expect(suggestions.items).toHaveLength(24);
   expect(suggestions.hasMore).toBe(true);
 });
+
+function lookup(actor: Awaited<ReturnType<typeof account>>, tripId: string, ids: string[], status = 200) {
+  return request<unknown[]>(actor, "expenseRequests", "GET", { tripId }, undefined, status,
+    new URLSearchParams({ ids: ids.join(",") }));
+}
+
+test("Tra cứu sổ yêu cầu theo thứ tự, phân biệt đã tạo, thay thế, chưa nhận và đã xóa", async () => {
+  const { first, second, post, owner, tripId } = await expenseAttempts();
+  const { id } = await post(second);
+  const unknown = randomUUID();
+  const empty = { expenseId: null, expenseVersion: null, deleted: false };
+  expect(await lookup(owner, tripId, [second.requestId, first.requestId, unknown])).toEqual([
+    { requestId: second.requestId, status: "CREATED", expenseId: id, expenseVersion: 1, deleted: false },
+    { requestId: first.requestId, status: "SUPERSEDED", ...empty },
+    { requestId: unknown, status: "UNKNOWN", ...empty },
+  ]);
+  await request(owner, "expenses", "DELETE", { tripId, expenseId: id }, { expectedVersion: 1 });
+  expect(await lookup(owner, tripId, [second.requestId])).toEqual([
+    { requestId: second.requestId, status: "CREATED", ...empty, deleted: true },
+  ]);
+  for (const ids of [[], ["x"], [unknown, unknown], Array.from({ length: 34 }, () => randomUUID())])
+    await lookup(owner, tripId, ids, 400);
+});
+
+test("Sổ yêu cầu cô lập theo thành viên và chuyến, chặn người ngoài", async () => {
+  const { first, post, owner, tripId } = await expenseAttempts();
+  await post(first);
+  const other = await account("Bình");
+  const ids = [first.requestId];
+  await lookup(other, tripId, ids, 403);
+  await db.tripMember.create({ data: { userId: other.id, tripId, role: "EDITOR" } });
+  const hidden = [{ requestId: first.requestId, status: "UNKNOWN", expenseId: null, expenseVersion: null, deleted: false }];
+  expect(await lookup(other, tripId, ids)).toEqual(hidden);
+  expect(await lookup(owner, await createTrip(owner), ids)).toEqual(hidden);
+});
+
+test("Đối chiếu R1 sau khi R2 chuyển sang PATCH trả đúng phiên bản mới", async () => {
+  const { first, second, post, patch, rows, owner, tripId } = await expenseAttempts();
+  const { id } = await post(first);
+  expect(await post(second, 409)).toMatchObject({ code: "PREVIOUS_REQUEST_COMMITTED", expenseId: id });
+  await patch(id, second.amount);
+  expect(await lookup(owner, tripId, [first.requestId])).toEqual([
+    { requestId: first.requestId, status: "CREATED", expenseId: id, expenseVersion: 2, deleted: false },
+  ]);
+  expect(await rows()).toEqual([{ amount: 90002, version: 2 }]);
+});

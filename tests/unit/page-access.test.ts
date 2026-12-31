@@ -15,10 +15,15 @@ test("Điều hướng theo phiên, chỉ giữ đích nội bộ và loại tha
   }
 });
 
-test("Mã ứng dụng không còn kho dữ liệu trình duyệt hay bộ mẫu", () => {
+test("Chỉ bản nháp khoản chi được dùng bộ nhớ trình duyệt, không dùng kho dữ liệu cũ hay bộ mẫu", () => {
   for (const file of readdirSync("src", { recursive: true, encoding: "utf8" })) {
     if (file.startsWith("generated") || !/\.tsx?$/.test(file)) continue;
     const source = readFileSync(join("src", file), "utf8");
-    expect(source, file).not.toMatch(/demo|localStorage|data\/seed|services\/(storage|tripService|shareService|budgetService|placeService)|templateSlug|\/templates\//i);
+    if (file === join("lib", "pending-expense-store.ts")) {
+      expect(source.match(/localStorage[^;\n]*/gi)).toEqual([
+        "localStorage.getItem(key)", "localStorage.removeItem(key)", "localStorage.setItem(key, raw)",
+      ]);
+    } else expect(source, file).not.toMatch(/localStorage/i);
+    expect(source, file).not.toMatch(/demo|data\/seed|services\/(storage|tripService|shareService|budgetService|placeService)|templateSlug|\/templates\//i);
   }
 });

@@ -1,5 +1,11 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
+import { useAuth } from "@/components/providers/AuthProvider";
+import { freshExpenses } from "./usePendingExpense";
+import { patchDraft, reconcileExpensePatch } from "@/lib/expense-retry";
+import { afterCreateError, expenseStorageKey, nextTimestamp, readPending, replacePending,
+  type PendingCreate, type PendingPatch } from "@/lib/pending-expense-store";
 import { amountSchema } from "@/lib/validation/collab";
 import { useTravelMutation, useTripState } from "./useTripState";
 import { canonicalExpenseKey, MAX_PREVIOUS_REQUESTS, type ExpenseInput as Input } from "@/lib/expense-request";
@@ -7,49 +13,79 @@ import { api, ApiError, deleteVersioned } from "@/services/api";
 import { toActivityCategory } from "@/lib/category-theme";
 import type { Expense, SplitCostResult } from "@/types/travel";
 
-export type ExpenseDraft = { input: Input } & (
-  | { target?: undefined; key: string; requestId: string; previousRequestIds: string[] }
-  | { target: string }
-);
+type Submission = { input: Input; restoring: boolean };
+type FetchExpenses = () => Promise<Expense[]>;
 
-type Submission = {
-  input: Input;
-  draft?: ExpenseDraft;
-  remember: (draft: ExpenseDraft | undefined) => void;
-};
+function changedElsewhere() {
+  return new ApiError(409, "Bản nháp đã thay đổi ở cửa sổ khác. Vui lòng tải lại.");
+}
 
-async function submitExpense(base: string, { input, draft, remember }: Submission) {
-  const body = expenseBody(input);
-  let target = draft?.target;
-  if (draft?.target === undefined) {
-    const key = canonicalExpenseKey(input);
-    const retry = draft?.key === key;
-    const requestId = retry ? draft.requestId : crypto.randomUUID();
-    const previousRequestIds = !draft ? [] : retry ? draft.previousRequestIds : [...draft.previousRequestIds, draft.requestId];
-    if (previousRequestIds.length > MAX_PREVIOUS_REQUESTS) {
-      throw new ApiError(409, "Quá nhiều lần gửi chưa xác định kết quả. Hãy tải lại để kiểm tra ngân sách.");
-    }
+async function savePatch(base: string, key: string, entry: PendingPatch, input: Input, fresh: FetchExpenses, retry: boolean) {
+  const { expenseId, expectedVersion } = entry.patchTarget;
+  let pending = entry;
+
+  async function check() {
+    const current = (await fresh()).find(e => e.id === expenseId);
+    const result = reconcileExpensePatch(current, input, expectedVersion);
+    if (result === "deleted") throw new ApiError(409, "Khoản chi đã bị xóa. Bản nháp vẫn được giữ.");
+    if (result === "conflict") throw new ApiError(409, "Có người đã sửa khoản chi trên máy chủ. Hãy tải lại để kiểm tra.");
+    if (result === "resolved") replacePending(key, pending);
+    return result;
+  }
+
+  if (retry) {
+    pending = { ...entry, draft: input, updatedAt: nextTimestamp(entry) };
+    if (!replacePending(key, entry, pending)) throw changedElsewhere();
+    if (await check() === "resolved") return;
+  }
+  // Chỉ thử lại một lần, luôn giữ phiên bản khi tạo.
+  for (let attempt = retry ? 1 : 0; attempt <= 1; attempt++) {
+    const next = { ...pending, canonicalKey: canonicalExpenseKey(input), outcomeUnknown: true, updatedAt: nextTimestamp(pending) };
+    if (!replacePending(key, pending, next)) throw changedElsewhere();
+    pending = next;
     try {
-      await api(base, "POST", { ...body, requestId, previousRequestIds }, AbortSignal.timeout(30_000));
+      await api(base + "/" + encodeURIComponent(expenseId), "PATCH", { ...expenseBody(input), expectedVersion }, AbortSignal.timeout(30_000));
+      replacePending(key, pending);
+      return;
     } catch (error) {
-      if (!(error instanceof ApiError) || error.status >= 500 || error.status === 408) {
-        remember({ input, key, requestId, previousRequestIds });
-        throw error;
-      }
-      if (error.code !== "PREVIOUS_REQUEST_COMMITTED" || error.details.deleted || !error.details.expenseId) {
-        // Lỗi chắc chắn không ghi thêm mã chờ, nhưng không quên các lần mất phản hồi trước đó.
-        if (draft) remember({ ...draft, input });
-        throw error;
-      }
-      target = error.details.expenseId;
+      if (!(error instanceof ApiError) || error.status !== 409) throw error;
+      if (await check() === "resolved") return;
+      if (attempt === 1) throw error;
     }
   }
-  if (target) {
-    // Giữ đích sửa nếu mất phản hồi PATCH. Chỉ sửa phiên bản vừa tạo.
-    remember({ input, target });
-    await api(base + "/" + encodeURIComponent(target), "PATCH", { ...body, expectedVersion: 1 }, AbortSignal.timeout(30_000));
+}
+
+async function submitExpense(base: string, key: string, { input, restoring }: Submission, fresh: FetchExpenses) {
+  const stored = readPending(key);
+  if (!stored && restoring) throw changedElsewhere();
+  if (stored?.phase === "patch") return savePatch(base, key, stored, input, fresh, true);
+
+  const canonicalKey = canonicalExpenseKey(input);
+  const retry = stored?.canonicalKey === canonicalKey && stored.requestId;
+  const requestId = retry || crypto.randomUUID();
+  const previousRequestIds = [...(stored?.previousRequestIds ?? [])];
+  if (stored?.requestId && !retry) previousRequestIds.push(stored.requestId);
+  if (previousRequestIds.length > MAX_PREVIOUS_REQUESTS)
+    throw new ApiError(409, "Quá nhiều lần gửi chưa xác định kết quả. Hãy tải lại để kiểm tra ngân sách.");
+  const pending: PendingCreate = {
+    version: 1, phase: "create", draft: input, canonicalKey, requestId, previousRequestIds,
+    outcomeUnknown: true, updatedAt: nextTimestamp(stored),
+  };
+  if (!replacePending(key, stored, pending)) throw changedElsewhere();
+  try {
+    await api(base, "POST", { ...expenseBody(input), requestId, previousRequestIds }, AbortSignal.timeout(30_000));
+    replacePending(key, pending);
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error;
+    if (error.code === "PREVIOUS_REQUEST_COMMITTED" && !error.details.deleted && error.details.expenseId) {
+      const patch = patchDraft(pending, error.details.expenseId);
+      if (!replacePending(key, pending, patch)) throw changedElsewhere();
+      return savePatch(base, key, patch, input, fresh, false);
+    }
+    const remaining = afterCreateError(pending, error.status, error.code);
+    if (remaining !== pending) replacePending(key, pending, remaining);
+    throw error;
   }
-  remember(undefined);
 }
 
 function expenseBody(input: Partial<Input>) {
@@ -63,8 +99,14 @@ function expenseBody(input: Partial<Input>) {
 export function useBudgetMutations() {
   const { id } = useTripState();
   const base = "trips/" + id;
+  const userId = useAuth().user?.id;
+  const client = useQueryClient();
   return {
-    addExpense: useTravelMutation((submission: Submission) => submitExpense(base + "/expenses", submission), "budget", "always"),
+    addExpense: useTravelMutation(async (submission: Submission) => {
+      const key = expenseStorageKey(userId, id);
+      if (!key || !userId || !id) throw new ApiError(401, "Vui lòng đăng nhập lại.");
+      await submitExpense(base + "/expenses", key, submission, () => freshExpenses(client, userId, id));
+    }, "budget", "always"),
     updateExpense: useTravelMutation(async (args: { id: string; expectedVersion: number; patch: Partial<Input> }) => {
       await api(base + "/expenses/" + args.id, "PATCH", { ...expenseBody(args.patch), expectedVersion: args.expectedVersion });
     }, "budget", "always"),
