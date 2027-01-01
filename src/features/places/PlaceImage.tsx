@@ -1,3 +1,4 @@
+import { placePhotos } from "@/lib/place-photos";
 import { Landmark, Utensils, Mountain, ShoppingBag, FerrisWheel } from "lucide-react";
 import { SafeImage } from "@/components/ui/SafeImage";
 import type { Place } from "@/types/travel";
@@ -7,6 +8,7 @@ const files = new Set(["hoi-an-1", "hoi-an-2", "hoi-an-3", "hoi-an-4", "rung-dua
   "my-khe-1", "my-khe-2", "cau-rong-1", "ba-na-1", "ba-na-2",
   "be-man-1", "mi-quang-1", "ngu-hanh-son-1", "cho-han-1"]
   .map(name => "/images/places/" + name + ".jpg"));
+for (const photo of placePhotos.values()) files.add(photo.path);
 
 export function localPhoto(place: Place) {
   return place.images.find(src => files.has(src));

@@ -1,8 +1,17 @@
+import { statSync } from "node:fs";
+import { join } from "node:path";
+import { INITIAL_PLACES } from "./catalog-data";
 import { z } from "zod";
 import { sourceLink } from "../src/lib/place-info";
 
 const text = z.string().trim().min(1);
 const nonnegative = z.int().min(0);
+const legacyIds = new Set(INITIAL_PLACES.map(p => p.id));
+const localImage = z.string().regex(/^\/images\/places\/[a-z0-9-]+\.(jpg|webp|png)$/, { abort: true }).refine(path => {
+  const file = statSync(join("public", path), { throwIfNoEntry: false });
+  return file?.isFile() && file.size > 0;
+}, { error: "Ảnh địa điểm không tồn tại hoặc rỗng." });
+
 const place = z.object({
   id: text, slug: text.regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/), name: text, city: text, fullAddress: text,
   category: z.enum(["CULTURE", "NATURE", "SHOPPING", "FOOD", "ENTERTAINMENT"]),
@@ -10,10 +19,12 @@ const place = z.object({
   description: text, shortDescription: text, suggestedDuration: text, suggestedDurationMinutes: nonnegative,
   lat: z.number().min(8).max(23.5), lng: z.number().min(102).max(110),
   rating: z.number().min(1).max(5).nullable(), reviewCount: nonnegative.nullable(),
-  ticketPrice: nonnegative.nullable(), openHours: text.nullable(), images: z.array(text),
+  ticketPrice: nonnegative.nullable(), openHours: text.nullable(), images: z.array(localImage),
+  imageAttribution: text.nullish(),
   dataStatus: z.enum(["DEMO", "REFERENCE", "VERIFIED"]), sourceName: text.nullish(),
   sourceUrl: text.refine(value => !!sourceLink(value)).nullish(),
-}).refine(p => p.dataStatus === "DEMO" || !!p.sourceName, "Thiếu tên nguồn.")
+}).refine(p => legacyIds.has(p.id) || !p.images.length || !!p.imageAttribution, "Thiếu nguồn ảnh địa điểm.")
+  .refine(p => p.dataStatus === "DEMO" || !!p.sourceName, "Thiếu tên nguồn.")
   .refine(p => p.dataStatus !== "REFERENCE" || !!p.sourceUrl, "Thiếu liên kết tham khảo.");
 
 const review = z.object({

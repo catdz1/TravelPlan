@@ -3,6 +3,7 @@ import { session } from "../fixtures/session";
 import { SEED_DATA } from "../fixtures/trip";
 import { estimateRoute } from "../../src/lib/geo";
 import { formatDistance } from "../../src/lib/format";
+import { placePhotos } from "../../src/lib/place-photos";
 
 const place = { ...SEED_DATA.places.find(p => p.id === "place-pho-co-hoi-an")!, slug: "pho-co-hoi-an" };
 const user = { id: "u", name: "Hà", email: "me@example.org", emailVerifiedAt: "2026-01-01", avatarUrl: "" };
@@ -44,6 +45,28 @@ async function setup(page: Page, many = false) {
   });
   return errors;
 }
+
+test("Ảnh Commons cục bộ trên thẻ và trang chi tiết", async ({ page }) => {
+  const errors = await setup(page);
+  const slug = "ho-hoan-kiem";
+  const photo = placePhotos.get(slug)!;
+  const lake = { ...place, id: "place-" + slug, slug, city: "Hà Nội", name: "Hồ Hoàn Kiếm",
+    images: [photo.path], imageAttribution: photo.attribution };
+  await page.route("**/api/places?*", r => r.fulfill({ json: { items: [lake], hasMore: false } }));
+  await page.route("**/api/places/" + slug, r => r.fulfill({ json: { place: lake, reviews: [], nearby_places: [] } }));
+  page.on("response", r => {
+    if (r.request().resourceType() === "image" && r.status() === 404) errors.push(r.url());
+  });
+  await page.goto("/workspace/explore");
+  const image = page.locator('img[alt="Hồ Hoàn Kiếm"]:visible').first();
+  await expect(image).toHaveJSProperty("naturalWidth", 800);
+  await expect(image).toHaveJSProperty("complete", true);
+  await page.getByRole("heading", { name: lake.name }).getByRole("link").click();
+  await expect(page.getByRole("link", { name: photo.attribution })).toHaveAttribute("href", photo.source);
+  await expect(image).toHaveJSProperty("naturalWidth", 800);
+  await expect(image).toHaveJSProperty("complete", true);
+  expect(errors).toEqual([]);
+});
 
 async function layout(page: Page) {
   const header = page.getByRole("banner");

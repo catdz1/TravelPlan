@@ -56,6 +56,14 @@ test("Nâng 8 → 9 giữ dữ liệu, khóa ngoại và seed lặp an toàn", a
       expect(await client.review.count()).toBe(5);
       expect(await client.activity.findMany({ include: { place: true } })).toMatchObject([{ place: { id: legacyPlaces[0].id } }]);
     }
+    const { id, images, imageAttribution } = catalog.find(p => p.slug === "ho-hoan-kiem")!;
+    const activity = await client.activity.findFirstOrThrow();
+    await client.activity.update({ where: { id: activity.id }, data: { placeId: id } });
+    await client.place.updateMany({ data: { images: [], imageAttribution: null } });
+    await seedCatalog(client);
+    expect(await client.place.count()).toBe(64);
+    expect(await client.activity.findUniqueOrThrow({ where: { id: activity.id }, include: { place: true } }))
+      .toMatchObject({ placeId: id, place: { id, images, imageAttribution } });
   } finally {
     await client.$disconnect();
     rmSync(dir, { recursive: true, force: true });
@@ -82,6 +90,11 @@ test("Lọc 10 khu vực, phân trang và chỉ chia sẻ trường công khai",
       expect(ids.sort()).toEqual(expected.map(p => p.id).sort());
     }
     const placeId = "place-ho-hoan-kiem";
+    const { images, imageAttribution, slug } = catalog.find(p => p.id === placeId)!;
+    const photo = { id: placeId, images, imageAttribution };
+    const query = new URLSearchParams({ ids: placeId });
+    expect(await request(owner, "places", "GET", {}, undefined, 200, query)).toMatchObject([photo]);
+    expect(await request(owner, "place", "GET", { slugOrId: slug })).toMatchObject({ place: photo });
     await add("Dạo hồ", { placeId, note: "Riêng tư" });
     const { shareToken } = await request<{ shareToken: string }>(owner, "share", "PATCH", { tripId }, { access: "PUBLIC" });
     const result = await request<{ days: { activities: object[] }[] }>(owner, "publicShare", "GET", { shareToken });

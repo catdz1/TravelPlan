@@ -1,3 +1,4 @@
+import { placePhotos } from "../src/lib/place-photos";
 import type { PlaceCategory } from "../src/types/travel";
 
 const categories = {
@@ -10,16 +11,19 @@ type Point = [slug: string, name: string, category: PlaceCategory, lat: number, 
   address: string, description: string, status: "REFERENCE" | "DEMO"];
 
 function area(city: string, source: string, points: Point[]) {
-  return points.map(([slug, name, category, lat, lng, address, description, dataStatus]) => ({
-    id: "place-" + slug, slug, name, city, fullAddress: address + ", " + city, lat, lng,
-    description, shortDescription: description, category: categories[category],
-    expenseCategory: category === "Ẩm thực" ? "FOOD" as const : category === "Mua sắm" ? "SHOPPING" as const : "SIGHTSEEING" as const,
-    dataStatus, sourceName: dataStatus === "REFERENCE" ? "Vietnam Tourism" : null,
-    sourceUrl: dataStatus === "REFERENCE" ? source : null, sourceUpdatedAt: null, imageAttribution: null,
-    rating: null, reviewCount: null, openHours: null, ticketPrice: null,
-    suggestedDuration: "1 giờ", suggestedDurationMinutes: 60,
-    images: [], highlights: [], nearbyPlaceIds: [], distanceFromCenter: "",
-  }));
+  return points.map(([slug, name, category, lat, lng, address, description, dataStatus]) => {
+    const photo = placePhotos.get(slug);
+    return {
+      id: "place-" + slug, slug, name, city, fullAddress: address + ", " + city, lat, lng,
+      description, shortDescription: description, category: categories[category],
+      expenseCategory: category === "Ẩm thực" ? "FOOD" as const : category === "Mua sắm" ? "SHOPPING" as const : "SIGHTSEEING" as const,
+      dataStatus, sourceName: dataStatus === "REFERENCE" ? "Vietnam Tourism" : null,
+      sourceUrl: dataStatus === "REFERENCE" ? source : null, sourceUpdatedAt: null, imageAttribution: photo?.attribution ?? null,
+      rating: null, reviewCount: null, openHours: null, ticketPrice: null,
+      suggestedDuration: "1 giờ", suggestedDurationMinutes: 60,
+      images: photo ? [photo.path] : [], highlights: [], nearbyPlaceIds: [], distanceFromCenter: "",
+    };
+  });
 }
 
 export const vietnamPlaces = [
