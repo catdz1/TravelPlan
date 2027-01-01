@@ -3,7 +3,7 @@ const decimal = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
 
 export const formatCurrency = (n: number) => money.format(n) + " đ";
 export const formatPercent = (n: number) => decimal.format(n) + "%";
-export const formatDistance = (km: number) => decimal.format(km) + " km";
+export const formatDistance = (km: number) => km < 1 ? money.format(Math.round(km * 1000)) + " m" : decimal.format(km) + " km";
 
 export function formatDayTitle(number: number, title: string) {
   const label = "Ngày " + number;

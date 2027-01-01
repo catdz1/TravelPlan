@@ -34,8 +34,12 @@ export default function Page() {
   const cards = [
     { title: "Tổng điểm đến", value: destinations + " điểm đến", icon: Map, color: "bg-blue-soft text-primary",
       detail: activities.length + " hoạt động trong " + days.length + " ngày" },
-    { title: "Tổng quãng đường", value: formatDistance(distance?.distanceKm ?? trip.estimated_distance_km), icon: Route, color: "bg-mint-soft text-mint",
-      detail: distance ? (distance.isEstimated ? "Ước tính từ lịch trình" : "Đường bộ theo lịch trình") : "Khoảng cách tự nhập" },
+    { title: "Tổng quãng đường", value: distance.pending ? "…" : distance.lines.length ? formatDistance(distance.distanceKm) :
+      trip.estimated_distance_km ? formatDistance(trip.estimated_distance_km) : "Chưa đủ điểm", icon: Route, color: "bg-mint-soft text-mint",
+      detail: [distance.lines.length ? [
+        distance.pending ? "" : distance.isEstimated ? "Ước tính từ lịch trình" : "Đường bộ theo lịch trình",
+        distance.description, "Tọa độ tham khảo",
+      ].filter(Boolean).join(" · ") : trip.estimated_distance_km ? "Khoảng cách tự nhập" : "", distance.warning].filter(Boolean).join(" · ") },
     { title: "Chi phí dự kiến", value: formatCurrency(estimatedCost), icon: Wallet, color: "bg-amber-soft text-amber",
       detail: accepted ? formatCurrency(Math.round(estimatedCost / accepted)) + " / người" : "Chưa có thành viên" },
   ];

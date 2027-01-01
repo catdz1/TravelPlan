@@ -1,3 +1,5 @@
+import { haversineKm, validPoint } from "@/lib/geo";
+import { formatDistance } from "@/lib/format";
 import Link from "next/link";
 import { ArrowUpRight, Check, Clock, MapPin, Plus, Star, Ticket } from "lucide-react";
 import { Card } from "@/components/ui/Card";
@@ -49,7 +51,9 @@ export function FeaturedPlaces({ places }: { places: Place[] }) {
   </section>;
 }
 
-export function PlaceCard({ place, data }: { place: Place; data?: TravelState }) {
+export function PlaceCard({ place, data, anchor, onAnchor }: {
+  place: Place; data?: TravelState; anchor?: Pick<Place, "lat" | "lng">; onAnchor?: () => void;
+}) {
   const { placeUrl, viewer } = useWorkspace();
   const { ids, toggle } = useCart();
   const selected = ids.includes(place.id);
@@ -72,6 +76,11 @@ export function PlaceCard({ place, data }: { place: Place; data?: TravelState })
       <h3 className="text-base leading-snug font-bold hover:text-primary">
         <Link href={url} className="line-clamp-2 wrap-anywhere" title={place.name}>{place.name}</Link>
       </h3>
+      {onAnchor && validPoint(place) && <button className="self-start py-1 text-left text-xs font-semibold text-primary hover:underline"
+        onClick={onAnchor} aria-label={"Chọn " + place.name + " làm mốc"}>
+        {anchor && (anchor.lat !== place.lat || anchor.lng !== place.lng)
+          ? formatDistance(haversineKm(anchor, place)) + " · Đổi mốc" : anchor ? "Mốc hiện tại" : "Chọn làm mốc khoảng cách"}
+      </button>}
       {days.length > 0 && <p className="text-xs font-semibold text-mint">Đã có trong Ngày {days.map(d => d.day_number).join(", ")}</p>}
       <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-2 pb-1 text-[13px] text-ink">
         {place.suggested_duration && <span className="flex items-center gap-1.5"><Clock size={15}/>{place.suggested_duration}</span>}

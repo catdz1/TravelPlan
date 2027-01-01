@@ -54,7 +54,9 @@ export const checklistSchema = z.strictObject({ label: text(MAX_CHECKLIST_LENGTH
 export const patchNote = noteSchema.extend({ expectedVersion });
 export const patchItem = checklistSchema.partial().extend({ expectedVersion })
   .refine(v => v.label !== undefined || v.isChecked !== undefined, "Chưa có thay đổi.");
-export const catalogQuery = z.object({
+const priceBound = z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(0).max(MAX_VND));
+const coordinate = z.string().regex(/^-?\d+(?:\.\d+)?$/).transform(Number).pipe(z.number());
+export const catalogQuery = z.strictObject({
   page: z.coerce.number().int().min(1).max(1_000_000).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(24),
   slug: placeSlug.optional(),
@@ -62,7 +64,13 @@ export const catalogQuery = z.object({
   pageInfo: z.literal("1").optional(),
   saved: z.literal("1").optional(),
   expenseCategory: activity.shape.category.optional(),
-  price: z.coerce.number().int().min(0).max(4).optional(),
+  price: z.string().regex(/^[0-5]$/).transform(Number).optional(),
+  minPrice: priceBound.optional(), maxPrice: priceBound.optional(),
+  lat: coordinate.optional(), lng: coordinate.optional(),
   q: z.string().trim().max(150).optional(), city: z.string().trim().max(100).optional(),
-  category: z.string().max(50).optional(), sort: z.enum(["popular", "price", "name", "rating", "duration", ""]).optional(),
-});
+  category: z.string().max(50).optional(), sort: z.enum(["popular", "price", "name", "rating", "duration", "distance", ""]).optional(),
+}).refine(({ price, minPrice, maxPrice }) => (minPrice == null && maxPrice == null) ||
+  (!price && (minPrice ?? 0) <= (maxPrice ?? MAX_VND)), "Khoảng giá không hợp lệ.")
+  .refine(({ sort, lat, lng }) => sort === "distance"
+    ? lat != null && lng != null && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !!(lat || lng)
+    : lat == null && lng == null, "Cần tọa độ mốc hợp lệ khi sắp xếp theo khoảng cách.");

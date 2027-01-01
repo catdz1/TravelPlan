@@ -91,3 +91,47 @@ test("Lọc 10 khu vực, phân trang và chỉ chia sẻ trường công khai",
     await db.place.deleteMany({ where: { id: { in: inserted.map(p => p.id) } } });
   }
 });
+
+test("Tìm không dấu, giá chưa biết, bộ lọc kết hợp và thứ tự phân trang", async () => {
+  const { owner } = await setup();
+  const inserted = await db.place.createManyAndReturn({ data: catalog, skipDuplicates: true, select: { id: true } });
+  type Page = { items: { id: string; ticket_price: number | null }[]; total: number; hasMore: boolean };
+  const get = (params: Record<string, string>, status = 200) => request<Page>(owner, "places", "GET", {},
+    undefined, status, new URLSearchParams({ pageInfo: "1", limit: "50", ...params }));
+  try {
+    for (const [q, ascii] of [["Đà Nẵng", "da nang"], ["Đà Lạt", "Da Lat"], ["Hồ Chí Minh", "ho chi minh"],
+      ["Hội An", "hoi an"], ["Hạ Long", "ha long"], ["Phú Quốc", "phu quoc"], ["Hồ Hoàn Kiếm", "ho hoan kiem"],
+      ["Mì Quảng", "mi quang"], ["Hải sản", "hai san"]]) {
+      const result = await get({ q });
+      expect(result.total).toBeGreaterThan(0);
+      expect(await get({ q: ascii })).toEqual(result);
+    }
+    expect((await get({ city: centralRegion })).total).toBe(10);
+    const free = await get({ price: "1" });
+    expect(free.items.map(p => p.ticket_price)).toEqual([0, 0]);
+    expect((await get({ price: "5" })).total).toBe(54);
+    expect((await get({ maxPrice: "99999" })).total).toBe(5);
+    expect((await get({ city: centralRegion, category: "Thiên nhiên", q: "my khe", price: "1" }))
+      .items.map(p => p.id)).toEqual(["place-my-khe"]);
+    const ref = { sort: "distance", lat: String(catalog[0].lat), lng: String(catalog[0].lng) };
+    expect((await get(ref)).items[0].id).toBe(catalog[0].id);
+    const filters: Record<string, string>[] = [{ sort: "price" }, ref, { price: "5" }];
+    for (const filter of filters) {
+      const ids: string[] = [];
+      const expected = catalog.filter(p => !("price" in filter) || p.ticketPrice === null);
+      for (let i = 0; i < Math.ceil(expected.length / 7); i++) {
+        const page = await get({ ...filter, page: String(i + 1), limit: "7" });
+        expect(page.total).toBe(expected.length);
+        expect(page.hasMore).toBe((i + 1) * 7 < expected.length);
+        ids.push(...page.items.map(p => p.id));
+      }
+      expect(ids.sort()).toEqual(expected.map(p => p.id).sort());
+    }
+    const invalid: Record<string, string>[] = [{ minPrice: "-1" }, { price: "-1" }, { minPrice: "2", maxPrice: "1" },
+      { limit: "51" }, { page: "0" }, { q: "a".repeat(151) }, { ...ref, lat: "NaN" },
+      { ...ref, lng: "181" }, { ...ref, lat: "0", lng: "0" }, { sort: "distance" }];
+    for (const params of invalid) await get(params, 400);
+  } finally {
+    await db.place.deleteMany({ where: { id: { in: inserted.map(p => p.id) } } });
+  }
+});

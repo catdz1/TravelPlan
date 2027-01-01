@@ -14,6 +14,7 @@ async function setup(page: Page, many = false) {
   const errors: string[] = [];
   page.on("pageerror", e => errors.push(e.message));
   page.on("console", msg => { if (msg.type() === "error" || /hydration|did not match/i.test(msg.text())) errors.push(msg.text()); });
+  await page.route("https://router.project-osrm.org/**", r => r.fulfill({ status: 503 }));
   await page.route("https://tiles.openfreemap.org/**", route => route.fulfill({ json: { version: 8, sources: {}, layers: [] } }));
   await page.route("**/api/**", route => {
     const request = route.request();
@@ -757,6 +758,7 @@ test("Danh mục 100 địa điểm tải từng trang theo yêu cầu", async (
   await page.getByLabel("Thành phố", { exact: true }).selectOption("Huế");
   await expect(page.getByRole("heading", { level: 3 })).toHaveText(["Điểm 99"]);
   await page.getByLabel("Thành phố", { exact: true }).selectOption("");
+  await expect(add).toHaveCount(24);
   await page.getByRole("searchbox").fill("Điểm 99");
   await expect.poll(() => requests.at(-1)).toBe("1/24-Điểm 99");
   await expect(page.getByRole("heading", { level: 3 })).toHaveText(["Điểm 99"]);
@@ -1193,4 +1195,80 @@ test("Nguồn địa điểm, nhãn minh họa và ảnh dự phòng", async ({ 
       await expect(source).toHaveAttribute("rel", "noopener noreferrer");
     }
   }
+});
+
+test("Tìm nhanh bỏ phản hồi cũ, hiện đang tải, thử lại và xóa bộ lọc", async ({ page }) => {
+  await setup(page);
+  let fail = true;
+  let release!: () => void;
+  const hold = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/api/places?*", async r => {
+    const q = new URL(r.request().url()).searchParams.get("q");
+    if (q === "da nang") await hold;
+    if (q === "da lat" && fail) {
+      fail = false;
+      return r.fulfill({ status: 503, json: { message: "Tạm mất kết nối" } });
+    }
+    const items = q === "rỗng" ? [] : [{ ...place, name: q === "da lat" ? "Ga Đà Lạt" : "Đà Nẵng" }];
+    return r.fulfill({ json: { items, hasMore: false } });
+  });
+  await page.goto("/workspace/explore");
+  const input = page.getByRole("searchbox");
+  const sent = page.waitForRequest(r => r.url().includes("q=da+nang"));
+  await input.fill("da nang");
+  await sent;
+  await expect(page.getByText("Đang tìm địa điểm…")).toBeVisible();
+  await input.fill("da lat");
+  await expect(page.getByText(/Tạm mất kết nối/)).toBeVisible();
+  await page.getByRole("button", { name: "Thử lại" }).click();
+  const titles = page.getByRole("heading", { level: 3 });
+  await expect(titles).toHaveText(["Ga Đà Lạt"]);
+  release();
+  await expect(titles).toHaveText(["Ga Đà Lạt"]);
+  await input.fill("rỗng");
+  await expect(page.getByText("Không tìm thấy địa điểm phù hợp.")).toBeVisible();
+  await page.getByRole("button", { name: "Xóa bộ lọc" }).click();
+  await expect(input).toHaveValue("");
+});
+
+test("Đổi phương tiện và thứ tự, không nối qua điểm thiếu tọa độ", async ({ page }) => {
+  await setup(page, true);
+  const items = SEED_DATA.activities.slice(0, 3).map(a => ({ ...a }));
+  const path = "**/api/trips/latest";
+  await page.route(path, r => r.fulfill({ json: {
+    ...SEED_DATA, activities: items, role: "EDITOR", trip: { ...SEED_DATA.trip, id: "latest" },
+  } }));
+  await page.route(path + "/activities/reorder", r => {
+    const { ids } = r.request().postDataJSON();
+    for (const a of items) a.order_index = ids.indexOf(a.id) + 1;
+    return r.fulfill({ json: { dayVersion: 2 } });
+  });
+  const urls: string[] = [];
+  const points = items.slice(1).map(a => SEED_DATA.places.find(p => p.id === a.place_id)!);
+  const coordinates = estimateRoute(points).coordinates;
+  await page.route("https://router.project-osrm.org/**", r => {
+    urls.push(r.request().url());
+    return urls.length === 1 ? r.fulfill({ json: { routes: [{ distance: 27900, duration: 2100, geometry: { coordinates } }] } })
+      : r.fulfill({ status: 503 });
+  });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/workspace/itinerary");
+  const planner = page.locator("#planner");
+  const mode = planner.getByLabel("Phương tiện lộ trình");
+  await expect(planner.getByText("27,9 km")).toBeVisible();
+  await expect(planner.getByText("Thiếu tọa độ tại 1 điểm, bỏ qua 1 chặng.")).toBeVisible();
+  expect(urls[0]).toContain(coordinates.join(";"));
+  await mode.selectOption("walking");
+  await expect(planner.getByText(/đường chim bay, 5 km/)).toBeVisible();
+  await expect(planner.getByText("27,9 km")).toHaveCount(0);
+  await expect(planner.getByText(formatDistance(estimateRoute(points, "walking").distanceKm), { exact: true })).toBeVisible();
+  await mode.selectOption("driving");
+  await expect(planner.getByText("27,9 km")).toBeVisible();
+  expect(urls).toHaveLength(1);
+  const cards = planner.getByRole("article");
+  await cards.nth(1).getByRole("button", { name: /^Sắp xếp/ }).dragTo(cards.nth(2), { steps: 15 });
+  await expect(planner.getByText("Ước lượng (Haversine)")).toBeVisible();
+  expect(urls.at(-1)).toContain([...coordinates].reverse().join(";"));
+  await expect(planner.getByRole("button", { name: "Hoạt động tự tạo" })).toBeEnabled();
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(720);
 });

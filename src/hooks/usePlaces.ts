@@ -2,7 +2,7 @@
 
 import { tripKeys } from "@/lib/trip-queries";
 import { useEffect, useState } from "react";
-import { infiniteQueryOptions, useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
+import { type InfiniteData, useQueryClient, infiniteQueryOptions, useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { api } from "@/services/api";
 import type { Place, Review, PlaceCategory } from "@/types/travel";
 
@@ -11,13 +11,15 @@ export interface PlaceFilters {
   keyword?: string;
   category?: PlaceCategory;
   city?: string;
-  sort?: "rating" | "price" | "name" | "popular" | "duration";
+  sort?: "rating" | "price" | "name" | "popular" | "duration" | "distance";
+  lat?: number;
+  lng?: number;
   price?: number;
   savedIds?: string[];
   expenseCategory?: string;
 }
 
-type Page = { items: Place[]; hasMore: boolean; cities?: string[] };
+type Page = { total?: number; items: Place[]; hasMore: boolean; cities?: string[] };
 type Meta = { cities: string[]; categories: PlaceCategory[]; total: number };
 const staleTime = 300_000;
 
@@ -27,7 +29,7 @@ export function placePageOptions(filters: PlaceFilters, tripId?: string) {
   if (keyword) params.set("q", keyword);
   if (savedIds) params.set("saved", "1");
   for (const [key, value] of Object.entries(fields)) {
-    if (value) params.set(key, String(value));
+    if (value || ((key === "lat" || key === "lng") && value === 0)) params.set(key, String(value));
   }
   const path = tripId ? "trips/" + encodeURIComponent(tripId) + "/suggestions" : "places";
   const url = path + "?" + params;
@@ -46,8 +48,24 @@ export function usePlaces(filters: PlaceFilters = {}, enabled = true, tripId?: s
     const timer = setTimeout(() => setKeyword(term), 250);
     return () => clearTimeout(timer);
   }, [term]);
-  const query = useInfiniteQuery({ ...placePageOptions({ ...filters, keyword }, tripId), enabled });
-  return { ...query, data: query.data?.pages.flatMap(p => p.items), cities: query.data?.pages[0].cities ?? [] };
+  const waiting = term !== keyword;
+  const client = useQueryClient();
+  const options = placePageOptions({ ...filters, keyword: term }, tripId);
+  const query = useInfiniteQuery({ ...options, enabled: enabled && !waiting });
+  // Khi rời bộ lọc chỉ giữ trang đầu, không gia hạn tuổi dữ liệu đã lưu.
+  useEffect(() => client.getQueryCache().subscribe(event => {
+    if (event.type !== "observerRemoved") return;
+    const entry = event.query;
+    const [scope, resource, path] = entry.queryKey;
+    if (scope !== "catalog" || resource !== "places" || typeof path !== "string" || !path.includes("pageInfo=1") || entry.getObserversCount()) return;
+    const data = client.getQueryData<InfiniteData<Page>>(entry.queryKey);
+    if (!data || data.pages.length <= 1) return;
+    client.setQueryData(entry.queryKey, {
+      pages: data.pages.slice(0, 1), pageParams: data.pageParams.slice(0, 1),
+    }, { updatedAt: entry.state.dataUpdatedAt });
+  }), [client]);
+  return { ...query, isPending: waiting || query.isPending, total: query.data?.pages[0].total,
+    data: waiting ? undefined : query.data?.pages.flatMap(p => p.items), cities: query.data?.pages[0].cities ?? [] };
 }
 
 export function usePlacesMeta() {

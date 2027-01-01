@@ -15,7 +15,9 @@ test("lộ trình giữ thứ tự hoạt động, bỏ ngày thiếu tọa đ�
   const day = daySummary(first.day_id, [last, missing, first]);
   const single = { items: [last] };
   expect(dailyRoutes([single, { items: [first] }], seed.places)).toEqual([]);
-  expect(dailyRoutes([day, single, day], seed.places)).toEqual([
+  expect(dailyRoutes([day, single, day], seed.places)).toEqual([]);
+  const complete = { items: [last, first] };
+  expect(dailyRoutes([complete, single, complete], seed.places)).toEqual([
     { count: 2, points: [{ lat: a.lat, lng: a.lng }, { lat: b.lat, lng: b.lng }] },
   ]);
 });
