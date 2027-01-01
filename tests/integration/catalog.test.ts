@@ -1,0 +1,93 @@
+import { randomUUID } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "@/generated/prisma/client";
+import { expect, test } from "vitest";
+import { catalog, catalogReviews, legacyPlaces } from "../../prisma/seed-data";
+import { seedCatalog } from "../../prisma/seed-catalog";
+import { centralRegion, regions } from "@/lib/place-info";
+import { db, request, setup } from "./fixture";
+
+test("Nâng 8 → 9 giữ dữ liệu, khóa ngoại và seed lặp an toàn", async () => {
+  // Chạy lịch sử migration thật trong schema riêng của travelplan_test đã được fixture kiểm tra.
+  const namespace = "poi_" + randomUUID().replaceAll("-", "");
+  const dir = mkdtempSync(join(tmpdir(), "tp-migrate-"));
+  const migrations = join(dir, "migrations");
+  const config = join(dir, "prisma.config.mjs");
+  const url = new URL(process.env.DATABASE_URL!);
+  url.searchParams.set("schema", namespace);
+  const client = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }, { schema: namespace }) });
+  const deploy = () => execFileSync(process.execPath, ["node_modules/prisma/build/index.js", "migrate", "deploy", "--config", config],
+    { env: { ...process.env, DATABASE_URL: url.href }, windowsHide: true, stdio: "inherit" });
+  try {
+    const ninth = "20270101090000_place_provenance";
+    cpSync("prisma/migrations", migrations, { recursive: true, filter: path => !path.includes(ninth) });
+    writeFileSync(config, `export default { schema: ${JSON.stringify(resolve("prisma/schema.prisma"))},
+      migrations: { path: ${JSON.stringify(migrations)} }, datasource: { url: process.env.DATABASE_URL } };`);
+    deploy();
+    await client.$transaction(async tx => {
+      // Tên schema chỉ chứa tiền tố cố định và UUID nội bộ.
+      await tx.$executeRawUnsafe("SET LOCAL search_path TO " + namespace);
+      const count = await tx.$queryRaw<{ count: number }[]>`SELECT count(*)::int FROM _prisma_migrations WHERE finished_at IS NOT NULL`;
+      expect(count[0].count).toBe(8);
+      await tx.$executeRaw`INSERT INTO places SELECT * FROM json_populate_recordset(NULL::places, ${JSON.stringify(legacyPlaces)}::json)`;
+      await tx.$executeRaw`INSERT INTO reviews SELECT * FROM json_populate_recordset(NULL::reviews,
+        ${JSON.stringify(catalogReviews.map(r => ({ ...r, createdAt: r.date })))}::json)`;
+    });
+    const date = new Date("2027-01-02");
+    await client.trip.create({ data: {
+      title: "Chuyến cũ", slug: "cu", coverImageUrl: "", startDate: date, endDate: date, destination: "Hội An",
+      departureCity: "Huế", totalBudget: 0, transportMode: "Xe", estimatedDistanceKm: 0,
+      days: { create: { date, dayNumber: 1, title: "Ngày 1", activities: { create: {
+        title: "Đi biển", orderIndex: 1, startTime: "08:00", durationMinutes: 30, category: "SIGHTSEEING", placeId: legacyPlaces[0].id,
+      } } } },
+    } });
+    cpSync(join("prisma/migrations", ninth), join(migrations, ninth), { recursive: true });
+    deploy();
+    expect(await client.place.findMany()).toEqual(expect.arrayContaining(legacyPlaces));
+    expect(await client.place.count()).toBe(10);
+    expect(await client.review.findMany()).toEqual(expect.arrayContaining(catalogReviews.map(r => expect.objectContaining(r))));
+    for (let i = 0; i < 2; i++) {
+      await seedCatalog(client);
+      expect(await client.place.count()).toBe(64);
+      expect(await client.review.count()).toBe(5);
+      expect(await client.activity.findMany({ include: { place: true } })).toMatchObject([{ place: { id: legacyPlaces[0].id } }]);
+    }
+  } finally {
+    await client.$disconnect();
+    rmSync(dir, { recursive: true, force: true });
+    await db.$executeRawUnsafe("DROP SCHEMA IF EXISTS " + namespace + " CASCADE");
+  }
+}, 90000);
+
+test("Lọc 10 khu vực, phân trang và chỉ chia sẻ trường công khai", async () => {
+  const { owner, tripId, add } = await setup();
+  const inserted = await db.place.createManyAndReturn({ data: catalog, skipDuplicates: true, select: { id: true } });
+  try {
+    const meta = await request<{ cities: string[] }>(owner, "placeMeta", "GET", {});
+    const cities = regions(meta.cities);
+    expect(cities).toHaveLength(10);
+    for (const city of cities) {
+      const ids: string[] = [];
+      for (let page = 1; page <= 4; page++) {
+        const query = new URLSearchParams({ city, pageInfo: "1", page: String(page), limit: "3", sort: "rating" });
+        const result = await request<{ items: { id: string }[]; hasMore: boolean }>(owner, "places", "GET", {}, undefined, 200, query);
+        ids.push(...result.items.map(p => p.id));
+        if (!result.hasMore) break;
+      }
+      const expected = city === centralRegion ? legacyPlaces : catalog.filter(p => p.city === city);
+      expect(ids.sort()).toEqual(expected.map(p => p.id).sort());
+    }
+    const placeId = "place-ho-hoan-kiem";
+    await add("Dạo hồ", { placeId, note: "Riêng tư" });
+    const { shareToken } = await request<{ shareToken: string }>(owner, "share", "PATCH", { tripId }, { access: "PUBLIC" });
+    const result = await request<{ days: { activities: object[] }[] }>(owner, "publicShare", "GET", { shareToken });
+    expect(result.days[0].activities).toEqual([{ title: "Dạo hồ", durationMinutes: 45, startTime: "09:00" }]);
+    expect(JSON.stringify(result)).not.toMatch(/placeId|source|imageAttribution|dataStatus|Riêng tư/);
+  } finally {
+    await db.place.deleteMany({ where: { id: { in: inserted.map(p => p.id) } } });
+  }
+});

@@ -1169,3 +1169,28 @@ test("Phục hồi kiểm tra phiên 503 giữ workspace, không chuyển sang �
   await expect(page.getByText("Chưa thể kiểm tra phiên đăng nhập.")).toHaveCount(0);
   await expect(note).toHaveValue("Ban đầu");
 });
+
+test("Nguồn địa điểm, nhãn minh họa và ảnh dự phòng", async ({ page }) => {
+  await setup(page);
+  const detail = { ...place, images: [], rating: null, review_count: null, ticket_price: null, open_hours: null,
+    sourceName: "Nguồn kiểm thử", sourceUrl: "https://example.org/catalog", sourceUpdatedAt: "2026-12-31",
+    imageAttribution: "Tác giả kiểm thử" };
+  for (const [dataStatus, label] of [["REFERENCE", "Tham khảo"], ["VERIFIED", "Đã xác minh"], ["DEMO", "Dữ liệu mẫu"]]) {
+    await page.route("**/api/places/" + place.slug, r => r.fulfill({ json: {
+      place: { ...detail, dataStatus, sourceUrl: dataStatus === "DEMO" ? "javascript:alert(1)" : detail.sourceUrl },
+      reviews: dataStatus === "DEMO" ? [{ ...SEED_DATA.reviews[0], isSample: true }] : [], nearby_places: [],
+    } }), { times: 1 });
+    await page.goto("/places/" + place.slug);
+    await expect(page.getByText(label, { exact: true })).toBeVisible();
+    for (const value of ["Chưa cập nhật giá", "Chưa có dữ liệu", "Chưa có đánh giá", "Chưa có ảnh địa điểm",
+      "Cập nhật 31/12/2026", "Ảnh · Tác giả kiểm thử"]) await expect(page.getByText(value, { exact: true })).toBeVisible();
+    const source = page.getByRole("link", { name: detail.sourceName });
+    if (dataStatus === "DEMO") {
+      await expect(source).toHaveCount(0);
+      await expect(page.getByText("Đánh giá mẫu (minh họa)")).toBeVisible();
+    } else {
+      await expect(source).toHaveAttribute("href", detail.sourceUrl);
+      await expect(source).toHaveAttribute("rel", "noopener noreferrer");
+    }
+  }
+});

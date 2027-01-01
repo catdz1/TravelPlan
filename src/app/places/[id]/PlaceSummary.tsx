@@ -30,7 +30,7 @@ function Details({ id }: { id: string }) {
     <h1 className="text-2xl font-bold">Không tìm thấy địa điểm</h1><NavLink href={base + "/explore"}>Quay lại Khám phá</NavLink>
   </div>;
   return <div key={id} className="mx-auto max-w-7xl space-y-6 p-6">
-    <nav aria-label="Đường dẫn" className="flex items-center gap-2 text-muted">
+    <nav aria-label="Đường dẫn" className="flex flex-wrap items-center gap-2 text-muted">
       <Link href={base + "/explore"} className="hover:text-primary">Khám phá</Link><ChevronRight size={16} />
       {data?.trip.destination ?? place.city}<ChevronRight size={16} /><strong className="text-primary">{place.name}</strong>
     </nav>
@@ -40,7 +40,7 @@ function Details({ id }: { id: string }) {
       {data ? <Booking data={data} place={place} nearby={nearby_places} /> :
         <Card className="sticky top-20 space-y-5 p-5">
           <Favorite id={place.id}/><AddToTrip place={place}/>
-          <h2 className="text-lg font-semibold">Địa điểm lân cận</h2>
+          {nearby_places.length > 0 && <h2 className="text-lg font-semibold">Địa điểm lân cận</h2>}
           {nearby_places.map(p => <Link key={p.id} className="block text-primary" href={"/places/" + (p.slug ?? p.id)}>{p.name}</Link>)}
         </Card>}
     </div>

@@ -34,8 +34,8 @@ export function Booking({ place, data, nearby }: { place: Place; data: TravelSta
   const { addActivityToDay } = useTripMutations();
   const day = useDay(data.days);
   const count = acceptedMembers(data.members).length;
-  const { register, control, handleSubmit, formState: { errors } } = useForm({
-    resolver: zodResolver(schema), defaultValues: { time: "08:00", cost: place.ticket_price * count },
+  const { register, control, handleSubmit, formState: { errors } } = useForm<z.infer<typeof schema>>({
+    resolver: zodResolver(schema), defaultValues: { time: "08:00", cost: place.ticket_price == null ? undefined : place.ticket_price * count },
   });
   const payload = ({ time, cost }: z.infer<typeof schema>) => ({
     day_id: day.id, place_id: place.id, start_time: time, cost, title: place.name,
@@ -73,7 +73,7 @@ export function Booking({ place, data, nearby }: { place: Place; data: TravelSta
         <FormField label="Chi phí dự kiến (đ)" error={errors.cost?.message}>
           <Input type="number" min={0} {...register("cost", { valueAsNumber: true })} />
         </FormField>
-        <p className="text-xs text-muted">Giá vé tham khảo cho {count} thành viên đã tham gia.</p>
+        <p className="text-xs text-muted">{place.ticket_price == null ? "Chưa cập nhật giá. Bạn có thể nhập chi phí dự kiến." : `Giá vé tham khảo cho ${count} thành viên đã tham gia.`}</p>
         {retry.feedback}
         <Button className="w-full py-3!" type="submit" disabled={!day || retry.busy}><Plus size={17} />Thêm vào lịch trình</Button>
       </form></>}
@@ -82,7 +82,7 @@ export function Booking({ place, data, nearby }: { place: Place; data: TravelSta
         <button onClick={share}><Share2 size={16} />Chia sẻ</button>
       </div>
     </Card>
-    <Card className="space-y-4 p-5">
+    {nearby.length > 0 && <Card className="space-y-4 p-5">
       <h2 className="text-lg font-semibold">Địa điểm lân cận</h2>
       {nearby.map(p => <Link key={p.id} href={placeUrl(p.id)} className="flex items-center gap-3 hover:text-primary">
         <PlaceImage place={p} className="size-16 shrink-0 rounded-xl" />
@@ -91,6 +91,6 @@ export function Booking({ place, data, nearby }: { place: Place; data: TravelSta
         </div>
         <ArrowRight size={17} className="ml-auto shrink-0 text-primary" />
       </Link>)}
-    </Card>
+    </Card>}
   </aside>;
 }

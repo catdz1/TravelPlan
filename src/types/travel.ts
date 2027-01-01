@@ -54,7 +54,14 @@ export interface PlaceHighlight {
   icon: string;
 }
 
+import type { PlaceDataStatus } from "@/generated/prisma/enums";
+
 export interface Place {
+  dataStatus?: PlaceDataStatus;
+  sourceName?: string | null;
+  sourceUrl?: string | null;
+  sourceUpdatedAt?: string | null;
+  imageAttribution?: string | null;
   slug?: string;
   id: string;
   name: string;
@@ -62,12 +69,12 @@ export interface Place {
   full_address: string;
   category: PlaceCategory;
   expense_category: ExpenseCategory;
-  rating: number;
-  review_count: number;
-  open_hours: string;
+  rating: number | null;
+  review_count: number | null;
+  open_hours: string | null;
   suggested_duration: string;
   suggested_duration_minutes: number;
-  ticket_price: number;
+  ticket_price: number | null;
   description: string;
   short_description: string;
   highlights: PlaceHighlight[];
@@ -79,6 +86,7 @@ export interface Place {
 }
 
 export interface Review {
+  isSample?: boolean;
   id: string;
   place_id: string;
   user_name: string;

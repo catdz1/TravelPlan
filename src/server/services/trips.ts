@@ -11,7 +11,7 @@ import { appOrigin } from "../env";
 import { getDb } from "../db";
 import { AuthError } from "../auth/guards";
 import type { Tx } from "../auth/session";
-import { placeDto, missing } from "./catalog";
+import { tripPlaceDto, missing } from "./catalog";
 
 const tripDto = (t: Trip): TravelState["trip"] => ({
   id: t.id, slug: t.slug, title: t.title, destination: t.destination, cover_image_url: t.coverImageUrl,
@@ -68,7 +68,7 @@ export async function tripDetail(member: TripMember, tx?: Tx) {
     version: 2, role, trip: {
       ...tripDto(t), share_url: role === "OWNER" && t.shareAccess === "PUBLIC" && t.shareToken
         ? appOrigin() + "/s/" + t.shareToken : "",
-    }, reviews: [], places: places.map(placeDto),
+    }, reviews: [], places: places.map(tripPlaceDto),
     days: t.days.map(d => ({ id: d.id, version: d.version, trip_id: tripId, day_number: d.dayNumber, title: d.title, date: isoDay(d.date) })),
     activities: t.days.flatMap(d => d.activities.map(activityDto)),
     members: t.members.map(m => ({

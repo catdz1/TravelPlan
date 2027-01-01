@@ -50,8 +50,13 @@ test("2. Lời mời thật và quyền OWNER, EDITOR, VIEWER", async ({ page, n
   await api(editor, path + "/checklist", { label: "Áo khoác" });
   await api(editor, path + "/share", { access: "PUBLIC" }, "PATCH", 403);
   await api(editor, path, undefined, "DELETE", 403);
+  await viewer.setViewportSize({ width: 1280, height: 720 });
   await expect(viewer.locator("#planner")).toBeVisible();
   await expect(viewer.getByRole("button", { name: /Hoạt động tự tạo|Thêm vào lịch trình/ })).toHaveCount(0);
+  expect(await viewer.evaluate(() => document.documentElement.scrollHeight)).toBe(720);
+  await viewer.goto("/" + path + "/explore");
+  await expect(viewer.locator("h3").first()).toBeVisible();
+  await expect(viewer.getByRole("button", { name: "Thêm vào lịch trình" })).toHaveCount(0);
   await viewer.goto("/" + path + "/overview");
   await expect(viewer.getByText("Ghi chú nhóm")).toBeVisible();
   await expect(viewer.getByRole("checkbox", { name: "Áo khoác" })).toBeDisabled();
@@ -140,4 +145,43 @@ test("6. GET hết hạn, xoay phiên một lần và giữ nháp ghi chú", asy
   expect(active).toMatchObject([{ id: old.replacedByTokenId, familyId: old.familyId,
     tokenHash: tokenHash((await cookie("tp_refresh_token")).value) }]);
   expect((await cookie("tp_access_token")).value !== expired).toBe(true);
+});
+
+test("7. Khám phá 10 khu vực từ danh mục thật và xem nguồn", async ({ page }) => {
+  const user = credentials();
+  await api(page, "auth/register", { ...user, confirmPassword: user.password });
+  const missing: string[] = [];
+  page.on("response", r => {
+    if (r.request().resourceType() === "image" && r.status() === 404) missing.push(r.url());
+  });
+  await page.goto("/workspace/explore");
+  const select = page.getByLabel("Thành phố", { exact: true });
+  await expect(select.locator("option")).toHaveCount(11);
+  for (const [city, name] of [["Đà Lạt", "Ga Đà Lạt"], ["Phú Quốc", "Bãi Sao"], ["Hà Nội", "Hồ Hoàn Kiếm"]]) {
+    await select.selectOption(city);
+    await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+    const cards = page.locator("section[aria-labelledby=results]");
+    await expect(cards.locator("h3")).toHaveCount(6);
+    await expect(cards.locator("img")).toHaveCount(0);
+    await expect(cards.getByText("Chưa cập nhật giá", { exact: true })).toHaveCount(6);
+    await expect(cards.getByRole("img", { name, exact: true })).toBeVisible();
+  }
+  async function widths() {
+    for (const [width, height] of [[1280,720], [768,900], [390,844]]) {
+      await page.setViewportSize({ width, height });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    }
+  }
+  await widths();
+  await page.getByRole("heading", { name: "Hồ Hoàn Kiếm" }).getByRole("link").click();
+  await expect(page.getByText("Chưa có ảnh địa điểm")).toBeVisible();
+  await expect(page.getByText("Tham khảo", { exact: true }).filter({ visible: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Vietnam Tourism" })).toHaveAttribute("href", /^https:\/\/vietnam\.travel\//);
+  await expect(page.getByText("Chưa có đánh giá", { exact: true }).filter({ visible: true })).toBeVisible();
+  await widths();
+  await page.goto("/places/pho-co-hoi-an");
+  await expect(page.getByText("Dữ liệu mẫu", { exact: true })).toBeVisible();
+  await expect(page.getByText("Đánh giá mẫu (minh họa)")).toHaveCount(3);
+  await widths();
+  expect(missing).toEqual([]);
 });

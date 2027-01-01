@@ -81,7 +81,7 @@ export function Planner({ data }: { data: TravelState }) {
         day_id: day.id, place_id: place.id, title: place.name, category: toActivityCategory(place.expense_category),
         start_time: index >= 0 ? nextTime(items[index - 1]) : time,
         duration_minutes: place.suggested_duration_minutes, note: "",
-        cost: place.ticket_price * acceptedMembers(data.members).length,
+        cost: (place.ticket_price ?? 0) * acceptedMembers(data.members).length,
     };
     save(async versions => {
       const item = await addActivityToDay.mutateAsync(body);

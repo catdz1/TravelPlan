@@ -1,5 +1,6 @@
 "use client";
 
+import { regions } from "@/lib/place-info";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Heart, LayoutGrid, MapPin, RotateCcw, Search, SearchX, Wallet } from "lucide-react";
@@ -77,7 +78,7 @@ export default function Page() {
       <label className="relative grid min-w-0">
         <MapPin size={16} className="pointer-events-none absolute top-3.5 left-3 z-10 hidden text-primary lg:block"/>
         <Select aria-label="Thành phố" className="h-11 truncate lg:pl-9" value={city} onChange={e => setCity(e.target.value)}>
-          <option value="">Mọi thành phố</option>{cities.map(name => <option key={name}>{name}</option>)}
+          <option value="">Mọi khu vực</option>{regions(cities).map(name => <option key={name}>{name}</option>)}
         </Select>
       </label>
       <label className="relative grid min-w-0">
