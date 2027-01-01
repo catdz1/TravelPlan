@@ -12,19 +12,31 @@ import { AuthError } from "../auth/guards";
 
 const labels = { CULTURE: "Văn hóa", FOOD: "Ẩm thực", NATURE: "Thiên nhiên", SHOPPING: "Mua sắm", ENTERTAINMENT: "Giải trí" } as const;
 export const missing = () => new AuthError(404, "Không tìm thấy dữ liệu yêu cầu.");
-export function tripPlaceDto(p: Row): Place & { slug: string } {
+// Mặc định vẫn trả đủ thông tin, kể cả khi xem /places/:slugOrId.
+export const placeSummary = {
+  id: true, slug: true, name: true, city: true, category: true, expenseCategory: true,
+  rating: true, reviewCount: true, suggestedDuration: true, suggestedDurationMinutes: true,
+  ticketPrice: true, images: true, lat: true, lng: true, dataStatus: true, sourceName: true,
+  sourceUrl: true, sourceUpdatedAt: true, imageAttribution: true,
+} satisfies Prisma.PlaceSelect;
+type Summary = Prisma.PlaceGetPayload<{ select: typeof placeSummary }>;
+
+export function tripPlaceDto(p: Row | Summary): Place & { slug: string } {
   return {
     id: p.id, slug: p.slug, name: p.name, city: p.city, category: labels[p.category],
     expense_category: toExpenseCategory(p.expenseCategory.toLowerCase() as ActivityCategory),
-    rating: p.rating, review_count: p.reviewCount, full_address: p.fullAddress, open_hours: p.openHours,
+    rating: p.rating, review_count: p.reviewCount,
     suggested_duration: p.suggestedDuration, suggested_duration_minutes: p.suggestedDurationMinutes,
-    ticket_price: p.ticketPrice, description: p.description, short_description: p.shortDescription,
-    highlights: z.array(z.object({ title: z.string(), desc: z.string(), icon: z.string() })).parse(p.highlights),
-    images: p.images, lat: p.lat, lng: p.lng, distance_from_center: p.distanceFromCenter, nearby_place_ids: p.nearbyPlaceIds,
+    ticket_price: p.ticketPrice, images: p.images, lat: p.lat, lng: p.lng,
+    ...("description" in p && {
+      full_address: p.fullAddress, open_hours: p.openHours, description: p.description, short_description: p.shortDescription,
+      highlights: z.array(z.object({ title: z.string(), desc: z.string(), icon: z.string() })).parse(p.highlights),
+      distance_from_center: p.distanceFromCenter, nearby_place_ids: p.nearbyPlaceIds,
+    }),
   };
 }
 
-export function placeDto(p: Row) {
+export function placeDto(p: Row | Summary) {
   return {
     ...tripPlaceDto(p), dataStatus: p.dataStatus, sourceName: p.sourceName, sourceUrl: sourceLink(p.sourceUrl),
     sourceUpdatedAt: p.sourceUpdatedAt ? isoDay(p.sourceUpdatedAt) : null, imageAttribution: p.imageAttribution,
@@ -40,7 +52,7 @@ export async function placeMeta() {
   };
 }
 
-export async function places(url: URL, userId: string, suggestions = false) {
+export async function places(url: URL, userId: string, suggestions = false, summary = false) {
   const { q, city, category, sort, slug, page, limit, ids, pageInfo, saved, expenseCategory, price, minPrice, maxPrice, lat, lng } = catalogQuery.parse(Object.fromEntries(url.searchParams));
   const codes = Object.keys(labels) as (keyof typeof labels)[];
   const code = codes.find(c => c === category || labels[c] === category);
@@ -63,7 +75,8 @@ export async function places(url: URL, userId: string, suggestions = false) {
   const skip = ids ? 0 : (page - 1) * limit;
   const take = ids?.length ?? limit;
   const term = normalizeSearch(q ?? "");
-  let rows: Row[];
+  const select = summary ? placeSummary : undefined;
+  let rows: Summary[];
   let total: number | undefined;
   if (term || sort === "distance") {
     // Chỉ đọc các trường cần tìm trước khi phân trang, tải DTO đầy đủ cho một trang.
@@ -78,11 +91,11 @@ export async function places(url: URL, userId: string, suggestions = false) {
     }
     total = matches.length;
     const keys = matches.slice(skip, skip + take).map(p => p.id);
-    const records = await db.place.findMany({ where: { id: { in: keys } } });
+    const records = await db.place.findMany({ where: { id: { in: keys } }, select });
     const byId = new Map(records.map(p => [p.id, p]));
     rows = keys.flatMap(id => byId.get(id) ?? []);
   } else {
-    rows = await db.place.findMany({ where, orderBy, skip, take });
+    rows = await db.place.findMany({ where, orderBy, skip, take, select });
     if (paginated) total = await db.place.count({ where });
   }
   if (!paginated) return rows.map(placeDto);

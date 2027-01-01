@@ -1,6 +1,7 @@
+import { QueryClient } from "@tanstack/react-query";
 import { expect, test } from "vitest";
 import { orderDiff } from "@/lib/order-diff";
-import { affectedKeys, budgetStatus, canSync, tripKeys } from "@/lib/trip-queries";
+import { affectedKeys, budgetStatus, canSync, refreshTrip, tripKeys } from "@/lib/trip-queries";
 import { ApiError } from "@/services/api";
 
 test("Chỉ ghi vị trí thay đổi khi đổi đầu cuối hoặc xóa", () => {
@@ -37,4 +38,15 @@ test("Badge ưu tiên thao tác đang ghi và giữ lỗi chưa giải quyết",
   expect(budgetStatus(["pending","error"])).toBe("saving");
   expect(budgetStatus(["success","error"])).toBe("failed");
   expect(budgetStatus(["success"])).toBe("saved");
+});
+
+test("Lưu bản nháp chỉ đánh dấu cũ chi tiết đúng tài khoản và chuyến", async () => {
+  const client = new QueryClient();
+  const keys = [tripKeys.trip("u", "t"), tripKeys.trip("v", "t"), tripKeys.trip("u", "x"),
+    tripKeys.trips("u"), tripKeys.invitations("u"), tripKeys.places("")];
+  keys.forEach(key => client.setQueryData(key, key.join("/")));
+  await refreshTrip(client, "u", "t", "packing");
+  expect(keys.map(key => client.getQueryState(key)?.isInvalidated)).toEqual([true, false, false, false, false, false]);
+  expect(keys.map(key => client.getQueryData(key))).toEqual(keys.map(key => key.join("/")));
+  client.clear();
 });

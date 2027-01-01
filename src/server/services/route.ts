@@ -20,12 +20,13 @@ type Params = Record<string, string>;
 
 async function execute(route: Route, request: Request, params: Params) {
   const { method } = request;
+  const summary = request.headers.get("X-Place-View") === "summary";
   if (method !== "GET") checkOrigin(request);
   if (route === "publicShare") return publicShare(params.shareToken);
   if (route === "places" || route === "place" || route === "placeMeta") {
     const user = await requireAuth();
     if (route === "placeMeta") return catalog.placeMeta();
-    return route === "places" ? catalog.places(new URL(request.url), user.id) : catalog.placeDetail(idSchema.parse(params.slugOrId));
+    return route === "places" ? catalog.places(new URL(request.url), user.id, false, summary) : catalog.placeDetail(idSchema.parse(params.slugOrId));
   }
   for (const value of Object.values(params)) idSchema.parse(value);
   if (route === "inbox" || route === "accept" || route === "decline") {
@@ -44,9 +45,9 @@ async function execute(route: Route, request: Request, params: Params) {
   const { member, user } = await requireTripRole(params.tripId, ownerOnly ? ["OWNER"] :
     method === "GET" || route === "members" || route === "visit" ? ["OWNER", "EDITOR", "VIEWER"] : ["OWNER", "EDITOR"]);
   if (route === "expenseRequests") return expenseRequests(member, new URL(request.url).searchParams);
-  if (route === "suggestions") return catalog.places(new URL(request.url), user.id, true);
+  if (route === "suggestions") return catalog.places(new URL(request.url), user.id, true, summary);
   if (route === "invites") return manageInvites(member, method, method === "POST" ? await readBody(request) : undefined, params.invitationId);
-  if (method === "GET") return trips.tripDetail(member);
+  if (method === "GET") return trips.tripDetail(member, summary);
   const noBody = route === "visit" || (method === "DELETE" && !["activities", "expenses", "notes", "checklist"].includes(route));
   const body = noBody ? undefined : await readBody(request);
   return trips.writeTrip<object>(member, async (tx, trip) => {

@@ -9,7 +9,7 @@ import { canSettle } from "@/lib/split-cost";
 import { AuthError } from "../auth/guards";
 import type { Tx } from "../auth/session";
 import { requireVersion } from "./version";
-import { tripDetail } from "./trips";
+import { settlementState } from "./trips";
 
 export async function expenseRequests({ userId, tripId }: TripMember, params: URLSearchParams) {
   const ids = expenseRequestIds.parse(params.getAll("ids").length === 1 ? params.get("ids") : null);
@@ -168,7 +168,7 @@ export async function settlement(tx: Tx, actor: TripMember, input: unknown, id?:
   }
   const { fromMemberId, toMemberId, amount } = transfer;
   await validateMembers(tx, tripId, [fromMemberId, toMemberId]);
-  const state = await tripDetail(actor, tx);
+  const state = await settlementState(actor, tx);
   if (!canSettle(state, { from_member_id: fromMemberId, to_member_id: toMemberId, amount }, true)) {
     throw new AuthError(409, "Giao dịch đã được thanh toán hoặc không khớp công nợ hiện tại.");
   }

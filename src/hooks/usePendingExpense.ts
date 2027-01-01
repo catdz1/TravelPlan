@@ -14,7 +14,7 @@ import { useTripState } from "./useTripState";
 
 export async function freshExpenses(client: QueryClient, userId: string, tripId: string, signal?: AbortSignal) {
   const queryKey = tripKeys.trip(userId, tripId);
-  const state = await api<TravelState>("trips/" + encodeURIComponent(tripId), "GET", undefined, signal ?? AbortSignal.timeout(30_000));
+  const state = await api<TravelState>("trips/" + encodeURIComponent(tripId), "GET", undefined, signal ?? AbortSignal.timeout(30_000), "summary");
   signal?.throwIfAborted();
   await client.cancelQueries({ queryKey, exact: true });
   signal?.throwIfAborted();

@@ -59,9 +59,9 @@ type Actor = Awaited<ReturnType<typeof account>>;
 
 export async function request<T = { id: string }>(
   actor: Actor, route: Parameters<typeof endpoint>[0], method: string, params: Record<string, string>,
-  data?: object, status: number | number[] = 200, query?: URLSearchParams,
+  data?: object, status: number | number[] = 200, query?: URLSearchParams, headers?: HeadersInit,
 ): Promise<T> {
-  const req = new Request("http://localhost/api/" + route + (query ? "?" + query : ""), { method, body: JSON.stringify(data) });
+  const req = new Request("http://localhost/api/" + route + (query ? "?" + query : ""), { method, headers, body: JSON.stringify(data) });
   const response = await access.run(actor.token, () => endpoint(route)(req, { params: Promise.resolve(params) }));
   const result = await response.json();
   if (Array.isArray(status)) expect(status).toContain(response.status);

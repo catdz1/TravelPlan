@@ -1,6 +1,6 @@
-import type { Place, Review } from "../src/types/travel";
+import type { Place, PlaceDetails, Review } from "../src/types/travel";
 
-export const INITIAL_PLACES: Place[] = [
+export const INITIAL_PLACES: (Place & PlaceDetails)[] = [
   {
     id: 'place-my-khe',
     name: 'Biển Mỹ Khê',

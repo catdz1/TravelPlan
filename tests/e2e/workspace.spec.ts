@@ -967,6 +967,57 @@ async function packingPage(page: Page, role = "EDITOR") {
     checkbox: page.getByRole("checkbox", { name: "Áo", exact: true }), reload: page.getByRole("button", { name: "Tải lại", exact: true }) };
 }
 
+test("Dừng polling chuyến khi ngoại tuyến, đồng bộ lại đúng chuyến khi có mạng", async ({ page }) => {
+  await page.clock.install();
+  const { data, note } = await packingPage(page);
+  let reads = 0;
+  await page.route(overviewPath, r => {
+    reads++;
+    expect(r.request().headers()["x-place-view"]).toBe("summary");
+    return r.fulfill({ json: data });
+  });
+  await page.context().setOffline(true);
+  await expect(page.getByText(/Đang ngoại tuyến/)).toBeVisible();
+  await page.clock.fastForward(32000);
+  expect(reads).toBe(0);
+  data.notes[0].content = "Đã đồng bộ";
+  data.notes[0].version++;
+  await page.context().setOffline(false);
+  await expect(note).toHaveValue("Đã đồng bộ");
+  expect(reads).toBe(1);
+});
+
+test("Hai xung đột 409 độc lập chặn polling tới khi tải lại từng dòng", async ({ page }) => {
+  await page.clock.install();
+  const { data, note, checkbox, reload } = await packingPage(page);
+  const reads: string[] = [];
+  page.on("request", r => {
+    const path = new URL(r.url()).pathname;
+    if (r.method() === "GET" && /^\/api\/(trips|places|favorites)/.test(path)) reads.push(path);
+  });
+  await page.route(overviewPath, r => r.fulfill({ json: data }));
+  await page.route(overviewPath + "/{notes,checklist}/*", r => r.fulfill({ status: 409, json: { message: "Xung đột" } }));
+  await note.fill("Bản nháp");
+  await note.blur();
+  await expect(reload).toHaveCount(1);
+  await checkbox.click();
+  await expect(reload).toHaveCount(2);
+  await page.clock.fastForward(16000);
+  await expect(note).toHaveValue("Bản nháp");
+  expect(reads).toEqual([]);
+  page.once("dialog", d => d.accept());
+  await reload.first().click();
+  await expect(reload).toHaveCount(1);
+  await page.clock.fastForward(16000);
+  expect(reads).toEqual(["/api/trips/latest"]);
+  await reload.click();
+  await expect(reload).toHaveCount(0);
+  // Đợi React chạy cleanup của dòng cuối và đăng ký lại bộ đếm trước khi nhảy giờ.
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  await page.clock.fastForward(16000);
+  await expect.poll(() => reads).toEqual(Array(3).fill("/api/trips/latest"));
+});
+
 test("Ghi chú và vật dụng giữ nháp khi refetch, kể cả khi vật dụng đã bị xóa", async ({ page }) => {
   const { data, note, title, reload } = await packingPage(page);
   const trigger = page.getByPlaceholder("Thêm đồ cần mang...");

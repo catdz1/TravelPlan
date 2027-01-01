@@ -10,6 +10,7 @@ import { catalog, catalogReviews, legacyPlaces } from "../../prisma/seed-data";
 import { seedCatalog } from "../../prisma/seed-catalog";
 import { centralRegion, regions } from "@/lib/place-info";
 import { db, request, setup } from "./fixture";
+import type { Place, TravelState } from "@/types/travel";
 
 test("Nâng 8 → 9 giữ dữ liệu, khóa ngoại và seed lặp an toàn", async () => {
   // Chạy lịch sử migration thật trong schema riêng của travelplan_test đã được fixture kiểm tra.
@@ -74,7 +75,9 @@ test("Nâng 8 → 9 giữ dữ liệu, khóa ngoại và seed lặp an toàn", a
 test("Lọc 10 khu vực, phân trang và chỉ chia sẻ trường công khai", async () => {
   const { owner, tripId, add } = await setup();
   const inserted = await db.place.createManyAndReturn({ data: catalog, skipDuplicates: true, select: { id: true } });
+  const reviews = catalogReviews.filter(r => r.placeId === "place-pho-co-hoi-an").map(r => ({ ...r, id: randomUUID() }));
   try {
+    await db.review.createMany({ data: reviews });
     const meta = await request<{ cities: string[] }>(owner, "placeMeta", "GET", {});
     const cities = regions(meta.cities);
     expect(cities).toHaveLength(10);
@@ -96,11 +99,33 @@ test("Lọc 10 khu vực, phân trang và chỉ chia sẻ trường công khai",
     expect(await request(owner, "places", "GET", {}, undefined, 200, query)).toMatchObject([photo]);
     expect(await request(owner, "place", "GET", { slugOrId: slug })).toMatchObject({ place: photo });
     await add("Dạo hồ", { placeId, note: "Riêng tư" });
+    const headers = { "X-Place-View": "summary" };
+    const page = await request<{ items: Place[]; total: number }>(owner, "places", "GET", {}, undefined, 200,
+      new URLSearchParams({ pageInfo: "1", q: "ho hoan kiem", price: "5" }), headers);
+    expect(page.total).toBeGreaterThan(0);
+    const card = page.items.find(p => p.id === placeId)!;
+    expect(card).toMatchObject({ ...photo, ticket_price: null, dataStatus: "REFERENCE", sourceName: "Vietnam Tourism",
+      sourceUrl: expect.stringContaining("vietnam.travel"), sourceUpdatedAt: null });
+    expect(card).not.toHaveProperty("highlights");
+    expect(card).not.toHaveProperty("description");
+    const compact = await request<TravelState>(owner, "trip", "GET", { tripId }, undefined, 200, undefined, headers);
+    expect(compact.places).toEqual([card]);
+    expect(compact.activities[0].version).toBeGreaterThan(0);
+    expect(compact.days[0].version).toBeGreaterThan(1);
+    const full = await request<TravelState>(owner, "trip", "GET", { tripId });
+    expect(full.places[0].description).toBeTruthy();
+    expect({ ...compact, places: [] }).toEqual({ ...full, places: [] });
+    const detail = await request<{ place: Place; reviews: { isSample: boolean }[] }>(owner, "place", "GET",
+      { slugOrId: "pho-co-hoi-an" }, undefined, 200, undefined, headers);
+    expect(detail.place.description).toBeTruthy();
+    expect(detail.reviews).toHaveLength(3);
+    expect(detail.reviews.every(r => r.isSample)).toBe(true);
     const { shareToken } = await request<{ shareToken: string }>(owner, "share", "PATCH", { tripId }, { access: "PUBLIC" });
     const result = await request<{ days: { activities: object[] }[] }>(owner, "publicShare", "GET", { shareToken });
     expect(result.days[0].activities).toEqual([{ title: "Dạo hồ", durationMinutes: 45, startTime: "09:00" }]);
     expect(JSON.stringify(result)).not.toMatch(/placeId|source|imageAttribution|dataStatus|Riêng tư/);
   } finally {
+    await db.review.deleteMany({ where: { id: { in: reviews.map(r => r.id) } } });
     await db.place.deleteMany({ where: { id: { in: inserted.map(p => p.id) } } });
   }
 });

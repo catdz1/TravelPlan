@@ -13,7 +13,7 @@ import { Allocation } from "@/features/budget/Allocation";
 import { Settlement } from "@/features/budget/Settlement";
 import { Journal } from "@/features/budget/Journal";
 import { ExpenseDialog } from "@/features/budget/ExpenseDialog";
-import { useBudgetStatus } from "@/components/layout/Workspace";
+import { useBudgetStatus, useSyncPause } from "@/components/layout/Workspace";
 import { usePendingExpense } from "@/hooks/usePendingExpense";
 import { useTripState } from "@/hooks/useTripState";
 import { acceptedMembers, budgetKpi, isPaid } from "@/lib/selectors";
@@ -28,6 +28,7 @@ export default function Page() {
   const [editTrip, setEditTrip] = useState(false);
   const { draft, checking, storageKey } = usePendingExpense();
   const [editing, setEditing] = useState<Expense | "new" | null>(null);
+  useSyncPause(draft?.phase === "patch");
   if (!data) return <Loading />;
   const { trip, expenses } = data;
   const kpi = budgetKpi(data);
