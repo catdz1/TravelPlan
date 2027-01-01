@@ -1,3 +1,4 @@
+import { validPoint, type Point } from "./geo";
 import type { Activity, BudgetKpi, CategoryBreakdown, ChecklistItem, Expense, Member, Place, TravelState, Trip, TripStatus } from "@/types/travel";
 import { activityCategories, toExpenseCategory } from "./category-theme";
 
@@ -63,21 +64,40 @@ export function checklistProgress(items: ChecklistItem[]) {
 }
 
 // Mỗi ngày là một lộ trình độc lập. Các ngày đi cùng tuyến dùng chung kết quả OSRM.
-export function dailyRoutes(days: { items: Activity[] }[], places: Place[]) {
+export function routePlan(days: { items: Activity[] }[], places: Place[]) {
   const byId = new Map(places.map(p => [p.id, p]));
-  const routes = new Map<string, { points: Pick<Place, "lat" | "lng">[]; count: number }>();
+  const routes = new Map<string, { points: Point[]; count: number }>();
+  const stops: (Activity & Point)[] = [];
+  let missing = 0, skipped = 0;
   for (const { items } of days) {
-    const points = items.flatMap(item => {
-      const p = item.place_id && byId.get(item.place_id);
-      return p && Number.isFinite(p.lat) && Number.isFinite(p.lng) ? [{ lng: p.lng, lat: p.lat }] : [];
-    });
-    if (points.length < 2) continue;
-    const key = JSON.stringify(points);
-    const route = routes.get(key);
-    if (route) route.count++;
-    else routes.set(key, { points, count: 1 });
+    let points: Point[] = [];
+    const finish = () => {
+      if (points.length < 2) return;
+      const key = JSON.stringify(points.map(p => [p.lng.toFixed(5), p.lat.toFixed(5)]));
+      const route = routes.get(key);
+      if (route) route.count++;
+      else routes.set(key, { points, count: 1 });
+    };
+    for (const [i, item] of [...items].sort((a, b) => a.order_index - b.order_index).entries()) {
+      const place = byId.get(item.place_id ?? "");
+      if (i && (!points.length || !validPoint(place))) skipped++;
+      if (!validPoint(place)) {
+        missing++;
+        finish();
+        points = [];
+        continue;
+      }
+      const point = { lng: place.lng, lat: place.lat };
+      stops.push({ ...item, ...point });
+      points.push(point);
+    }
+    finish();
   }
-  return [...routes.values()];
+  return { stops, missing, skipped, routes: [...routes.values()] };
+}
+
+export function dailyRoutes(days: { items: Activity[] }[], places: Place[]) {
+  return routePlan(days, places).routes;
 }
 
 export function sharePreview({ trip, days, activities, members }: TravelState) {

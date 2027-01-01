@@ -1,3 +1,6 @@
+import { normalizeSearch } from "@/lib/text-search";
+import { haversineKm, validPoint } from "@/lib/geo";
+import type { Prisma } from "@/generated/prisma/client";
 import { centralCities, centralRegion, sourceLink } from "@/lib/place-info";
 import type { Place as Row } from "@/generated/prisma/client";
 import { z } from "zod";
@@ -38,28 +41,53 @@ export async function placeMeta() {
 }
 
 export async function places(url: URL, userId: string, suggestions = false) {
-  const { q, city, category, sort, slug, page, limit, ids, pageInfo, saved, expenseCategory, price } = catalogQuery.parse(Object.fromEntries(url.searchParams));
+  const { q, city, category, sort, slug, page, limit, ids, pageInfo, saved, expenseCategory, price, minPrice, maxPrice, lat, lng } = catalogQuery.parse(Object.fromEntries(url.searchParams));
   const codes = Object.keys(labels) as (keyof typeof labels)[];
   const code = codes.find(c => c === category || labels[c] === category);
   if (category && !code) throw new AuthError(400, "Danh mục không hợp lệ.");
-  const search = { contains: q, mode: "insensitive" } as const;
-  const ticketPrice = [undefined, 0, { gte: 0, lt: 100_000 }, { gte: 100_000, lte: 500_000 }, { gt: 500_000 }][price ?? 0];
+  const ticketPrice = minPrice != null || maxPrice != null ? { gte: minPrice, lte: maxPrice }
+    : [undefined, 0, { gte: 0, lt: 100_000 }, { gte: 100_000, lte: 500_000 }, { gt: 500_000 }, null][price ?? 0];
   const paginated = !ids && (pageInfo || suggestions);
-  const rows = await getDb().place.findMany({
-    where: {
-      id: ids ? { in: ids } : undefined, expenseCategory, ticketPrice,
-      favorites: saved ? { some: { userId } } : undefined,
-      slug, city: city === centralRegion ? { in: centralCities } : city ? { equals: city, mode: "insensitive" } : undefined, category: code,
-      OR: q ? [{ name: search }, { city: search }, { fullAddress: search },
-        { category: { in: codes.filter(c => labels[c].toLowerCase().includes(q.toLowerCase())) } }] : undefined,
-    },
-    skip: ids ? 0 : (page - 1) * limit, take: ids?.length ?? (paginated ? limit + 1 : limit),
-    orderBy: [sort === "rating" ? { rating: { sort: "desc", nulls: "last" } } : sort === "price" ? { ticketPrice: "asc" } :
-      sort === "duration" ? { suggestedDurationMinutes: "asc" } : sort === "name" ? { name: "asc" } : { reviewCount: { sort: "desc", nulls: "last" } }, { id: "asc" }],
-  });
+  const db = getDb();
+  const where: Prisma.PlaceWhereInput = {
+    id: ids ? { in: ids } : undefined, expenseCategory, ticketPrice,
+    favorites: saved ? { some: { userId } } : undefined,
+    slug, city: city === centralRegion ? { in: centralCities } : city ? { equals: city, mode: "insensitive" } : undefined,
+    category: code,
+  };
+  const orderBy: Prisma.PlaceOrderByWithRelationInput[] = [
+    sort === "rating" ? { rating: { sort: "desc", nulls: "last" } } : sort === "price" ? { ticketPrice: "asc" } :
+    sort === "duration" ? { suggestedDurationMinutes: "asc" } : sort === "name" ? { name: "asc" } :
+    { reviewCount: { sort: "desc", nulls: "last" } }, { id: "asc" },
+  ];
+  const skip = ids ? 0 : (page - 1) * limit;
+  const take = ids?.length ?? limit;
+  const term = normalizeSearch(q ?? "");
+  let rows: Row[];
+  let total: number | undefined;
+  if (term || sort === "distance") {
+    // Chỉ đọc các trường cần tìm trước khi phân trang, tải DTO đầy đủ cho một trang.
+    const candidates = await db.place.findMany({ where, orderBy: sort === "distance" ? { id: "asc" } : orderBy, select: {
+      id: true, name: true, city: true, fullAddress: true, shortDescription: true, category: true, lat: true, lng: true,
+    } });
+    const matches = candidates.filter(p => !term ||
+      [p.name, p.city, p.fullAddress, p.shortDescription, labels[p.category]].some(v => normalizeSearch(v).includes(term)));
+    if (lat != null && lng != null) {
+      const distance = (p: typeof matches[number]) => validPoint(p) ? haversineKm({ lat, lng }, p) : Infinity;
+      matches.sort((a, b) => distance(a) - distance(b));
+    }
+    total = matches.length;
+    const keys = matches.slice(skip, skip + take).map(p => p.id);
+    const records = await db.place.findMany({ where: { id: { in: keys } } });
+    const byId = new Map(records.map(p => [p.id, p]));
+    rows = keys.flatMap(id => byId.get(id) ?? []);
+  } else {
+    rows = await db.place.findMany({ where, orderBy, skip, take });
+    if (paginated) total = await db.place.count({ where });
+  }
   if (!paginated) return rows.map(placeDto);
   const cities = suggestions && page === 1 ? (await placeMeta()).cities : undefined;
-  return { items: rows.slice(0, limit).map(placeDto), hasMore: rows.length > limit, cities };
+  return { items: rows.map(placeDto), total, hasMore: skip + limit < (total ?? 0), cities };
 }
 
 export async function placeDetail(key: string) {

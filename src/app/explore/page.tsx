@@ -11,10 +11,10 @@ import { useTripState } from "@/hooks/useTripState";
 import { usePlaces, usePlacesMeta, type PlaceFilters } from "@/hooks/usePlaces";
 import { FeaturedPlaces, PlaceCard } from "@/features/explore/PlaceCard";
 import { Cart } from "@/features/explore/Cart";
-import type { PlaceCategory } from "@/types/travel";
+import type { Place, PlaceCategory } from "@/types/travel";
 
 type Sort = NonNullable<PlaceFilters["sort"]>;
-const prices = ["Mọi mức giá", "Miễn phí", "Dưới 100.000 đ", "100.000 – 500.000 đ", "Trên 500.000 đ"];
+const prices = ["Mọi mức giá", "Miễn phí", "Dưới 100.000 đ", "100.000 – 500.000 đ", "Trên 500.000 đ", "Chưa cập nhật giá"];
 
 export default function Page() {
   const { data, viewer } = useTripState();
@@ -24,6 +24,7 @@ export default function Page() {
   const [category, setCategory] = useState<PlaceCategory>();
   const [price, setPrice] = useState(0);
   const [sort, setSort] = useState<Sort>("popular");
+  const [anchor, setAnchor] = useState<Pick<Place, "name" | "lat" | "lng">>();
   const [savedOnly, setSavedOnly] = useState(false);
   const saved = useSaved();
   const query = keyword.trim();
@@ -31,7 +32,8 @@ export default function Page() {
   const active = filters || savedOnly || price !== 0;
   const meta = usePlacesMeta();
   const { cities = [], categories = [] } = meta.data ?? {};
-  const { data: places, error, isPending, hasNextPage, isFetchingNextPage, fetchNextPage } = usePlaces({
+  const { data: places, total, refetch, error, isPending, hasNextPage, isFetchingNextPage, fetchNextPage } = usePlaces({
+    lat: sort === "distance" ? anchor?.lat : undefined, lng: sort === "distance" ? anchor?.lng : undefined,
     city, keyword: query, category, sort, price, savedIds: savedOnly ? saved.data?.map(p => p.id) : undefined,
   }, !savedOnly || !!saved.data);
   const failure = (!places && error) || (savedOnly && saved.error);
@@ -39,6 +41,7 @@ export default function Page() {
   const cart = data && !viewer;
 
   function reset() {
+    setAnchor(undefined);
     setCity("");
     setSavedOnly(false);
     setCategory(undefined);
@@ -89,36 +92,43 @@ export default function Page() {
       </label>
       <Button type="submit" className="h-11 px-6">Tìm kiếm</Button>
     </form>
-    {meta.error && <p role="alert">{meta.error.message}</p>}
+    {meta.error && <p role="alert">{meta.error.message} <button onClick={() => void meta.refetch()}>Thử lại</button></p>}
     {!active && places && <FeaturedPlaces places={places}/>}
     <div className={cart ? "grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_360px]" : ""}>
       <section aria-labelledby="results" className="min-w-0 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="results" tabIndex={-1} className="scroll-mt-20 text-lg font-bold tracking-tight outline-none!">
             {active ? "Kết quả" : "Tất cả địa điểm"}
-            {!loading && !failure && <span className="ml-2 text-sm font-medium text-muted">({places?.length ?? 0})</span>}
+            {!loading && !failure && <span className="ml-2 text-sm font-medium text-muted">({total ?? places?.length ?? 0})</span>}
           </h2>
           <div className="flex flex-wrap items-center gap-3">
             {active && <button type="button" onClick={reset} className="flex items-center gap-1.5 py-2 text-sm font-semibold text-primary hover:underline">
               <RotateCcw size={15}/>Xóa bộ lọc
             </button>}
             <Select aria-label="Sắp xếp" value={sort} className="text-[13px] font-medium" onChange={e => setSort(e.target.value as Sort)}>
+              {anchor && <option value="distance">Gần mốc nhất</option>}
               <option value="popular">Phổ biến nhất</option><option value="rating">Đánh giá cao nhất</option>
               <option value="price">Giá thấp nhất</option><option value="duration">Thời gian ngắn nhất</option>
             </Select>
           </div>
         </div>
-        {failure ? <p role="alert" className="text-danger">{failure.message}</p> : loading ?
+        {sort === "distance" && anchor && <p className="text-sm text-muted">Khoảng cách ước lượng đường chim bay từ <strong>{anchor.name}</strong></p>}
+        {failure ? <p role="alert" className="text-danger">{failure.message} <button className="font-semibold text-primary" onClick={() => void (savedOnly && saved.error ? saved.refetch() : refetch())}>Thử lại</button></p> : loading ?
           <p role="status">Đang tìm địa điểm…</p> : !places?.length ?
           <div role="status" className="grid justify-items-center gap-3 rounded-2xl border border-border bg-card px-4 py-10 text-center text-muted">
             <SearchX size={20} className="text-primary"/>Không tìm thấy địa điểm phù hợp.
           </div> :
           <div className={`grid gap-4 sm:grid-cols-2 ${cart ? "xl:grid-cols-3" : "lg:grid-cols-3 xl:grid-cols-4"}`}>
-            {places.map(place => <PlaceCard key={place.id} place={place} data={data}/>)}
+            {places.map(place => <PlaceCard key={place.id} place={place} data={data}
+              anchor={sort === "distance" ? anchor : undefined} onAnchor={() => {
+                setAnchor({ name: place.name, lat: place.lat, lng: place.lng });
+                setSort("distance");
+                document.getElementById("results")?.focus();
+              }}/>)}
           </div>}
         {places && error && <p role="alert">{error.message}</p>}
         {hasNextPage && <Button disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>
-          {isFetchingNextPage ? "Đang tải…" : "Xem thêm địa điểm"}
+          {isFetchingNextPage ? "Đang tải…" : error ? "Thử lại" : "Xem thêm địa điểm"}
         </Button>}
       </section>
       {cart && <Cart data={data} catalog={places}/>}

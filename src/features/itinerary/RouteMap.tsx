@@ -38,14 +38,13 @@ function content(stop: Stop) {
   return el;
 }
 
-export default function RouteMap({ stops, route, selected, select }: RouteMapProps) {
+export default function RouteMap({ stops, lines, selected, select }: RouteMapProps) {
   const container = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<Map>();
   const [offline, setOffline] = useState(false);
   const [unsupported, setUnsupported] = useState(false);
-  const coords = JSON.stringify(route.coordinates);
+  const coords = JSON.stringify(lines.map(({ coordinates, isEstimated }) => ({ coordinates, isEstimated })));
   const pins = JSON.stringify(stops.map(s => [s.lng, s.lat]));
-  const dashed = route.isEstimated;
   const current = stops.find(s => s.id === selected);
 
   useEffect(() => {
@@ -82,10 +81,11 @@ export default function RouteMap({ stops, route, selected, select }: RouteMapPro
         if (!active) return;
         clearTimeout(timer);
         view.addSource("route", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-        view.addLayer({
-          id: "route", source: "route", type: "line",
+        for (const estimated of [false, true]) view.addLayer({
+          filter: ["==", ["get", "estimated"], estimated],
+          id: estimated ? "estimate" : "route", source: "route", type: "line",
           layout: { "line-cap": "round", "line-join": "round" },
-          paint: { "line-color": getComputedStyle(view.getContainer()).color, "line-width": 4 },
+          paint: { "line-color": getComputedStyle(view.getContainer()).color, "line-width": 4, ...(estimated ? { "line-dasharray": [2, 2] } : {}) },
         });
         setMap(view);
       });
@@ -103,17 +103,16 @@ export default function RouteMap({ stops, route, selected, select }: RouteMapPro
 
   useEffect(() => {
     if (!map || !map.getStyle()) return;
-    const coordinates: [number, number][] = JSON.parse(coords);
+    const paths: Pick<RouteMapProps["lines"][number], "coordinates" | "isEstimated">[] = JSON.parse(coords);
     map.getSource<GeoJSONSource>("route")?.setData({
       type: "FeatureCollection",
-      features: coordinates.length < 2 ? [] : [{
-        type: "Feature", properties: {}, geometry: { type: "LineString", coordinates },
-      }],
+      features: paths.map(({ coordinates, isEstimated }) => ({
+        type: "Feature" as const, properties: { estimated: isEstimated }, geometry: { type: "LineString" as const, coordinates },
+      })),
     });
-    map.setPaintProperty("route", "line-dasharray", dashed ? [2, 2] : undefined);
     // OSRM có thể đặt đầu tuyến trên đường gần nhất, lệch khỏi tọa độ ghim.
-    fit(map, coordinates.concat(JSON.parse(pins)));
-  }, [map, coords, pins, dashed]);
+    fit(map, paths.flatMap(p => p.coordinates).concat(JSON.parse(pins)));
+  }, [map, coords, pins]);
 
   useEffect(() => {
     if (!map) return;
@@ -159,7 +158,7 @@ export default function RouteMap({ stops, route, selected, select }: RouteMapPro
     <div className="absolute right-3 bottom-16 flex flex-col divide-y divide-border rounded-lg border border-border bg-card shadow-sm [&_button]:p-2">
       <button aria-label="Phóng to" onClick={() => map?.zoomIn()}><Plus size={18} /></button>
       <button aria-label="Thu nhỏ" onClick={() => map?.zoomOut()}><Minus size={18} /></button>
-      <button aria-label="Căn vừa lộ trình" onClick={() => { select(null); if (map) fit(map, route.coordinates.concat(JSON.parse(pins))); }}><Scan size={18} /></button>
+      <button aria-label="Căn vừa lộ trình" onClick={() => { select(null); if (map) fit(map, lines.flatMap(l => l.coordinates).concat(JSON.parse(pins))); }}><Scan size={18} /></button>
     </div>
   </div>;
 }

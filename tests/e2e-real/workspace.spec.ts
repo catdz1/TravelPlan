@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 import { decodeJwt, SignJWT } from "jose";
 import { tokenHash } from "../../src/server/auth/crypto";
@@ -50,10 +51,27 @@ test("2. Lời mời thật và quyền OWNER, EDITOR, VIEWER", async ({ page, n
   await api(editor, path + "/checklist", { label: "Áo khoác" });
   await api(editor, path + "/share", { access: "PUBLIC" }, "PATCH", 403);
   await api(editor, path, undefined, "DELETE", 403);
+  const { days } = await api(editor, path, undefined, "GET");
+  for (const [i, placeId] of ["place-my-khe", "place-cau-rong", undefined].entries()) {
+    await api(editor, path + "/activities", {
+      requestId: randomUUID(), dayId: days[0].id, title: "Điểm " + i, category: "SIGHTSEEING",
+      startTime: "1" + i + ":00", durationMinutes: 30, placeId,
+    });
+  }
+  await viewer.reload();
   await viewer.setViewportSize({ width: 1280, height: 720 });
+  await expect(viewer.getByText("Ước lượng (Haversine)")).toBeVisible();
+  await expect(viewer.getByText("Thiếu tọa độ tại 1 điểm, bỏ qua 1 chặng.")).toBeVisible();
+  await viewer.getByLabel("Phương tiện lộ trình").selectOption("walking");
+  await expect(viewer.getByText(/đường chim bay, 5 km/)).toBeVisible();
   await expect(viewer.locator("#planner")).toBeVisible();
   await expect(viewer.getByRole("button", { name: /Hoạt động tự tạo|Thêm vào lịch trình/ })).toHaveCount(0);
   expect(await viewer.evaluate(() => document.documentElement.scrollHeight)).toBe(720);
+  for (const width of [768, 390]) {
+    await viewer.setViewportSize({ width, height: 844 });
+    expect(await viewer.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+  await viewer.setViewportSize({ width: 1280, height: 720 });
   await viewer.goto("/" + path + "/explore");
   await expect(viewer.locator("h3").first()).toBeVisible();
   await expect(viewer.getByRole("button", { name: "Thêm vào lịch trình" })).toHaveCount(0);
@@ -157,6 +175,28 @@ test("7. Khám phá 10 khu vực từ danh mục thật và xem nguồn", async 
   await page.goto("/workspace/explore");
   const select = page.getByLabel("Thành phố", { exact: true });
   await expect(select.locator("option")).toHaveCount(11);
+  const cards = page.locator("section[aria-labelledby=results] h3:visible");
+  await expect(cards).toHaveCount(24);
+  for (const count of [48, 64]) {
+    await page.getByRole("button", { name: "Xem thêm địa điểm" }).click();
+    await expect(cards).toHaveCount(count);
+  }
+  expect(new Set(await cards.allTextContents()).size).toBe(64);
+  const input = page.getByRole("searchbox");
+  for (const [query, name] of [["da lat", "Ga Đà Lạt"], ["phu quoc", "Bãi Sao"], ["da nang", "Biển Mỹ Khê"]]) {
+    await input.fill(query);
+    await expect(cards.filter({ hasText: name })).toBeVisible();
+  }
+  await select.selectOption("Đà Nẵng – Hội An");
+  await page.getByLabel("Danh mục", { exact: true }).selectOption("Thiên nhiên");
+  await page.getByLabel("Mức giá").selectOption("1");
+  await expect(cards).toHaveText(["Biển Mỹ Khê"]);
+  await page.getByRole("button", { name: "Chọn Biển Mỹ Khê làm mốc" }).click();
+  await expect(page.getByText(/ước lượng đường chim bay từ/)).toBeVisible();
+  await page.getByLabel("Mức giá").selectOption("5");
+  await expect(page.getByText("Không tìm thấy địa điểm phù hợp.")).toBeVisible();
+  await page.getByRole("button", { name: "Xóa bộ lọc" }).click();
+  await expect(cards).toHaveCount(24);
   for (const [city, name] of [["Đà Lạt", "Ga Đà Lạt"], ["Phú Quốc", "Bãi Sao"], ["Hà Nội", "Hồ Hoàn Kiếm"]]) {
     await select.selectOption(city);
     await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();

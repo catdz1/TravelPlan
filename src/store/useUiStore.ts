@@ -1,7 +1,10 @@
+import type { RouteMode } from "@/lib/geo";
 import { create } from "zustand";
 
 type Toast = { id: string; message: string; tone: "info" | "error" | "itinerary" };
 interface UiState {
+  routeMode: RouteMode;
+  setRouteMode: (mode: RouteMode) => void;
   selectedDayId: string | null;
   activeModals: string[];
   toasts: Toast[];
@@ -14,6 +17,7 @@ interface UiState {
 const toggle = (list: string[], id: string) => list.includes(id) ? list.filter(x => x !== id) : [...list, id];
 
 export const useUiStore = create<UiState>(set => ({
+  routeMode: "driving", setRouteMode: routeMode => set({ routeMode }),
   selectedDayId: null, activeModals: [], toasts: [],
   selectDay: selectedDayId => set({ selectedDayId }),
   toggleModal: name => set(s => ({ activeModals: toggle(s.activeModals, name) })),

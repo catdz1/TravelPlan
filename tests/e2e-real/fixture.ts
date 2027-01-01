@@ -14,6 +14,7 @@ export const test = base.extend<{ newPage: () => Promise<Page> }>({
       await provide(async () => {
         const context = await browser.newContext({ baseURL, locale: "vi-VN" });
         const page = await context.newPage();
+        await mockMaps(page);
         pages.push(page);
         return page;
       });
@@ -22,6 +23,11 @@ export const test = base.extend<{ newPage: () => Promise<Page> }>({
     }
   },
 });
+async function mockMaps(page: Page) {
+  await page.route("https://router.project-osrm.org/**", r => r.fulfill({ status: 503 }));
+  await page.route("https://tiles.openfreemap.org/**", r => r.fulfill({ json: { version: 8, sources: {}, layers: [] } }));
+}
+test.beforeEach(async ({ page }) => { await mockMaps(page); });
 test.beforeAll(async () => {
   const [row] = await db.$queryRaw<{ name: string }[]>`SELECT current_database() AS name`;
   expect(row.name).toBe("travelplan_test");
