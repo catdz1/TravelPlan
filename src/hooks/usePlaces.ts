@@ -87,6 +87,7 @@ export function useCartPlaces(ids: string[]) {
   return {
     data: results.flatMap(q => q.data ?? []),
     loading: results.some(q => q.isPending),
+    retry: () => results.forEach(q => { if (q.error) void q.refetch(); }),
     error: results.find(q => q.error)?.error,
   };
 }

@@ -42,7 +42,7 @@ export function RoutePanel({ items, places, selected, select }: {
           onChange={e => setMode(e.target.value as RouteMode)}>
           <option value="driving">Ô tô</option><option value="walking">Đi bộ</option>
         </Select>
-        {hasRoute && <span className="min-w-0 text-pretty">{route.description}</span>}
+        {hasRoute && <span role="status" className="min-w-0 text-pretty">{route.description}</span>}
       </div>
       {hasRoute ? <div className="grid grid-cols-2 gap-2 text-[13px] text-ink">
         <p><Route size={16} className="mr-1 inline text-primary"/>{route.skipped ? "Chặng tính được" : "Tổng quãng đường"}<strong className="mt-1 block text-base text-text">{route.pending ? "…" : formatDistance(route.distanceKm)}</strong></p>

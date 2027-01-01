@@ -77,7 +77,7 @@ function TripForm({ place }: { place?: Place }) {
     return <FormField key={key} label={label} error={errors[key]?.message}>
       <Input type={type} placeholder={placeholder} step={key === "estimatedDistanceKm" ? "any" : undefined}
         aria-invalid={!!errors[key]}
-        className="h-10 w-full text-text focus:border-primary focus:ring-2 focus:ring-blue-soft focus:outline-none aria-invalid:border-danger"
+        className="h-10 w-full text-text focus:border-primary focus:ring-2 focus:ring-blue-soft aria-invalid:border-danger"
         {...register(key, { valueAsNumber: type === "number" })}/>
     </FormField>;
   }

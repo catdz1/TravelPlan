@@ -1,5 +1,6 @@
 "use client";
 
+import { feedback } from "@/lib/feedback";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { blocksSyncAfterWrite, budgetStatus, canSync, terminalError, tripKeys } from "@/lib/trip-queries";
 import { useIsMutating, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -22,6 +23,14 @@ export function usePlannerPause(paused: boolean) {
     setPaused(paused);
     return () => setPaused(false);
   }, [paused, setPaused]);
+}
+
+// Chỉ đọc lại chuyến hiện tại, giữ nguyên form và phiên bản lúc mở.
+export function useReloadTrip() {
+  const { user } = useAuth();
+  const { id } = useWorkspace();
+  const client = useQueryClient();
+  return () => id && client.refetchQueries({ queryKey: tripKeys.trip(user?.id, id), exact: true });
 }
 
 export function useWorkspace() {
@@ -86,10 +95,11 @@ function Loaded({ id, children }: { id: string; children: ReactNode }) {
     return <section className="space-y-3 p-6 text-center">
       <h1 className="text-xl font-bold">{status === 403 ? "Bạn không còn quyền xem chuyến đi này" : "Không tìm thấy chuyến đi hoặc chuyến đã bị xóa"}</h1>
       <p role="alert">{query.error?.message}</p>
+      {status === 404 && <button type="button" className="secondary-link" onClick={() => void query.refetch()}>Thử lại</button>}
       <button type="button" className="primary-link" popoverTarget="trip-picker">Về danh sách chuyến đi</button>
     </section>;
   }
-  const notice = !sessionError && query.error && <RetryNotice retry={() => void query.refetch()} />;
+  const notice = !sessionError && query.error && <RetryNotice message={feedback(query.error).message} retry={() => void query.refetch()} />;
   if (!query.data) return notice || <Loading />;
   return <Context.Provider value={query.data}>
     {notice && <div className="fixed inset-x-3 bottom-4 z-40">{notice}</div>}

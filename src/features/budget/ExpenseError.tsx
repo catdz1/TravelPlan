@@ -1,10 +1,13 @@
-import { ApiError } from "@/services/api";
+import { feedback } from "@/lib/feedback";
+import { useReloadTrip } from "@/components/layout/Workspace";
 
-export function ExpenseError({ error }: { error: Error | null }) {
+export function ExpenseError({ error, inForm }: { error: Error | null; inForm?: boolean }) {
+  const reload = useReloadTrip();
   if (!error) return null;
-  return <div role="alert" className="flex items-center gap-3 rounded-lg bg-danger-soft p-3 text-sm text-danger">
-    <span>{!(error instanceof ApiError) ? "Chưa nhận được phản hồi. Hãy kiểm tra kết nối và thử lại." : error.message}</span>
-    {error instanceof ApiError && error.status === 409 &&
-      <button type="button" className="shrink-0 font-bold underline" onClick={() => window.location.reload()}>Tải lại</button>}
+  const { message, kind } = feedback(error);
+  return <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg bg-danger-soft p-3 text-sm text-danger">
+    <span>{message}</span>
+    {kind === "conflict" ? <button type="button" className="font-bold underline" onClick={reload}>Tải lại</button>
+      : inForm && <button type="submit" className="font-bold underline">Thử lại</button>}
   </div>;
 }

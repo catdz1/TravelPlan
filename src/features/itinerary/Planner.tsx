@@ -1,3 +1,4 @@
+import { useOffline } from "@/hooks/useOffline";
 import { MAX_ACTIVITIES_PER_DAY, activityLimitMessage } from "@/lib/validation/limits";
 import { useRef, useState } from "react";
 import {
@@ -47,6 +48,7 @@ function nextTime(last?: Activity) {
 }
 
 export function Planner({ data }: { data: TravelState }) {
+  const offline = useOffline();
   const { viewer } = useWorkspace();
   const day = useDay(data.days);
   const selectDay = useUiStore(s => s.selectDay);
@@ -101,6 +103,11 @@ export function Planner({ data }: { data: TravelState }) {
     }
     const from = ids.indexOf(String(active.id));
     const to = over.id === "append" ? ids.length - 1 : ids.indexOf(String(over.id));
+    reorder(from, to);
+  }
+
+  function reorder(from: number, to: number) {
+    if (viewer || status !== "saved" || to >= ids.length) return;
     if (from >= 0 && to >= 0 && from !== to) {
       setSelected(null);
       const ordered = arrayMove(ids, from, to);
@@ -135,16 +142,18 @@ export function Planner({ data }: { data: TravelState }) {
             <div className="flex flex-wrap items-center gap-1.5">
               <h2 className="text-base font-bold">Lịch trình theo ngày</h2>
               {!viewer && <span role="status">
-                <Badge tone={status === "failed" ? "error" : status === "saving" || dismissed ? "info" : "success"}>
-                  {status === "failed" ? "Lưu thất bại" : status === "saving" ? "Đang lưu..." : dismissed ? "Đã ngừng theo dõi" : "Đã lưu"}
+                <Badge tone={status === "failed" ? "error" : status === "saving" || offline || editing || custom || dismissed ? "info" : "success"}>
+                  {status === "failed" ? "Lưu thất bại" : status === "saving" ? "Đang lưu..." : dismissed ? "Đã ngừng theo dõi" : offline ? "Ngoại tuyến" : editing || custom ? "Đang soạn" : "Đã lưu"}
                 </Badge>
               </span>}
             </div>
             <Input type="search" aria-label="Tìm hoạt động" placeholder="Tìm hoạt động" value={keyword} onChange={e => setKeyword(e.target.value)}
               className="h-9 w-full bg-canvas text-[13px] sm:w-32 xl:w-40"/>
           </div>
+          {!viewer && items.length >= MAX_ACTIVITIES_PER_DAY && <p role="alert" className="text-xs text-amber">{activityLimitMessage}</p>}
           {!viewer && status === "failed" && <div role="alert" className="flex flex-wrap items-center gap-2 text-xs text-danger">
             <span className="min-w-0 flex-1 wrap-anywhere">{message}</span>
+            {!creating && <span>Tải lại trang sẽ bỏ thay đổi chưa lưu.</span>}
             {creating && !rejected && <span>Chưa rõ kết quả. Thử lại sẽ giữ nguyên ngày và vị trí cũ.</span>}
             {!rejected && <button className="font-semibold underline" onClick={retry}>Thử lại</button>}
             {creating && !rejected && creating.dayId !== day.id &&
@@ -170,9 +179,12 @@ export function Planner({ data }: { data: TravelState }) {
           </div>
         </div>
         <div inert={status === "failed"} ref={list} className="min-h-0 space-y-2.5 p-2.5 lg:flex-1 lg:overflow-y-auto">
+          {!items.length && <p className="py-2 text-center text-sm text-muted">Chưa có hoạt động trong ngày.</p>}
           <SortableContext items={ids} strategy={verticalListSortingStrategy}>
             {items.map((item, index) => <div key={item.id} className={search && ![item.title,item.note].join(" ").toLowerCase().includes(search) ? "opacity-40" : ""}>
-              <ActivityCard warnings={warnings[index]} item={item} place={item.place_id ? places.get(item.place_id) : undefined}
+              <ActivityCard up={index && status === "saved" ? () => reorder(index, index - 1) : undefined}
+                down={index < items.length - 1 && status === "saved" ? () => reorder(index, index + 1) : undefined}
+                warnings={warnings[index]} item={item} place={item.place_id ? places.get(item.place_id) : undefined}
                 duplicate={duplicates.has(item.id)} edit={() => setEditing(item)} selected={selected === item.id} focus={() => setSelected(item.place_id ? item.id : null)}
                 remove={() => setDeleting({ ...item })} save={patch => save(async (versions, retry) => {
                   const expectedVersion = Math.max(item.version, versions.get(item.id) ?? 0);

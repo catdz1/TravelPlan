@@ -1,3 +1,4 @@
+import { feedback } from "@/lib/feedback";
 import { ticketLabel } from "@/lib/place-info";
 import { MAX_ACTIVITIES_PER_DAY, activityLimitMessage } from "@/lib/validation/limits";
 import { useCreateRetry } from "@/hooks/useCreateRetry";
@@ -67,7 +68,7 @@ export function Cart({ data, catalog }: { data: TravelState; catalog?: Place[] }
           </div>
           <button className="text-muted hover:text-danger" aria-label={"Bỏ " + p.name} onClick={() => toggle(p.id)}><X size={17} /></button>
         </li>)}
-        {lookup.error ? <li role="alert">{lookup.error.message}</li> : lookup.loading ? <li>Đang tải giỏ…</li> : !places.length && <li className="grid justify-items-center gap-3 py-8 text-center text-muted">
+        {lookup.error ? <li role="alert">{feedback(lookup.error).message} <button className="underline" onClick={lookup.retry}>Thử lại</button></li> : lookup.loading ? <li role="status">Đang tải giỏ…</li> : !places.length && <li className="grid justify-items-center gap-3 py-8 text-center text-muted">
           <span className="rounded-full bg-primary-soft p-4 text-primary"><ShoppingBasket size={20} /></span>
           <strong>Chưa có địa điểm nào</strong>
           <p className="text-xs">Chọn địa điểm từ danh sách để lên lịch.</p>
@@ -88,6 +89,8 @@ export function Cart({ data, catalog }: { data: TravelState; catalog?: Place[] }
         </label>}
         {places.length > 0 && !startTime && next + duration > 1440 &&
           <p className="text-xs text-amber">Không đủ giờ để nối tiếp lịch. Giờ gợi ý có thể trùng hoạt động khác.</p>}
+        {!retry.pending && activities.length + places.length > MAX_ACTIVITIES_PER_DAY &&
+          <p role="alert" className="text-danger">{activityLimitMessage}</p>}
         {retry.feedback}
         <Button className="w-full py-3!" type="submit" disabled={lookup.loading || !!lookup.error || !day || !places.length || retry.busy}>
           <Plus size={17} />Thêm vào lịch trình ngày

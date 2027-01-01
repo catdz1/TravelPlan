@@ -1,5 +1,6 @@
 "use client";
 
+import { feedback } from "@/lib/feedback";
 import { useSearchParams } from "next/navigation";
 import { Workspace } from "@/components/layout/Workspace";
 import { AddToTrip, Favorite } from "@/features/explore/Actions";
@@ -22,8 +23,8 @@ export function PlaceSummary({ id }: { id: string }) {
 
 function Details({ id }: { id: string }) {
   const { data, base } = useTripState();
-  const { data: detail, error } = usePlace(id);
-  if (error) return <p role="alert" className="site">{error.message}</p>;
+  const { data: detail, error, refetch } = usePlace(id);
+  if (error) return <p role="alert" className="site">{feedback(error).message} <button className="underline" onClick={() => void refetch()}>Thử lại</button></p>;
   if (!detail) return <Loading />;
   const { place, reviews, nearby_places } = detail;
   if (!place) return <div className="space-y-4 p-12 text-center">

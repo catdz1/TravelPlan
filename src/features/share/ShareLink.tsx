@@ -1,3 +1,4 @@
+import { feedback } from "@/lib/feedback";
 import { useEffect, useRef, useState } from "react";
 import { Check, Copy, Globe, Link2, LockKeyhole } from "lucide-react";
 import { Modal, useModalSubmission } from "@/components/ui/Modal";
@@ -48,6 +49,12 @@ export function ShareLink({ trip }: { trip: Trip }) {
   }
   return <Card className="space-y-4 p-4 sm:p-5">
     <h2 className="flex items-center gap-2 text-base font-semibold"><Link2 className="text-primary" size={20} />Liên kết chia sẻ chuyến đi</h2>
+    {updateShareAccess.isPending && <p role="status">{updateShareAccess.isPaused ? "Đang chờ kết nối…" : "Đang lưu…"}</p>}
+    {updateShareAccess.isSuccess && <p role="status" className="text-mint">Đã lưu quyền chia sẻ.</p>}
+    {updateShareAccess.isError && <p role="alert" className="text-danger">{feedback(updateShareAccess.error).message}{" "}
+      <button className="underline" onClick={() => updateShareAccess.variables === "regenerate"
+        ? setConfirm(true) : updateShareAccess.mutate(updateShareAccess.variables)}>Thử lại</button>
+    </p>}
     {!owner ? <p>Trạng thái chia sẻ · {trip.share_access === "public" ? "Công khai" : "Riêng tư"}</p> :
     <div className="grid gap-3 sm:grid-cols-2">
       {modes.map(([mode, Icon, title, hint]) => <label key={mode}

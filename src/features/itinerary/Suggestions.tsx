@@ -45,7 +45,7 @@ export function Suggestions({ disabled, add, create }: {
   const [city, setCity] = useState("");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<ExpenseCategory>();
-  const { data: results = [], cities, isPending, error, hasNextPage, fetchNextPage, isFetchingNextPage } = usePlaces({
+  const { data: results = [], cities, isPending, refetch, error, hasNextPage, fetchNextPage, isFetchingNextPage } = usePlaces({
     city, keyword: query, expenseCategory: category && toActivityCategory(category).toUpperCase(),
   }, !!id, id);
 
@@ -60,7 +60,7 @@ export function Suggestions({ disabled, add, create }: {
       </div>
       <div className="flex items-center gap-2 rounded-lg border border-border bg-canvas px-3 py-1.5 text-muted focus-within:border-primary">
         <Search size={16} />
-        <input maxLength={150} aria-label="Tìm địa điểm gợi ý" placeholder="Tìm địa điểm, quán ăn..." className="min-w-0 flex-1 text-text outline-none!"
+        <input maxLength={150} aria-label="Tìm địa điểm gợi ý" placeholder="Tìm địa điểm, quán ăn..." className="min-w-0 flex-1 text-text"
           value={query} onChange={e => setQuery(e.target.value)} />
         {query && <button aria-label="Xóa tìm kiếm" onClick={() => setQuery("")}><X size={16} /></button>}
       </div>
@@ -75,7 +75,8 @@ export function Suggestions({ disabled, add, create }: {
       {results.map(place => <Suggestion key={place.id} place={place} add={add} />)}
       {hasNextPage && <button className="w-full py-2 font-semibold text-primary" disabled={isFetchingNextPage}
         onClick={() => void fetchNextPage()}>{isFetchingNextPage ? "Đang tải…" : "Xem thêm"}</button>}
-      {isPending ? <p>Đang tải địa điểm…</p> : error ? <p role="alert">{error.message}</p> : !results.length && <p className="p-4 text-center text-sm leading-6 text-muted">
+      {isPending ? <p role="status">Đang tải địa điểm…</p> : error ? <p role="alert">{error.message} <button className="underline" onClick={() => void refetch()}>Thử lại</button></p> : !results.length && <p className="p-4 text-center text-sm leading-6 text-muted">
+        {(category || city || query) && <button className="block text-primary underline" onClick={() => { setCity(""); setQuery(""); setCategory(undefined); }}>Xóa bộ lọc</button>}
         Không tìm thấy địa điểm. Chọn “Hoạt động tự tạo” để thêm hoạt động của riêng bạn.
       </p>}
     </div>

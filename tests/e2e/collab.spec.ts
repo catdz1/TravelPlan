@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { session } from "../fixtures/session";
+import { tabTo } from "../fixtures/keyboard";
 import { SEED_DATA } from "../fixtures/trip";
 
 const trip = SEED_DATA.trip.id;
@@ -71,6 +72,85 @@ async function mock(page: Page, role = "OWNER") {
   });
   return calls;
 }
+
+test("Bàn phím ghi chi phí, giữ và trả focus khi đóng", async ({ page }) => {
+  await mock(page);
+  await page.goto(base + "/budget");
+  const open = page.getByRole("button", { name: "Thêm khoản chi", exact: true });
+  await tabTo(page, open);
+  const dialog = page.getByRole("dialog");
+  const close = dialog.getByRole("button", { name: "Đóng" });
+  const save = dialog.getByText("Lưu thay đổi");
+  for (const exit of ["Escape", "Đóng", "Hủy"]) {
+    await page.keyboard.press("Enter");
+    await expect(dialog.locator('input[type="date"]')).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(close).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(save).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(close).toBeFocused();
+    if (exit === "Hủy") await tabTo(page, dialog.getByText("Hủy"));
+    await page.keyboard.press(exit === "Escape" ? exit : "Space");
+    await expect(open).toBeFocused();
+  }
+  await page.keyboard.press("Enter");
+  await tabTo(page, save);
+  await page.keyboard.press("Enter");
+  const field = dialog.getByPlaceholder("Nhập nội dung khoản chi");
+  await expect(field).toHaveAttribute("aria-invalid", "true");
+  await expect(field).toHaveAccessibleDescription("Nhập mô tả khoản chi.");
+  await tabTo(page, field);
+  await page.keyboard.type("Phong");
+  await tabTo(page, dialog.getByRole("spinbutton"));
+  await page.keyboard.type("90001");
+  await tabTo(page, save);
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("Sửa Phong")).toBeVisible();
+});
+
+test("Ngoại tuyến giữ nháp chi phí và cho gửi lại khi có mạng", async ({ page }) => {
+  await mock(page);
+  await page.goto(base + "/budget");
+  await page.getByRole("button", { name: "Thêm khoản chi", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  const field = dialog.getByPlaceholder("Nhập nội dung khoản chi");
+  await field.fill("Vé tàu");
+  await dialog.getByRole("spinbutton").fill("120000");
+  await page.route("**/api" + base + "/expenses", r => r.abort("internetdisconnected"), { times: 1 });
+  await page.context().setOffline(true);
+  await dialog.getByText("Lưu thay đổi").click();
+  await expect(dialog.getByRole("alert").filter({ hasText: "Mất kết nối" })).toBeVisible();
+  await expect(dialog.getByText(/Ngoại tuyến/)).toBeVisible();
+  await expect(field).toHaveValue("Vé tàu");
+  await expect(page.getByText("Đã lưu trên máy chủ")).toHaveCount(0);
+  await page.context().setOffline(false);
+  await dialog.getByRole("button", { name: "Thử lại" }).click();
+  await expect(page.getByLabel("Sửa Vé tàu")).toBeVisible();
+});
+
+test("Bàn phím gửi lời mời, thử lại sau lỗi máy chủ", async ({ page }) => {
+  await mock(page);
+  let fail = true;
+  await page.route("**/api" + base + "/invitations", r => {
+    if (r.request().method() !== "POST" || !fail) return r.fallback();
+    fail = false;
+    return r.fulfill({ status: 503, json: { message: "Chưa gửi được lời mời." } });
+  });
+  await page.goto(base + "/share");
+  await tabTo(page, page.getByLabel("Email người nhận"));
+  await page.keyboard.type("new@example.org");
+  await page.keyboard.press("Tab");
+  await expect(page.getByLabel("Quyền lời mời")).toBeFocused();
+  await page.keyboard.press("Home");
+  await tabTo(page, page.getByText("Gửi lời mời", { exact: true }));
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("alert").filter({ hasText: "Chưa gửi được" })).toBeVisible();
+  await expect(page.getByText(/Đã lưu trên máy chủ|Đã lưu quyền chia sẻ|Đã gửi lời mời/)).toHaveCount(0);
+  await tabTo(page, page.getByRole("button", { name: "Thử lại" }));
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Đã gửi lời mời.")).toBeVisible();
+});
 
 for (const role of ["OWNER", "EDITOR"]) test(role + " quản lý khoản chi và tất toán", async ({ page }) => {
   const calls = await mock(page, role);
@@ -331,6 +411,7 @@ test("Khoản chi báo vượt trần và giữ bản nhập khi xung đột phi
   await expect(amount).toHaveValue("600");
   await dialog.getByRole("button", { name: "Tải lại" }).click();
   await expect(page.getByLabel("Sửa Bản mới của nhóm")).toBeVisible();
+  await expect(amount).toHaveValue("600");
   expect(attempts).toBe(1);
 });
 
@@ -1015,6 +1096,8 @@ for (const method of ["POST", "PATCH", "DELETE"]) test("PRF giữ hộp thoại 
   await submit.click();
   await started;
   try {
+    await expect(dialog.getByRole("status").filter({ hasText: "Đang lưu" })).toBeVisible();
+    await expect(page.getByText("Đã lưu trên máy chủ")).toHaveCount(0);
     for (let i = 0; i < 2; i++) {
       await page.keyboard.press("Escape");
       await expect(dialog).toBeVisible();

@@ -4,10 +4,10 @@ import Link from "next/link";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { PlaceImage } from "@/features/places/PlaceImage";
-import { Clock, GripVertical, Pencil, MapPinOff, Timer, Trash2, Wallet } from "lucide-react";
+import { ChevronUp, ChevronDown, Clock, GripVertical, Pencil, MapPinOff, Timer, Trash2, Wallet } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { categoryTheme } from "@/lib/category-theme";
-import { useUiStore } from "@/store/useUiStore";
+import { useState } from "react";
 import type { Activity, Place } from "@/types/travel";
 
 type Fields = Pick<Activity, "duration_minutes" | "cost" | "note" | "start_time">;
@@ -18,18 +18,21 @@ interface Props {
   warnings: string[];
   selected: boolean;
   focus: () => void;
+  up?: () => void;
+  down?: () => void;
   edit: () => void;
   remove: () => void;
   save: (patch: Partial<Fields>) => void;
 }
 
-export function ActivityCard({ item, place, duplicate, warnings, selected, focus, edit, remove, save }: Props) {
+export function ActivityCard({ item, place, duplicate, warnings, selected, focus, up, down, edit, remove, save }: Props) {
   const { viewer, placeUrl } = useWorkspace();
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } =
     useSortable({ disabled: viewer, id: item.id, data: { label: item.title } });
-  const toast = useUiStore(s => s.toast);
+  const [invalid, setInvalid] = useState<{ field: keyof Fields; message: string }>();
   const theme = categoryTheme[item.category];
   function commit(field: keyof Fields, input: HTMLInputElement) {
+    setInvalid(undefined);
     let raw = input.value.trim();
     if (field === "cost" && /^\d{1,3}(\.\d{3})+$/.test(raw)) raw = raw.replaceAll(".", "");
     input.value = raw;
@@ -37,17 +40,19 @@ export function ActivityCard({ item, place, duplicate, warnings, selected, focus
     if (field === "note") return save({ note: raw });
     if (field === "start_time") {
       if (/^([01]\d|2[0-3]):[0-5]\d$/.test(raw)) return save({ start_time: raw });
-      toast("Nhập giờ từ 00:00 đến 23:59.", "error");
+      setInvalid({ field, message: "Nhập giờ từ 00:00 đến 23:59." });
     } else {
       const number = Number(raw);
       if (raw && Number.isSafeInteger(number) && number >= (field === "cost" ? 0 : 1) && number <= (field === "cost" ? MAX_VND : 1440)) return save({ [field]: number });
-      toast(field === "cost" ? "Chi phí phải là số nguyên từ 0 đến 2.147.483.647 đ." : "Thời lượng phải từ 1 đến 1440 phút.", "error");
+      setInvalid({ field, message: field === "cost" ? "Chi phí phải là số nguyên từ 0 đến 2.147.483.647 đ." : "Thời lượng phải từ 1 đến 1440 phút." });
     }
     input.value = String(item[field]);
   }
   function editor(field: keyof Fields, label: string) {
     return {
       readOnly: viewer,
+      "aria-invalid": invalid?.field === field,
+      "aria-describedby": invalid?.field === field ? "invalid-" + item.id : undefined,
       "aria-label": label + " · " + item.title,
       defaultValue: field === "cost" ? item.cost.toLocaleString("vi-VN") : item[field],
       onFocus: (e: React.FocusEvent<HTMLInputElement>) => {
@@ -92,7 +97,9 @@ export function ActivityCard({ item, place, duplicate, warnings, selected, focus
           {duplicate && <Badge tone="warning">Trùng trong ngày</Badge>}
         </div>
       </div>
-      {!viewer && <div className="flex shrink-0 gap-1">
+      {!viewer && <div className="grid shrink-0 grid-cols-2 gap-1">
+        <button aria-label={"Đưa lên " + item.title} disabled={!up} onClick={up} className="grid h-5 place-items-center rounded text-primary disabled:text-border"><ChevronUp size={17}/></button>
+        <button aria-label={"Đưa xuống " + item.title} disabled={!down} onClick={down} className="grid h-5 place-items-center rounded text-primary disabled:text-border"><ChevronDown size={17}/></button>
         <button aria-label={"Sửa " + item.title} title="Sửa hoạt động" onClick={edit}
           className="grid size-8 place-items-center rounded-lg bg-primary-soft text-primary hover:bg-primary hover:text-card">
           <Pencil size={17}/>
@@ -119,5 +126,6 @@ export function ActivityCard({ item, place, duplicate, warnings, selected, focus
     </div>
     {(!viewer || item.note) && <input maxLength={MAX_NOTE_LENGTH} key={item.note} className="h-6 w-full rounded-md border border-transparent bg-canvas px-2 text-[13px] text-ink hover:border-border focus:border-primary"
       placeholder="Thêm ghi chú nhanh..." {...editor("note", "Ghi chú")}/>}
+    {invalid && <p id={"invalid-" + item.id} role="alert" className="text-xs text-danger">{invalid.message}</p>}
   </article>;
 }

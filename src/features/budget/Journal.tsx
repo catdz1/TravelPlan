@@ -72,7 +72,9 @@ export function Journal({ data, edit }: { data: Pick<TravelState, "days" | "expe
           </tr>)}
         </tbody>
       </table>
-      {!rows.length && <p className="p-8 text-center text-muted">{data.expenses.length ? "Không tìm thấy khoản chi phù hợp với bộ lọc." : "Chưa có khoản chi nào."}</p>}
+      {!rows.length && <p role="status" className="p-8 text-center text-muted">{data.expenses.length ? "Không tìm thấy khoản chi phù hợp với bộ lọc." : "Chưa có khoản chi nào."}
+        {!!data.expenses.length && <button className="ml-2 text-primary underline" onClick={() => { setKeyword(""); setDate(""); setCategory(""); }}>Xóa bộ lọc</button>}
+      </p>}
     </div>
     {!viewer && deleting && <Modal open busy={removal.busy} title="Xóa khoản chi" onClose={() => setDeleting(undefined)}>
       <p>Bạn có muốn xóa “{deleting.description}” trị giá {formatCurrency(deleting.amount)}?</p>

@@ -1,3 +1,4 @@
+import { feedback } from "@/lib/feedback";
 import { MAX_CHECKLIST_LENGTH, MAX_NOTE_LENGTH } from "@/lib/validation/limits";
 import { useWorkspace } from "@/components/layout/Workspace";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -17,26 +18,30 @@ import { dirty, packingRows, packingWarning, savedDraft, type PackingDraft, type
 import type { TravelState } from "@/types/travel";
 
 function QuickAdd({ placeholder, add, maxLength }: { maxLength: number; placeholder: string; add: (value: string) => Promise<unknown> }) {
+  const [failure, setFailure] = useState("");
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
-  return <form className="mt-3 flex gap-2" onSubmit={async e => {
+  return <form className="mt-3 flex flex-wrap gap-2" onSubmit={async e => {
     e.preventDefault();
     if (!value.trim() || running.current) return;
     running.current = true;
+    setFailure("");
     setBusy(true);
     try {
       await add(value.trim());
       setValue(current => current === value ? "" : current);
-    } catch {
-      // useTravelMutation đã thông báo lỗi. Giữ nội dung để người dùng thử lại.
+    } catch (error) {
+      setFailure(feedback(error).message);
     } finally {
       running.current = false;
       setBusy(false);
     }
   }}>
     <Input maxLength={maxLength} className="flex-1" placeholder={placeholder} aria-label={placeholder} value={value} onChange={e => setValue(e.target.value)} />
-    <Button type="submit" disabled={busy || !value.trim()}>Thêm</Button>
+    <Button type="submit" disabled={busy || !value.trim()}>{failure ? "Thử lại" : "Thêm"}</Button>
+    {failure && <p role="alert" className="basis-full text-xs text-danger">{failure}</p>}
+    {busy && <p role="status" className="basis-full text-xs text-muted">Đang lưu…</p>}
   </form>;
 }
 
@@ -95,6 +100,7 @@ function EditableRow({ row, server, index, change, write, reload }: {
   }, [note]);
 
   const field = {
+    "aria-invalid": !!warning, "aria-describedby": warning ? "warning-" + base.id : undefined,
     value: draft, readOnly: busy === "reload" || busy === "delete",
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
       const value = e.target.value;
@@ -116,14 +122,14 @@ function EditableRow({ row, server, index, change, write, reload }: {
       <button aria-label={note ? "Xóa ghi chú " + (index + 1) : "Xóa " + base.text}
         disabled={!!busy || !!warning} className="text-muted hover:text-danger" onClick={() => run("delete")}><Trash2 size={16} /></button>
     </div>
-    {warning ? <div role="alert" className="mt-1 flex flex-wrap gap-2 text-xs text-danger">
+    {warning ? <div id={"warning-" + base.id} role="alert" className="mt-1 flex flex-wrap gap-2 text-xs text-danger">
       <span>{warning}</span>
       {retry && <button className="font-semibold underline" onClick={() => run("save")}>Thử lưu lại</button>}
       <button className="font-semibold underline" onClick={() => run("reload")}>Tải lại</button>
     </div> : busy ? <p role="status" className="text-xs text-muted">{busy === "reload" ? "Đang tải lại…" : "Đang lưu…"}</p>
-      : modified && <button className="text-xs font-semibold text-primary" disabled={!canSave} onClick={() => run("save")}>
+      : modified && <><span role="status" className="mr-2 text-xs text-amber">Bản nháp chưa lưu</span><button className="text-xs font-semibold text-primary" disabled={!canSave} onClick={() => run("save")}>
         {canSave ? "Lưu" : "Nội dung không được để trống"}
-      </button>}
+      </button></>}
   </div>;
 }
 
@@ -189,6 +195,7 @@ export function PackingAndNotes({ notes, checklist }: Pick<TravelState, "notes" 
         {!viewer && <Badge>Tự động lưu</Badge>}
       </div>
       <div className="space-y-2">
+        {!notes.length && <p className="text-sm text-muted">Chưa có ghi chú.</p>}
         {viewer ? notes.map(n => <p key={n.id} className="wrap-anywhere whitespace-pre-wrap">{n.content}</p>) :
           <EditableList note values={notes.map(n => ({ id: n.id, text: n.content, version: n.version }))} />}
       </div>
@@ -203,6 +210,7 @@ export function PackingAndNotes({ notes, checklist }: Pick<TravelState, "notes" 
       <div className="mb-4 h-2 overflow-hidden rounded-full bg-surface-low">
         <div className="h-full bg-primary transition-all" style={{ width: (total ? checked * 100 / total : 0) + "%" }} />
       </div>
+      {!checklist.length && <p className="text-sm text-muted">Chưa có vật dụng.</p>}
       {viewer ? checklist.map(item => <div key={item.id} className="flex items-center gap-3 py-1 wrap-anywhere">
         <Checkbox aria-label={item.label} disabled checked={item.is_checked} /><span>{item.label}</span>
       </div>) : <>

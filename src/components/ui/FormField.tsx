@@ -1,12 +1,13 @@
 import { ModalCancel } from "./Modal";
-import type { ReactNode } from "react";
+import { cloneElement, useId, type ReactElement, type AriaAttributes } from "react";
 import { Button } from "./Button";
 
-export function FormField({ label, error, children }: { label: string; error?: string; children: ReactNode }) {
+export function FormField({ label, error, children }: { label: string; error?: string; children: ReactElement<AriaAttributes> }) {
+  const id = useId();
   return <label className="flex min-w-0 flex-col gap-1.5">
     <span className="text-xs font-semibold">{label}</span>
-    {children}
-    {error && <span role="alert" className="text-xs text-danger">{error}</span>}
+    {error ? cloneElement(children, { "aria-invalid": true, "aria-describedby": id }) : children}
+    {error && <span id={id} role="alert" className="text-xs text-danger">{error}</span>}
   </label>;
 }
 
