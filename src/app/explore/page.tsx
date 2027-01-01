@@ -1,5 +1,6 @@
 "use client";
 
+import { feedback } from "@/lib/feedback";
 import { regions } from "@/lib/place-info";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -68,7 +69,7 @@ export default function Page() {
       onSubmit={e => { e.preventDefault(); document.getElementById("results")?.focus(); }}>
       <label className="col-span-full flex h-11 min-w-0 items-center gap-2.5 rounded-lg border border-border px-3 focus-within:border-primary lg:col-span-1">
         <Search size={18} className="shrink-0 text-muted"/>
-        <input type="search" aria-label="Tìm địa điểm" maxLength={150} className="min-w-0 flex-1 outline-none!" placeholder="Tìm địa điểm, thành phố hoặc địa chỉ…"
+        <input type="search" aria-label="Tìm địa điểm" maxLength={150} className="min-w-0 flex-1" placeholder="Tìm địa điểm, thành phố hoặc địa chỉ…"
           value={keyword} onChange={e => setKeyword(e.target.value)}/>
       </label>
       <label className="relative grid min-w-0">
@@ -92,12 +93,12 @@ export default function Page() {
       </label>
       <Button type="submit" className="h-11 px-6">Tìm kiếm</Button>
     </form>
-    {meta.error && <p role="alert">{meta.error.message} <button onClick={() => void meta.refetch()}>Thử lại</button></p>}
+    {meta.error && <p role="alert">{feedback(meta.error).message} <button onClick={() => void meta.refetch()}>Thử lại</button></p>}
     {!active && places && <FeaturedPlaces places={places}/>}
     <div className={cart ? "grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_360px]" : ""}>
       <section aria-labelledby="results" className="min-w-0 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="results" tabIndex={-1} className="scroll-mt-20 text-lg font-bold tracking-tight outline-none!">
+          <h2 aria-live="polite" aria-atomic="true" id="results" tabIndex={-1} className="scroll-mt-20 text-lg font-bold tracking-tight">
             {active ? "Kết quả" : "Tất cả địa điểm"}
             {!loading && !failure && <span className="ml-2 text-sm font-medium text-muted">({total ?? places?.length ?? 0})</span>}
           </h2>
@@ -113,10 +114,10 @@ export default function Page() {
           </div>
         </div>
         {sort === "distance" && anchor && <p className="text-sm text-muted wrap-anywhere">Khoảng cách ước lượng đường chim bay từ <strong>{anchor.name}</strong></p>}
-        {failure ? <p role="alert" className="text-danger">{failure.message} <button className="font-semibold text-primary" onClick={() => void (savedOnly && saved.error ? saved.refetch() : refetch())}>Thử lại</button></p> : loading ?
+        {failure ? <p role="alert" className="text-danger">{feedback(failure).message} <button className="font-semibold text-primary" onClick={() => void (savedOnly && saved.error ? saved.refetch() : refetch())}>Thử lại</button></p> : loading ?
           <p role="status">Đang tìm địa điểm…</p> : !places?.length ?
           <div role="status" className="grid justify-items-center gap-3 rounded-2xl border border-border bg-card px-4 py-10 text-center text-muted">
-            <SearchX size={20} className="text-primary"/>Không tìm thấy địa điểm phù hợp.
+            <SearchX size={20} className="text-primary"/>{active ? "Không tìm thấy địa điểm phù hợp." : "Chưa có địa điểm nào."}
           </div> :
           <div className={`grid gap-4 sm:grid-cols-2 ${cart ? "xl:grid-cols-3" : "lg:grid-cols-3 xl:grid-cols-4"}`}>
             {places.map(place => <PlaceCard key={place.id} place={place} data={data}
@@ -126,7 +127,7 @@ export default function Page() {
                 document.getElementById("results")?.focus();
               }}/>)}
           </div>}
-        {places && error && <p role="alert">{error.message}</p>}
+        {places && error && <p role="alert">{feedback(error).message} {!hasNextPage && <button className="underline" onClick={() => void refetch()}>Thử lại</button>}</p>}
         {hasNextPage && <Button disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>
           {isFetchingNextPage ? "Đang tải…" : error ? "Thử lại" : "Xem thêm địa điểm"}
         </Button>}

@@ -1,3 +1,4 @@
+import { useReloadTrip, useWorkspace } from "@/components/layout/Workspace";
 import { MAX_ACTIVITY_TITLE, MAX_NOTE_LENGTH, MAX_VND } from "@/lib/validation/limits";
 import { useCreateRetry } from "@/hooks/useCreateRetry";
 import { useUiStore } from "@/store/useUiStore";
@@ -29,10 +30,13 @@ export function CustomActivity({ create, day, time, close, item, submit, saving,
   submit?: (values: Values) => void;
   create?: (body: NewActivity & { requestId: string }) => Promise<unknown>;
 }) {
-  const { register, control, handleSubmit, formState: { errors, isSubmitting } } = useForm<z.infer<typeof schema>>({
+  const { register, control, handleSubmit, formState: { errors, isSubmitting, isDirty } } = useForm<z.infer<typeof schema>>({
     resolver: zodResolver(schema),
     defaultValues: item ?? { category: "transport", start_time: time, duration_minutes: 60, cost: 0, note: "" },
   });
+  const reload = useReloadTrip();
+  const { data } = useWorkspace();
+  const latest = item && data?.activities.find(a => a.id === item.id);
   const toast = useUiStore(s => s.toast);
   const values = useWatch({ control });
   const payload = (v: Values) => ({ ...v, day_id: day.id, place_id: null });
@@ -68,10 +72,12 @@ export function CustomActivity({ create, day, time, close, item, submit, saving,
         </FormField>
       </div>
       <FormField label="Ghi chú" error={errors.note?.message}><Input {...register("note")} /></FormField>
+      {isDirty && !busy && <p role="status" className="text-xs text-amber">Bản nháp chưa lưu</p>}
+      {failure && latest && latest.version !== item?.version && <p className="wrap-anywhere">Bản máy chủ · {latest.title} · {latest.start_time}. Bản nháp vẫn ở trên.</p>}
       {failure && <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg bg-danger-soft p-3 text-sm text-danger">
         <span>{failure}</span>
         <button type="button" className="shrink-0 font-bold underline" onClick={retry}>Thử lại</button>
-        <button type="button" className="shrink-0 font-bold underline" onClick={() => window.location.reload()}>Tải lại</button>
+        <button type="button" className="shrink-0 font-bold underline" onClick={reload}>Tải lại</button>
       </div>}
       {creation.feedback}
       <FormActions pending={busy || !!failure} />

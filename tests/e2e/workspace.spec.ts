@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { session } from "../fixtures/session";
+import { tabTo } from "../fixtures/keyboard";
 import { SEED_DATA } from "../fixtures/trip";
 import { estimateRoute } from "../../src/lib/geo";
 import { formatDistance } from "../../src/lib/format";
@@ -66,6 +67,61 @@ test("Ảnh Commons cục bộ trên thẻ và trang chi tiết", async ({ page 
   await expect(image).toHaveJSProperty("naturalWidth", 800);
   await expect(image).toHaveJSProperty("complete", true);
   expect(errors).toEqual([]);
+});
+
+test("Bàn phím tạo chuyến và đóng danh sách chuyến", async ({ page }) => {
+  await setup(page, true);
+  await page.goto("/trips/new?destination=Hue");
+  const picker = page.getByLabel("Chọn chuyến đi", { exact: true });
+  await tabTo(page, picker);
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#trip-picker :focus")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(picker).toBeFocused();
+  for (const [label, value] of [["Tên chuyến đi", "Da Nang"], ["Điểm xuất phát", "Hue"], ["Phương tiện", "Tau"]]) {
+    await tabTo(page, page.getByLabel(label, { exact: true }));
+    await page.keyboard.type(value);
+  }
+  await tabTo(page, page.getByRole("button", { name: "Tạo chuyến đi" }));
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/trips/created/itinerary");
+});
+
+test("Bàn phím thêm hoạt động và đổi thứ tự theo phiên bản ngày", async ({ page }) => {
+  await setup(page, true);
+  const day = { ...SEED_DATA.days[0], version: 4 };
+  const items = SEED_DATA.activities.slice(0, 1).map(a => ({ ...a, day_id: day.id, order_index: 1 }));
+  const path = "**/api/trips/latest";
+  await page.route(path, r => r.fulfill({ json: {
+    ...SEED_DATA, days: [day], activities: items, role: "EDITOR", trip: { ...SEED_DATA.trip, id: "latest" },
+  } }));
+  await page.route(path + "/activities", r => {
+    const body = r.request().postDataJSON();
+    expect(body.requestId).toBeTruthy();
+    items.push({ ...items[0], id: "custom", title: body.title, order_index: 2 });
+    return r.fulfill({ json: { ...items[1], dayVersion: ++day.version } });
+  });
+  await page.route(path + "/activities/reorder", r => {
+    const body = r.request().postDataJSON();
+    expect(body).toMatchObject({ ids: ["custom", items[0].id], expectedDayVersion: 5 });
+    for (const item of items) item.order_index = body.ids.indexOf(item.id) + 1;
+    return r.fulfill({ json: { dayVersion: ++day.version } });
+  });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/trips/latest/itinerary");
+  const open = page.getByRole("button", { name: "Hoạt động tự tạo" });
+  await tabTo(page, open);
+  await page.keyboard.press("Space");
+  const title = page.getByLabel("Tên hoạt động");
+  await expect(title).toBeFocused();
+  await page.keyboard.type("Di bo");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await tabTo(page, page.getByRole("button", { name: "Đưa lên Di bo" }));
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#planner article").first()).toHaveId("activity-custom");
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(720);
 });
 
 async function layout(page: Page) {
@@ -362,6 +418,7 @@ test("Lịch trình chỉ xem có hai cột và không có hành động chỉnh
   await expect(planner.getByText("Ước lượng (Haversine)")).toBeVisible();
   await expect(planner.getByRole("article").first()).toBeVisible();
   await expect(planner.getByRole("button", { name: /^(Thêm |Xóa |Sửa |Sắp xếp |Kéo |Hoạt động tự tạo)/ })).toHaveCount(0);
+  await expect(planner.getByRole("button", { name: /^Đưa (lên|xuống)/ })).toHaveCount(0);
   await expect(planner.getByRole("status").filter({ hasText: /Đã lưu|Đang lưu|Lưu thất bại/ })).toHaveCount(0);
   await expect(planner.locator("article input:not([readonly])")).toHaveCount(0);
 });

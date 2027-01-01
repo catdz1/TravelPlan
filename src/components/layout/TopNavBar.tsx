@@ -36,7 +36,7 @@ export function TopNavBar() {
 }
 
 function WorkspaceNav({ path }: { path: string }) {
-  const { data, isPending, error } = useTrips();
+  const { data, isPending, error, refetch } = useTrips();
   const params = useSearchParams();
   const place = path.startsWith("/places/");
   const routeId = path.match(/^\/trips\/([^/]+)\//)?.[1] ?? (place ? params.get("tripId") : null);
@@ -72,7 +72,8 @@ function WorkspaceNav({ path }: { path: string }) {
           <ChevronDown size={16} className="hidden shrink-0 sm:block"/>
         </button>
         <div popover="auto" id="trip-picker" className="top-16 right-4 left-auto max-h-[65vh] w-[min(380px,calc(100%-32px))] overflow-y-auto rounded-xl border border-border bg-card p-2 whitespace-normal text-text shadow-md sm:right-[max(264px,calc(50%-408px))]">
-          {!trips.length && <p className="p-3 font-medium text-muted">{placeholder}</p>}
+          {error && <p role="alert" className="p-3 text-danger">Không tải được chuyến. <button className="underline" onClick={() => void refetch()}>Thử lại</button></p>}
+          {!error && !trips.length && <p className="p-3 font-medium text-muted">{placeholder}</p>}
           {trips.map(t => <Link key={t.id} href={workspacePath(t.id, active)} onClick={close} aria-current={t.id === id ? "true" : undefined}
             className="flex items-center gap-3 rounded-lg p-2 hover:bg-surface-low aria-[current=true]:bg-primary-soft aria-[current=true]:text-primary">
             <SafeImage src={covers.includes(t.cover_image_url) ? t.cover_image_url : undefined} alt={t.destination ?? ""}

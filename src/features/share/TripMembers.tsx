@@ -1,3 +1,4 @@
+import { feedback } from "@/lib/feedback";
 import { MAX_TRIP_MEMBERS, memberLimitMessage } from "@/lib/validation/limits";
 import { refreshTrip, tripKeys } from "@/lib/trip-queries";
 import { useState } from "react";
@@ -104,14 +105,21 @@ export function TripMembers({ data }: { data: TravelState }) {
     {owner && <form noValidate onSubmit={handleSubmit(body => action.mutate({ path: "invitations", method: "POST", body }))}>
       {members.length >= MAX_TRIP_MEMBERS && <p role="alert">{memberLimitMessage}</p>}
       <div className="flex flex-wrap gap-2">
-        <Input className="w-full sm:flex-1" aria-label="Email người nhận" placeholder="Nhập email người nhận" type="email" {...register("email")}/>
-        <Select aria-label="Quyền lời mời" {...register("role")}><Options/></Select>
+        <Input readOnly={action.isPending} className="w-full sm:flex-1" aria-label="Email người nhận" aria-invalid={!!errors.email} aria-describedby={errors.email ? "invite-error" : undefined} placeholder="Nhập email người nhận" type="email" {...register("email")}/>
+        <Select disabled={action.isPending} aria-label="Quyền lời mời" {...register("role")}><Options/></Select>
         <Button type="submit" className="max-sm:flex-1" disabled={action.isPending || members.length >= MAX_TRIP_MEMBERS}><Send size={16}/>Gửi lời mời</Button>
       </div>
-      {errors.email && <p role="alert" className="text-danger">Địa chỉ email không hợp lệ.</p>}
+      {errors.email && <p id="invite-error" role="alert" className="text-danger">Địa chỉ email không hợp lệ.</p>}
       <InvitationLink/>
     </form>}
-    {(action.error || invites.error) && <p role="alert" className="text-danger">{(action.error || invites.error)?.message}</p>}
+    {action.isPending && <p role="status">{action.isPaused ? "Đang chờ kết nối…" : "Đang lưu…"}</p>}
+    {action.isSuccess && <p role="status" className="text-mint">{action.variables.method === "POST" ? "Đã gửi lời mời." : "Đã cập nhật thành viên."}</p>}
+    {action.isError && <p role="alert" className="text-danger">{feedback(action.error).message}{" "}
+      {action.variables.method !== "DELETE" && <button className="underline" onClick={() => action.mutate(action.variables)}>Thử lại</button>}
+    </p>}
+    {invites.error && <p role="alert" className="text-danger">{feedback(invites.error).message}{" "}
+      <button className="underline" onClick={() => void invites.refetch()}>Thử lại</button>
+    </p>}
     {members.map(m => <div key={m.id} className="flex flex-wrap items-center gap-2.5 border-t border-border pt-3">
       <UserAvatar src={m.avatar_url} name={m.name} className="size-9"/>
       <div className="min-w-0 basis-[calc(100%-48px)] wrap-anywhere sm:flex-1"><strong>{m.name}{m.is_current_user && " (Bạn)"}</strong>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useOffline } from "@/hooks/useOffline";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { createContext, useContext, useEffect, type ReactNode } from "react";
 import { useAuth } from "../providers/AuthProvider";
@@ -24,6 +25,7 @@ export function RequireUser({ children }: { children: ReactNode }) {
 
 function SessionGuard({ children }: { children: ReactNode }) {
   const { isPending, user, sessionError, retrySession } = useAuth();
+  const offline = useOffline();
   const router = useRouter();
   const path = usePathname();
   const query = useSearchParams().toString();
@@ -36,6 +38,7 @@ function SessionGuard({ children }: { children: ReactNode }) {
   const warning = sessionError && <RetryNotice message="Chưa thể kiểm tra phiên đăng nhập." retry={() => void retrySession()} />;
   if (!user || user.email === null) return warning || <Loading />;
   return <>
+    {offline && !warning && <p role="alert" className="fixed inset-x-3 bottom-4 z-50 mx-auto w-fit max-w-full rounded-lg bg-amber-soft p-3 text-amber">Đang ngoại tuyến. Thay đổi chưa gửi có thể chưa được lưu. Hãy kết nối lại.</p>}
     {warning && <div className="fixed inset-x-3 bottom-4 z-50">{warning}</div>}
     <Guarded.Provider value>{children}</Guarded.Provider>
   </>;

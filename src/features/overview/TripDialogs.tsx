@@ -1,3 +1,4 @@
+import { feedback } from "@/lib/feedback";
 import { MAX_TRIP_DAYS, MAX_VND } from "@/lib/validation/limits";
 import { dayCount, tripSchema, coverSchema as safeCover } from "@/lib/validation/trip";
 import { useForm, useWatch } from "react-hook-form";
@@ -41,12 +42,12 @@ function useSaveTrip(onClose: () => void) {
       onClose();
     } });
   }
-  return { save, pending: submission.busy };
+  return { save, pending: submission.busy, error: updateTrip.error };
 }
 
 export function TripDialog({ trip, onClose }: Props) {
-  const { save, pending } = useSaveTrip(onClose);
-  const { register, handleSubmit, formState: { errors } } = useForm<z.infer<typeof schema>>({
+  const { save, pending, error } = useSaveTrip(onClose);
+  const { register, handleSubmit, formState: { errors, isDirty } } = useForm<z.infer<typeof schema>>({
     resolver: zodResolver(schema), defaultValues: trip,
   });
   return <Modal open busy={pending} title="Chỉnh sửa chuyến đi" onClose={onClose}>
@@ -58,6 +59,8 @@ export function TripDialog({ trip, onClose }: Props) {
         </FormField>)}
       </div>
       <p className="text-xs text-muted">Lịch trình dịch theo ngày đi. Chỉ có thể cắt ngày cuối chưa có hoạt động.</p>
+      {!pending && isDirty && <p role="status" className="text-xs text-amber">Bản nháp chưa lưu</p>}
+      {error && <p role="alert" className="text-danger">{feedback(error).message} <button type="submit" className="underline">Thử lại</button></p>}
       <FormActions pending={pending} />
     </form>
   </Modal>;
@@ -69,8 +72,8 @@ const presets = [
   ["/images/trips/heritage.jpg", "Phố cổ"],
 ];
 export function CoverDialog({ trip, onClose }: Props) {
-  const { save, pending } = useSaveTrip(onClose);
-  const { control, register, setValue, handleSubmit, formState: { errors } } = useForm({
+  const { save, pending, error } = useSaveTrip(onClose);
+  const { control, register, setValue, handleSubmit, formState: { errors, isDirty } } = useForm({
     resolver: zodResolver(z.object({ cover_image_url: safeCover })), defaultValues: { cover_image_url: trip.cover_image_url },
   });
   const src = safeCover.safeParse(useWatch({ control, name: "cover_image_url" })).data;
@@ -80,13 +83,15 @@ export function CoverDialog({ trip, onClose }: Props) {
       <div className="grid grid-cols-3 gap-3">
         {presets.map(([url, label]) => <button type="button" key={url} aria-pressed={src === url}
           className="rounded-lg aria-pressed:ring-2 aria-pressed:ring-primary"
-          onClick={() => setValue("cover_image_url", url, { shouldValidate: true })}>
+          onClick={() => setValue("cover_image_url", url, { shouldValidate: true, shouldDirty: true })}>
           <SafeImage src={url} alt={label} className="h-16 rounded-lg" />
         </button>)}
       </div>
       <FormField label="Liên kết ảnh bìa" error={errors.cover_image_url?.message}>
         <Input {...register("cover_image_url")} placeholder="Dán liên kết ảnh…" />
       </FormField>
+      {!pending && isDirty && <p role="status" className="text-xs text-amber">Bản nháp chưa lưu</p>}
+      {error && <p role="alert" className="text-danger">{feedback(error).message} <button type="submit" className="underline">Thử lại</button></p>}
       <FormActions pending={pending} />
     </form>
   </Modal>;

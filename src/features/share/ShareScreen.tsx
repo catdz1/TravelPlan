@@ -2,7 +2,6 @@
 
 import { MapPin } from "lucide-react";
 import { Loading } from "@/components/layout/Screen";
-import { Badge } from "@/components/ui/Badge";
 import { useTripState } from "@/hooks/useTripState";
 import { ShareLink } from "@/features/share/ShareLink";
 import { TripMembers } from "./TripMembers";
@@ -17,7 +16,6 @@ export default function Page() {
         <p className="flex items-center gap-1.5 text-xs font-semibold wrap-anywhere text-primary"><MapPin size={16} className="shrink-0"/>{data.trip.title} · {data.days.length} ngày</p>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <h1 className="text-2xl font-bold sm:text-[26px]">Chia sẻ &amp; Cộng tác</h1>
-          <Badge tone="success">Đã lưu trên máy chủ</Badge>
         </div>
         <p className="text-[13px] text-muted">Quản lý quyền truy cập, mời bạn đồng hành và xuất lịch trình chuyến đi.</p>
       </div>

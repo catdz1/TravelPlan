@@ -1,5 +1,6 @@
 "use client";
 
+import { useOffline } from "@/hooks/useOffline";
 import { useState } from "react";
 import Link from "next/link";
 import { Download, MapPin, Plus } from "lucide-react";
@@ -22,6 +23,7 @@ import type { Expense } from "@/types/travel";
 
 export default function Page() {
   const { data, base, viewer, owner } = useTripState();
+  const offline = useOffline();
   const status = useBudgetStatus();
   const [editTrip, setEditTrip] = useState(false);
   const { draft, checking, storageKey } = usePendingExpense();
@@ -39,8 +41,8 @@ export default function Page() {
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <h1 className="text-2xl font-bold sm:text-[26px]">Ngân sách chuyến đi</h1>
           <span role="status">
-            <Badge tone={status === "failed" ? "error" : status === "saving" || checking ? "info" : draft ? "warning" : "success"}>
-              {status === "saving" ? "Đang lưu..." : status === "failed" ? "Lưu thất bại" : checking ? "Đang đối chiếu…" : draft ? "Có bản nháp chưa lưu" : "Đã lưu trên máy chủ"}
+            <Badge tone={status === "failed" ? "error" : status === "saving" || offline || editing || checking ? "info" : draft ? "warning" : "success"}>
+              {status === "saving" ? "Đang lưu..." : status === "failed" ? "Lưu thất bại" : checking ? "Đang đối chiếu…" : draft ? "Có bản nháp chưa lưu" : offline ? "Ngoại tuyến" : editing ? "Đang soạn" : "Đã lưu trên máy chủ"}
             </Badge>
           </span>
         </div>

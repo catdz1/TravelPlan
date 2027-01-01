@@ -13,6 +13,6 @@ export function useFavorites(id: string) {
   });
   return {
     favorite: saved.data?.some(p => p.id === id) ?? false,
-    toggle: mutation.mutate, pending: mutation.isPending,
+    error: mutation.error, toggle: mutation.mutate, pending: mutation.isPending,
   };
 }

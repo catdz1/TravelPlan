@@ -1,3 +1,4 @@
+import { feedback } from "@/lib/feedback";
 import { MAX_ACTIVITIES_PER_DAY, MAX_VND, activityLimitMessage } from "@/lib/validation/limits";
 import { useCreateRetry } from "@/hooks/useCreateRetry";
 import { useWorkspace } from "@/components/layout/Workspace";
@@ -29,7 +30,7 @@ const schema = z.object({
 
 export function Booking({ place, data, nearby }: { place: Place; data: TravelState; nearby: Place[] }) {
   const { viewer, placeUrl } = useWorkspace();
-  const { favorite, toggle } = useFavorites(place.id);
+  const { favorite, toggle, pending, error } = useFavorites(place.id);
   const toast = useUiStore(s => s.toast);
   const { addActivityToDay } = useTripMutations();
   const day = useDay(data.days);
@@ -59,6 +60,8 @@ export function Booking({ place, data, nearby }: { place: Place; data: TravelSta
       <p className="flex items-center gap-2 rounded-lg bg-primary-soft p-3 text-sm font-semibold text-primary">
         <CalendarDays size={18} className="shrink-0" />{data.trip.title}
       </p>
+      {!retry.pending && day && data.activities.filter(a => a.day_id === day.id).length >= MAX_ACTIVITIES_PER_DAY &&
+        <p role="alert" className="text-danger">{activityLimitMessage}</p>}
       <form noValidate className="space-y-4" onSubmit={handleSubmit(values => {
         if (!retry.pending && data.activities.filter(a => a.day_id === day.id).length >= MAX_ACTIVITIES_PER_DAY)
           return toast(activityLimitMessage, "error");
@@ -78,9 +81,10 @@ export function Booking({ place, data, nearby }: { place: Place; data: TravelSta
         <Button className="w-full py-3!" type="submit" disabled={!day || retry.busy}><Plus size={17} />Thêm vào lịch trình</Button>
       </form></>}
       <div className="grid grid-cols-2 gap-3 text-xs font-semibold [&>button]:flex [&>button]:items-center [&>button]:justify-center [&>button]:gap-2 [&>button]:rounded-lg [&>button]:border [&>button]:border-border [&>button]:py-3">
-        <button aria-pressed={favorite} onClick={() => toggle()} className="aria-pressed:text-danger"><Heart size={16} fill={favorite ? "currentColor" : "none"} />{favorite ? "Đã yêu thích" : "Lưu yêu thích"}</button>
+        <button disabled={pending} aria-pressed={favorite} onClick={() => toggle()} className="aria-pressed:text-danger"><Heart size={16} fill={favorite ? "currentColor" : "none"} />{favorite ? "Đã yêu thích" : "Lưu yêu thích"}</button>
         <button onClick={share}><Share2 size={16} />Chia sẻ</button>
       </div>
+      {error && <p role="alert" className="text-danger">{feedback(error).message} <button className="underline" onClick={() => toggle()}>Thử lại</button></p>}
     </Card>
     {nearby.length > 0 && <Card className="space-y-4 p-5">
       <h2 className="text-lg font-semibold">Địa điểm lân cận</h2>

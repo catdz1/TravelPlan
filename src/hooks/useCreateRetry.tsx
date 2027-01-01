@@ -48,7 +48,7 @@ export function useCreateRetry<T extends object, R>(
     }
   }
 
-  const feedback = pending ? <div role="alert" className="space-y-2 text-sm text-amber">
+  const feedback = busy ? <p role="status" className="text-xs text-primary">Đang gửi yêu cầu…</p> : pending ? <div role="alert" className="space-y-2 text-sm text-amber">
     <p>Chưa rõ yêu cầu trước đã được lưu chưa. Nếu đã chỉnh sửa, hãy chọn thử lại bản cũ hoặc xác nhận gửi bản mới.</p>
     <button type="button" className="font-semibold underline" onClick={() => run(pending.body)}>Thử lại đúng yêu cầu cũ</button>
     {JSON.stringify(current()) !== JSON.stringify(pending.body) &&

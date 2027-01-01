@@ -1,3 +1,5 @@
+import { ApiError } from "@/services/api";
+import { formatCurrency } from "@/lib/format";
 import { MAX_EXPENSE_DESCRIPTION } from "@/lib/validation/limits";
 import { useRef } from "react";
 import { ExpenseError } from "./ExpenseError";
@@ -35,7 +37,7 @@ export function ExpenseDialog({ draft, storageKey, expense, date, members, expen
   const sending = useRef(false);
   const restoring = useRef(!!draft);
   const toast = useUiStore(s => s.toast);
-  const { control, register, getValues, handleSubmit, setError, formState: { errors } } = useForm<z.infer<typeof schema>>({
+  const { control, register, getValues, handleSubmit, setError, formState: { errors, isDirty } } = useForm<z.infer<typeof schema>>({
     resolver: zodResolver(schema),
     defaultValues: expense ?? draft?.draft ?? {
       date, category: categories[0], payer_id: members.find(m => m.is_current_user)?.id ?? members[0]?.id,
@@ -62,6 +64,8 @@ export function ExpenseDialog({ draft, storageKey, expense, date, members, expen
     onClose();
   };
   const { busy: pending, start } = useModalSubmission();
+  const conflict = updateExpense.error instanceof ApiError && updateExpense.error.status === 409;
+  const latest = conflict && expenses.find(e => e.id === expense?.id);
   const close = () => { if (!sending.current) onClose(); };
   return <Modal open busy={pending} title={expense ? "Sửa khoản chi" : "Thêm khoản chi"} onClose={close}>
     <form noValidate onChange={keepEdits} className="space-y-4" onSubmit={event => handleSubmit(patch => {
@@ -102,7 +106,7 @@ export function ExpenseDialog({ draft, storageKey, expense, date, members, expen
       <FormField label="Trạng thái">
         <Select {...register("status")}><option value="paid">Đã thanh toán</option><option value="pending">Chờ xác nhận</option></Select>
       </FormField>
-      <fieldset>
+      <fieldset aria-invalid={!!errors.participant_ids} aria-describedby={errors.participant_ids ? "split-error" : undefined}>
         <legend className="font-semibold">Người cùng chia</legend>
         <p className="my-2 text-xs text-muted">Chọn ít nhất một thành viên đã tham gia.</p>
         <Controller name="participant_ids" control={control} render={({ field }) =>
@@ -112,9 +116,13 @@ export function ExpenseDialog({ draft, storageKey, expense, date, members, expen
                 ? [...field.value, m.id] : field.value.filter(id => id !== m.id))}/>{m.name}
             </label>)}
           </div>}/>
-        {errors.participant_ids && <p role="alert" className="text-danger">{errors.participant_ids.message}</p>}
+        {errors.participant_ids && <p id="split-error" role="alert" className="text-danger">{errors.participant_ids.message}</p>}
       </fieldset>
-      <ExpenseError error={updateExpense.error ?? addExpense.error} />
+      {!pending && (draft || isDirty) && <p role="status" className="text-xs text-amber">Bản nháp chưa lưu</p>}
+      {latest && latest.version !== expense?.version && <p className="text-sm wrap-anywhere">
+        Bản máy chủ · {latest.description} · {formatCurrency(latest.amount)}. Bản nháp vẫn ở trên. Đóng và mở lại để sửa bản mới.
+      </p>}
+      <ExpenseError inForm error={updateExpense.error ?? addExpense.error} />
       <FormActions pending={pending} />
     </form>
   </Modal>;
