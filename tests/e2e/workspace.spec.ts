@@ -1272,3 +1272,53 @@ test("Đổi phương tiện và thứ tự, không nối qua điểm thiếu t�
   await expect(planner.getByRole("button", { name: "Hoạt động tự tạo" })).toBeEnabled();
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(720);
 });
+
+for (const [width, height] of [[1280, 720], [1440, 900]]) {
+  test(`Sáu màn hình desktop vừa khung ${width}×${height}`, async ({ page }) => {
+    await setup(page, true);
+    await page.setViewportSize({ width, height });
+    const base = "/trips/latest";
+    await page.route("**/api/trips/latest", r => r.fulfill({ json: {
+      ...SEED_DATA, role: "OWNER", trip: { ...SEED_DATA.trip, id: "latest" },
+    } }));
+    await page.route("**/api/places/meta", r => r.fulfill({ json: {
+      cities: ["Đà Nẵng", "Hội An", "TP. Hồ Chí Minh"], categories: [place.category], total: 2,
+    } }));
+    const city = page.getByLabel("Thành phố", { exact: true });
+    const controls = [
+      [base + "/itinerary", page.getByLabel("Phương tiện lộ trình")],
+      [base + "/explore", city],
+      ["/places/" + place.slug + "?tripId=latest", page.getByRole("heading", { name: place.name, exact: true })],
+      [base + "/overview", page.getByText("Tổng quãng đường", { exact: true })],
+      [base + "/budget", page.getByRole("button", { name: "Thêm khoản chi", exact: true })],
+      [base + "/share", page.getByRole("button", { name: "Gửi lời mời" })],
+    ] as const;
+    for (const [url, control] of controls) {
+      await page.goto(url);
+      await expect(control).toBeInViewport({ ratio: 1 });
+      await page.evaluate(() => document.fonts.ready);
+      if (url.endsWith("/itinerary")) {
+        expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(height);
+        await expect(page.getByText("Thiếu tọa độ tại 1 điểm, bỏ qua 1 chặng.")).toBeVisible();
+      }
+      if (url.endsWith("/explore")) {
+        for (const name of ["Đà Nẵng – Hội An", "TP. Hồ Chí Minh"]) {
+          await city.selectOption(name);
+          expect(await city.evaluate((el, label) => {
+            const style = getComputedStyle(el);
+            const ctx = document.createElement("canvas").getContext("2d")!;
+            ctx.font = style.fontWeight + " " + style.fontSize + " " + style.fontFamily;
+            return ctx.measureText(label).width + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) <= el.clientWidth;
+          }, name)).toBe(true);
+        }
+      }
+      if (url.endsWith("/budget")) {
+        const table = page.getByRole("table");
+        expect(await table.evaluate(el => el.scrollWidth <= el.parentElement!.clientWidth)).toBe(true);
+        await control.click();
+        await expect(page.getByRole("dialog")).toBeInViewport({ ratio: 1 });
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), url).toBeLessThanOrEqual(width);
+    }
+  });
+}

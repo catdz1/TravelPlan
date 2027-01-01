@@ -64,7 +64,7 @@ export default function Page() {
         {!!saved.data?.length && <span className="text-xs">({saved.data.length})</span>}
       </button>
     </div>
-    <form role="search" className="grid grid-cols-2 gap-2 rounded-2xl border border-border bg-card p-3 sm:grid-cols-4 lg:grid-cols-[minmax(0,1fr)_180px_170px_224px_auto] lg:gap-3"
+    <form role="search" className="grid grid-cols-2 gap-2 rounded-2xl border border-border bg-card p-3 sm:grid-cols-4 lg:grid-cols-[minmax(0,1fr)_180px_224px_224px_auto] lg:gap-3"
       onSubmit={e => { e.preventDefault(); document.getElementById("results")?.focus(); }}>
       <label className="col-span-full flex h-11 min-w-0 items-center gap-2.5 rounded-lg border border-border px-3 focus-within:border-primary lg:col-span-1">
         <Search size={18} className="shrink-0 text-muted"/>
@@ -112,7 +112,7 @@ export default function Page() {
             </Select>
           </div>
         </div>
-        {sort === "distance" && anchor && <p className="text-sm text-muted">Khoảng cách ước lượng đường chim bay từ <strong>{anchor.name}</strong></p>}
+        {sort === "distance" && anchor && <p className="text-sm text-muted wrap-anywhere">Khoảng cách ước lượng đường chim bay từ <strong>{anchor.name}</strong></p>}
         {failure ? <p role="alert" className="text-danger">{failure.message} <button className="font-semibold text-primary" onClick={() => void (savedOnly && saved.error ? saved.refetch() : refetch())}>Thử lại</button></p> : loading ?
           <p role="status">Đang tìm địa điểm…</p> : !places?.length ?
           <div role="status" className="grid justify-items-center gap-3 rounded-2xl border border-border bg-card px-4 py-10 text-center text-muted">

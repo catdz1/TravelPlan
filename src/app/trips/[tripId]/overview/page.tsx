@@ -36,10 +36,14 @@ export default function Page() {
       detail: activities.length + " hoạt động trong " + days.length + " ngày" },
     { title: "Tổng quãng đường", value: distance.pending ? "…" : distance.lines.length ? formatDistance(distance.distanceKm) :
       trip.estimated_distance_km ? formatDistance(trip.estimated_distance_km) : "Chưa đủ điểm", icon: Route, color: "bg-mint-soft text-mint",
-      detail: [distance.lines.length ? [
-        distance.pending ? "" : distance.isEstimated ? "Ước tính từ lịch trình" : "Đường bộ theo lịch trình",
-        distance.description, "Tọa độ tham khảo",
-      ].filter(Boolean).join(" · ") : trip.estimated_distance_km ? "Khoảng cách tự nhập" : "", distance.warning].filter(Boolean).join(" · ") },
+      detail: <>
+        {distance.lines.length ? <>
+          <span className="block">{[distance.pending ? "" : distance.isEstimated ? "Ước tính từ lịch trình" : "Đường bộ theo lịch trình",
+            "Tọa độ tham khảo"].filter(Boolean).join(" · ")}</span>
+          <span className="block text-pretty">{distance.description}</span>
+        </> : trip.estimated_distance_km ? "Khoảng cách tự nhập" : ""}
+        {distance.warning && <span className="block font-medium text-amber">{distance.warning}</span>}
+      </> },
     { title: "Chi phí dự kiến", value: formatCurrency(estimatedCost), icon: Wallet, color: "bg-amber-soft text-amber",
       detail: accepted ? formatCurrency(Math.round(estimatedCost / accepted)) + " / người" : "Chưa có thành viên" },
   ];
@@ -72,7 +76,7 @@ export default function Page() {
     </section>
     <div className="grid gap-3 md:grid-cols-3 lg:gap-4">
       {cards.map(({ title, value, detail, icon: Icon, color }) => <Card key={title} className="flex items-center justify-between gap-2 px-4 py-3 sm:px-5 sm:py-4">
-        <div className="space-y-1 wrap-anywhere text-muted"><p>{title}</p>
+        <div className="space-y-1 self-start wrap-anywhere text-muted"><p>{title}</p>
           <p className="text-xl font-bold text-text lg:text-2xl tabular-nums">{value}</p><p className="text-xs">{detail}</p>
         </div>
         <span className={`grid size-11 shrink-0 place-items-center rounded-xl ${color}`}><Icon size={20} /></span>

@@ -66,7 +66,7 @@ function WorkspaceNav({ path }: { path: string }) {
       <nav aria-label="Điều hướng chính" className="hidden h-full gap-4 lg:flex xl:gap-6">{links}</nav>
       <div className="ml-auto flex min-w-0 items-center gap-1 sm:gap-3 xl:gap-4">
         <button aria-label="Chọn chuyến đi" popoverTarget="trip-picker" title={current?.title ?? placeholder}
-          className="flex h-10 min-w-0 items-center justify-between gap-2 rounded-lg font-medium sm:w-52 sm:border sm:border-border sm:px-3 xl:w-56">
+          className="flex h-10 min-w-0 items-center justify-between gap-2 rounded-lg font-medium sm:w-52 sm:border sm:border-border sm:px-3 xl:w-68">
           <Briefcase size={18} className="w-9 shrink-0 sm:hidden"/>
           <span className="max-sm:sr-only sm:truncate">{current?.title ?? placeholder}</span>
           <ChevronDown size={16} className="hidden shrink-0 sm:block"/>

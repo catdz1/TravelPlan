@@ -53,7 +53,7 @@ export default function Page() {
         <button onClick={() => downloadExpenses(data)} className="secondary-link h-10">
           <Download size={17} />Xuất báo cáo
         </button>
-        {!viewer && <Button disabled={checking} onClick={() => setEditing("new")}><Plus size={17}/>Thêm khoản chi</Button>}
+        {!viewer && <Button className="h-10" disabled={checking} onClick={() => setEditing("new")}><Plus size={17}/>Thêm khoản chi</Button>}
       </div>
     </div>
     <Summary budget={trip.total_budget} kpi={kpi} count={members.length} edit={owner ? () => setEditTrip(true) : undefined} />

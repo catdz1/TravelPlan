@@ -10,6 +10,7 @@ import { interval, timeWarnings } from "@/lib/activity-time";
 import { usePlannerSave } from "./usePlannerSave";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
 import { Card } from "@/components/ui/Card";
 import { Modal, ModalCancel } from "@/components/ui/Modal";
 import { useDay } from "@/features/places/DaySelect";
@@ -139,8 +140,8 @@ export function Planner({ data }: { data: TravelState }) {
                 </Badge>
               </span>}
             </div>
-            <input type="search" aria-label="Tìm hoạt động" placeholder="Tìm hoạt động" value={keyword} onChange={e => setKeyword(e.target.value)}
-              className="h-9 w-full rounded-lg border border-border bg-canvas px-3 text-[13px] sm:w-32 xl:w-40"/>
+            <Input type="search" aria-label="Tìm hoạt động" placeholder="Tìm hoạt động" value={keyword} onChange={e => setKeyword(e.target.value)}
+              className="h-9 w-full bg-canvas text-[13px] sm:w-32 xl:w-40"/>
           </div>
           {!viewer && status === "failed" && <div role="alert" className="flex flex-wrap items-center gap-2 text-xs text-danger">
             <span className="min-w-0 flex-1 wrap-anywhere">{message}</span>
