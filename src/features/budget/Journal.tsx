@@ -3,6 +3,7 @@ import { useWorkspace } from "@/components/layout/Workspace";
 import { useState } from "react";
 import { Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
 import { Card } from "@/components/ui/Card";
 import { Modal, ModalCancel, useModalSubmission } from "@/components/ui/Modal";
 import { Select } from "@/components/ui/Select";
@@ -37,7 +38,7 @@ export function Journal({ data, edit }: { data: Pick<TravelState, "days" | "expe
     </p>}
     <div className="flex flex-wrap items-center gap-2 p-4 sm:px-5">
       <h2 className="mr-auto text-base font-semibold">Nhật ký chi tiêu chi tiết</h2>
-      <input type="search" aria-label="Tìm khoản chi" placeholder="Tìm khoản chi" value={keyword} onChange={e => setKeyword(e.target.value)} className="w-full rounded-lg border border-border px-3 py-2 sm:w-40"/>
+      <Input type="search" aria-label="Tìm khoản chi" placeholder="Tìm khoản chi" value={keyword} onChange={e => setKeyword(e.target.value)} className="w-full sm:w-40"/>
       <Select aria-label="Lọc ngày" value={date} onChange={e => setDate(e.target.value)}>
         <option value="">Tất cả các ngày</option>
         {dates.map(d => <option key={d} value={d}>{formatDate(d)}</option>)}

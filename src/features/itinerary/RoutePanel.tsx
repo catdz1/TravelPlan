@@ -37,18 +37,18 @@ export function RoutePanel({ items, places, selected, select }: {
           {route.isEstimated ? "Ước lượng (Haversine)" : "Đường bộ (OSRM)"}
         </Badge>}
       </div>
-      <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-        <Select aria-label="Phương tiện lộ trình" className="py-1! text-xs" value={route.mode}
+      <div className="flex items-center gap-2 text-xs text-muted">
+        <Select aria-label="Phương tiện lộ trình" className="py-1! text-xs text-ink" value={route.mode}
           onChange={e => setMode(e.target.value as RouteMode)}>
           <option value="driving">Ô tô</option><option value="walking">Đi bộ</option>
         </Select>
-        {hasRoute && <span>{route.description}</span>}
+        {hasRoute && <span className="min-w-0 text-pretty">{route.description}</span>}
       </div>
       {hasRoute ? <div className="grid grid-cols-2 gap-2 text-[13px] text-ink">
         <p><Route size={16} className="mr-1 inline text-primary"/>{route.skipped ? "Chặng tính được" : "Tổng quãng đường"}<strong className="mt-1 block text-base text-text">{route.pending ? "…" : formatDistance(route.distanceKm)}</strong></p>
         <p><Clock size={16} className="mr-1 inline text-primary"/>Thời gian di chuyển<strong className="mt-1 block text-base text-text">{route.pending ? "…" : formatDuration(route.durationMinutes)}</strong></p>
       </div> : <p className="text-sm text-muted">Cần ít nhất 2 địa điểm có tọa độ liên tiếp để vẽ lộ trình</p>}
-      {route.warning && <p className="text-xs text-amber">{route.warning}</p>}
+      {route.warning && <p className="text-xs font-medium text-amber">{route.warning}</p>}
       {!!route.stops.length && <p className="text-xs text-muted">Tọa độ địa điểm mang tính tham khảo.</p>}
     </div>
     <RouteMap stops={route.stops} lines={route.lines} selected={selected} select={select} />

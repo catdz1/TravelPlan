@@ -17,7 +17,7 @@ export default function Page() {
   const { trip, members, activities } = data;
   const { status, daysUntilStart } = tripTiming(trip);
   return <>
-    <div id="planner" className="mx-auto flex max-w-[1800px] flex-col gap-3 p-3 text-navy sm:px-6 print:hidden">
+    <div id="planner" className="workspace-shell flex flex-col gap-3 py-3 text-navy max-sm:px-3 print:hidden">
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 lg:flex-nowrap">
         <div className="min-w-0 space-y-1.5">
           <div className="flex flex-wrap items-center gap-3">

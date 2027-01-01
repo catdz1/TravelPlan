@@ -2,6 +2,7 @@ import { haversineKm, validPoint } from "@/lib/geo";
 import { formatDistance } from "@/lib/format";
 import Link from "next/link";
 import { ArrowUpRight, Check, Clock, MapPin, Plus, Star, Ticket } from "lucide-react";
+import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { ticketLabel, statusLabel } from "@/lib/place-info";
@@ -62,8 +63,8 @@ export function PlaceCard({ place, data, anchor, onAnchor }: {
   return <Card className="flex h-full min-w-0 flex-col overflow-hidden transition-shadow hover:shadow-md">
     <div className="relative">
       <Link href={url} className="block focus-visible:-outline-offset-4">
-        <PlaceImage place={place} className="aspect-[16/10] w-full"/>
-        <span className="absolute top-3 left-3 rounded-full bg-card/95 px-3 py-1 text-xs font-semibold text-primary">{place.category}</span>
+        <PlaceImage place={place} className={`aspect-[16/10] w-full ${photos(place).length ? "" : "lg:aspect-video"}`}/>
+        <Badge className="absolute top-3 left-3 bg-card/95 text-primary">{place.category}</Badge>
       </Link>
       <Favorite id={place.id} placeName={place.name}/>
     </div>
@@ -84,7 +85,7 @@ export function PlaceCard({ place, data, anchor, onAnchor }: {
       {days.length > 0 && <p className="text-xs font-semibold text-mint">Đã có trong Ngày {days.map(d => d.day_number).join(", ")}</p>}
       <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-2 pb-1 text-[13px] text-ink">
         {place.suggested_duration && <span className="flex items-center gap-1.5"><Clock size={15}/>{place.suggested_duration}</span>}
-        <strong className="flex items-center gap-1.5 text-primary">
+        <strong className={place.ticket_price == null ? "flex items-center gap-1.5 font-medium text-muted" : "flex items-center gap-1.5 text-primary"}>
           <Ticket size={16}/>{ticketLabel(place.ticket_price)}
         </strong>
       </div>

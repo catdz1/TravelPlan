@@ -41,9 +41,9 @@ export function Information({ place, reviews }: { place: Place; reviews: Review[
     <Card className="space-y-4 p-6">
       <div className="flex flex-wrap items-center gap-2">
         <Badge>{place.category}</Badge>
-        <MapPin size={16} className="ml-2 text-muted" />{place.city}
+        <span className="inline-flex items-center gap-1 text-muted"><MapPin size={16} />{place.city}</span>
+        <Provenance place={place} />
       </div>
-      <Provenance place={place} />
       <h1 className="text-[28px] font-bold">{place.name}</h1>
       <div className="grid gap-4 md:grid-cols-3 border-t border-border pt-5">
         {facts.map(([Icon, label, value]) => <div key={label} className="flex gap-3">
