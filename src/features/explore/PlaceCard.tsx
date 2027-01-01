@@ -2,7 +2,8 @@ import Link from "next/link";
 import { ArrowUpRight, Check, Clock, MapPin, Plus, Star, Ticket } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
-import { formatCurrency } from "@/lib/format";
+import { ticketLabel, statusLabel } from "@/lib/place-info";
+import { Provenance } from "../places/Provenance";
 import { useCart } from "./useCart";
 import { AddToTrip, Favorite } from "./Actions";
 import { useWorkspace } from "@/components/layout/Workspace";
@@ -10,7 +11,7 @@ import type { Place, TravelState } from "@/types/travel";
 import { photos, PlaceImage } from "../places/PlaceImage";
 
 function Rating({ place }: { place: Place }) {
-  if (!place.rating) return null;
+  if (!place.rating || !place.review_count || (place.dataStatus !== "VERIFIED" && place.dataStatus !== "REFERENCE")) return <span className="text-xs text-muted">Chưa có đánh giá</span>;
   return <span className="inline-flex items-center gap-1 font-bold">
     <Star size={15} className="fill-apricot text-apricot"/>
     {place.rating.toLocaleString("vi-VN")}
@@ -21,7 +22,7 @@ export function FeaturedPlaces({ places }: { places: Place[] }) {
   const { placeUrl } = useWorkspace();
   // Dùng góc chụp khác với ảnh bìa trong danh sách bên dưới.
   const featured = places.filter(place => photos(place).length > 1)
-    .sort((a, b) => b.rating - a.rating || b.review_count - a.review_count).slice(0, 3);
+    .sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || (b.review_count ?? 0) - (a.review_count ?? 0)).slice(0, 3);
   if (!featured.length) return null;
   return <section aria-labelledby="featured" className="space-y-3">
     <h2 id="featured" className="text-lg font-bold tracking-tight">Điểm đến nổi bật</h2>
@@ -35,7 +36,7 @@ export function FeaturedPlaces({ places }: { places: Place[] }) {
               <p className="line-clamp-2 text-lg leading-tight font-bold tracking-tight xl:text-xl">{place.name}</p>
               <div className="mt-2 flex items-center gap-3 text-[13px] font-medium">
                 <span className="flex items-center gap-1"><MapPin size={15}/>{place.city}</span>
-                <Rating place={place}/>
+                <span>{statusLabel(place.dataStatus)}</span>
               </div>
             </div>
             <span className="grid size-9 shrink-0 place-items-center rounded-full border border-card/60 bg-card/15 transition-colors group-hover:bg-card group-hover:text-primary">
@@ -63,12 +64,10 @@ export function PlaceCard({ place, data }: { place: Place; data?: TravelState })
       <Favorite id={place.id} placeName={place.name}/>
     </div>
     <div className="flex flex-1 flex-col gap-2 p-4">
-      <div className="flex items-center justify-between gap-2 text-[13px]">
+      <Provenance place={place} />
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
         <span className="flex items-center gap-1 text-ink"><MapPin size={15}/>{place.city}</span>
-        <span className="flex items-center gap-1">
-          <Rating place={place}/>
-          {!!place.review_count && <span className="text-xs text-muted">({place.review_count.toLocaleString("vi-VN")})</span>}
-        </span>
+        <Rating place={place}/>
       </div>
       <h3 className="text-base leading-snug font-bold hover:text-primary">
         <Link href={url} className="line-clamp-2 wrap-anywhere" title={place.name}>{place.name}</Link>
@@ -76,9 +75,9 @@ export function PlaceCard({ place, data }: { place: Place; data?: TravelState })
       {days.length > 0 && <p className="text-xs font-semibold text-mint">Đã có trong Ngày {days.map(d => d.day_number).join(", ")}</p>}
       <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-2 pb-1 text-[13px] text-ink">
         {place.suggested_duration && <span className="flex items-center gap-1.5"><Clock size={15}/>{place.suggested_duration}</span>}
-        {place.ticket_price != null && <strong className="flex items-center gap-1.5 text-primary">
-          <Ticket size={16}/>{place.ticket_price ? formatCurrency(place.ticket_price) : "Miễn phí"}
-        </strong>}
+        <strong className="flex items-center gap-1.5 text-primary">
+          <Ticket size={16}/>{ticketLabel(place.ticket_price)}
+        </strong>
       </div>
       {!data ? <AddToTrip place={place}/> : !viewer && <Button onClick={() => toggle(place.id)} aria-pressed={selected} className={selected ? "bg-mint-soft! text-mint!" : ""}>
         {selected ? <><Check size={17}/>Đã thêm vào giỏ</> : <><Plus size={17}/>Thêm vào lịch trình</>}

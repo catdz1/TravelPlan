@@ -1,3 +1,4 @@
+import { ticketLabel } from "@/lib/place-info";
 import { MAX_ACTIVITIES_PER_DAY, activityLimitMessage } from "@/lib/validation/limits";
 import { useCreateRetry } from "@/hooks/useCreateRetry";
 import { useEffect, useState } from "react";
@@ -37,7 +38,7 @@ export function Cart({ data, catalog }: { data: TravelState; catalog?: Place[] }
   const { addPlacesBatchToDay } = useTripMutations();
   const [startTime, setTime] = useState("");
   const duration = places.reduce((sum,p) => sum + p.suggested_duration_minutes, 0);
-  const cost = places.reduce((sum,p) => sum + p.ticket_price, 0);
+  const cost = places.some(p => p.ticket_price == null) ? null : places.reduce((sum,p) => sum + (p.ticket_price ?? 0), 0);
   const activities = day ? daySummary(day.id, data.activities).items : [];
   const last = activities.at(-1);
   const [h, m] = (last?.start_time ?? "08:00").split(":").map(Number);
@@ -62,7 +63,7 @@ export function Cart({ data, catalog }: { data: TravelState; catalog?: Place[] }
           <PlaceImage place={p} className="size-14 shrink-0 rounded-xl" />
           <div className="mr-auto">
             <strong>{p.name}</strong>
-            <p className="mt-1 text-xs text-muted">{formatDuration(p.suggested_duration_minutes)} · {formatCurrency(p.ticket_price)}/người</p>
+            <p className="mt-1 text-xs text-muted">{formatDuration(p.suggested_duration_minutes)} · {ticketLabel(p.ticket_price)}{p.ticket_price != null && "/người"}</p>
           </div>
           <button className="text-muted hover:text-danger" aria-label={"Bỏ " + p.name} onClick={() => toggle(p.id)}><X size={17} /></button>
         </li>)}
@@ -74,7 +75,7 @@ export function Cart({ data, catalog }: { data: TravelState; catalog?: Place[] }
       </ul>
       <div className="space-y-3 rounded-xl bg-canvas p-4 text-sm">
         <div className="flex justify-between">Thời gian gợi ý<strong>{formatDuration(duration)}</strong></div>
-        <div className="flex justify-between">Chi phí vé cho 1 người<strong className="text-primary">{formatCurrency(cost)}</strong></div>
+        <div className="flex justify-between">Chi phí vé cho 1 người<strong className="text-primary">{cost == null ? "Chưa đủ dữ liệu" : formatCurrency(cost)}</strong></div>
       </div>
       <form className="space-y-4" onSubmit={e => {
         e.preventDefault();

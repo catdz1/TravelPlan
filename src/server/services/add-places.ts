@@ -20,7 +20,7 @@ export async function addPlaces(tx: Tx, tripId: string, dayId: string,
     minute += p.suggestedDurationMinutes;
     return { ...schema.activityFields.parse({
       dayId, placeId: key, title: p.name, startTime: time, category: p.expenseCategory,
-      durationMinutes: p.suggestedDurationMinutes, cost: p.ticketPrice * count,
+      durationMinutes: p.suggestedDurationMinutes, cost: (p.ticketPrice ?? 0) * count,
     }), orderIndex: items.length + i + 1 };
   });
   const rows = await tx.activity.createManyAndReturn({ data, select: { id: true } });

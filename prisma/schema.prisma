@@ -415,7 +415,18 @@ model SettlementRecord {
   @@map("settlement_records")
 }
 
+enum PlaceDataStatus {
+  DEMO
+  REFERENCE
+  VERIFIED
+}
+
 model Place {
+  dataStatus               PlaceDataStatus @default(DEMO)
+  sourceName               String?
+  sourceUrl                String?
+  sourceUpdatedAt          DateTime?
+  imageAttribution         String?
   id                       String          @id @default(cuid())
   slug                     String          @unique
   name                     String
@@ -423,12 +434,12 @@ model Place {
   fullAddress              String
   category                 PlaceCategory
   expenseCategory          ExpenseCategory
-  rating                   Float
-  reviewCount              Int
-  openHours                String
+  rating                   Float?
+  reviewCount              Int?
+  openHours                String?
   suggestedDuration        String
   suggestedDurationMinutes Int
-  ticketPrice              Int
+  ticketPrice              Int?
   description              String
   shortDescription         String
   highlights               Json
@@ -445,6 +456,7 @@ model Place {
 }
 
 model Review {
+  isSample   Boolean  @default(false)
   id         String   @id @default(cuid())
   placeId    String
   place      Place    @relation(fields: [placeId], references: [id], onDelete: Cascade)

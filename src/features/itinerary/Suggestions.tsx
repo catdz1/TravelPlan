@@ -9,7 +9,8 @@ import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { PlaceImage } from "@/features/places/PlaceImage";
 import { categoryTheme, toActivityCategory } from "@/lib/category-theme";
-import { formatCurrency, formatDuration } from "@/lib/format";
+import { regions, ticketLabel } from "@/lib/place-info";
+import { formatDuration } from "@/lib/format";
 import type { ExpenseCategory, Place } from "@/types/travel";
 
 const categories: ExpenseCategory[] = ["Tham quan", "Ăn uống", "Di chuyển", "Lưu trú", "Mua sắm"];
@@ -29,7 +30,7 @@ function Suggestion({ place, add }: { place: Place; add: (place: Place) => void 
       <Badge className={theme.badge + " px-2! py-0.5!"}>{theme.label}</Badge>
       <p className="flex flex-wrap gap-x-2 gap-y-1 text-[13px] font-medium text-ink">
         <span className="flex items-center gap-1"><Clock size={15}/>{formatDuration(place.suggested_duration_minutes)}</span>
-        <span className="flex items-center gap-1"><Ticket size={15}/>{place.ticket_price ? formatCurrency(place.ticket_price) : "Miễn phí"}</span>
+        <span className="flex items-center gap-1"><Ticket size={15}/>{ticketLabel(place.ticket_price)}</span>
       </p>
     </div>
     <button aria-label={"Thêm " + place.name} title="Thêm vào cuối ngày" onClick={() => add(place)}
@@ -54,7 +55,7 @@ export function Suggestions({ disabled, add, create }: {
         <h2 className="text-base font-bold">Địa điểm gợi ý</h2>
         <Select aria-label="Khu vực" value={city} onChange={e => setCity(e.target.value)} className="py-1! text-[13px]">
           <option value="">Tất cả</option>
-          {cities.map(c => <option key={c}>{c}</option>)}
+          {regions(cities).map(c => <option key={c}>{c}</option>)}
         </Select>
       </div>
       <div className="flex items-center gap-2 rounded-lg border border-border bg-canvas px-3 py-1.5 text-muted focus-within:border-primary">

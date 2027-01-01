@@ -1,3 +1,4 @@
+import { centralCities, centralRegion, sourceLink } from "@/lib/place-info";
 import type { Place as Row } from "@/generated/prisma/client";
 import { z } from "zod";
 import { catalogQuery, isoDay } from "@/lib/validation/trip";
@@ -8,7 +9,7 @@ import { AuthError } from "../auth/guards";
 
 const labels = { CULTURE: "Văn hóa", FOOD: "Ẩm thực", NATURE: "Thiên nhiên", SHOPPING: "Mua sắm", ENTERTAINMENT: "Giải trí" } as const;
 export const missing = () => new AuthError(404, "Không tìm thấy dữ liệu yêu cầu.");
-export function placeDto(p: Row): Place & { slug: string } {
+export function tripPlaceDto(p: Row): Place & { slug: string } {
   return {
     id: p.id, slug: p.slug, name: p.name, city: p.city, category: labels[p.category],
     expense_category: toExpenseCategory(p.expenseCategory.toLowerCase() as ActivityCategory),
@@ -17,6 +18,13 @@ export function placeDto(p: Row): Place & { slug: string } {
     ticket_price: p.ticketPrice, description: p.description, short_description: p.shortDescription,
     highlights: z.array(z.object({ title: z.string(), desc: z.string(), icon: z.string() })).parse(p.highlights),
     images: p.images, lat: p.lat, lng: p.lng, distance_from_center: p.distanceFromCenter, nearby_place_ids: p.nearbyPlaceIds,
+  };
+}
+
+export function placeDto(p: Row) {
+  return {
+    ...tripPlaceDto(p), dataStatus: p.dataStatus, sourceName: p.sourceName, sourceUrl: sourceLink(p.sourceUrl),
+    sourceUpdatedAt: p.sourceUpdatedAt ? isoDay(p.sourceUpdatedAt) : null, imageAttribution: p.imageAttribution,
   };
 }
 
@@ -41,13 +49,13 @@ export async function places(url: URL, userId: string, suggestions = false) {
     where: {
       id: ids ? { in: ids } : undefined, expenseCategory, ticketPrice,
       favorites: saved ? { some: { userId } } : undefined,
-      slug, city: city ? { equals: city, mode: "insensitive" } : undefined, category: code,
+      slug, city: city === centralRegion ? { in: centralCities } : city ? { equals: city, mode: "insensitive" } : undefined, category: code,
       OR: q ? [{ name: search }, { city: search }, { fullAddress: search },
         { category: { in: codes.filter(c => labels[c].toLowerCase().includes(q.toLowerCase())) } }] : undefined,
     },
     skip: ids ? 0 : (page - 1) * limit, take: ids?.length ?? (paginated ? limit + 1 : limit),
-    orderBy: [sort === "rating" ? { rating: "desc" } : sort === "price" ? { ticketPrice: "asc" } :
-      sort === "duration" ? { suggestedDurationMinutes: "asc" } : sort === "name" ? { name: "asc" } : { reviewCount: "desc" }, { id: "asc" }],
+    orderBy: [sort === "rating" ? { rating: { sort: "desc", nulls: "last" } } : sort === "price" ? { ticketPrice: "asc" } :
+      sort === "duration" ? { suggestedDurationMinutes: "asc" } : sort === "name" ? { name: "asc" } : { reviewCount: { sort: "desc", nulls: "last" } }, { id: "asc" }],
   });
   if (!paginated) return rows.map(placeDto);
   const cities = suggestions && page === 1 ? (await placeMeta()).cities : undefined;
@@ -62,7 +70,7 @@ export async function placeDetail(key: string) {
   return {
     place: placeDto(p), nearby_places: nearby.map(placeDto),
     reviews: p.reviews.map((r): Review => ({
-      id: r.id, place_id: r.placeId, user_name: r.userName, user_avatar: r.userAvatar,
+      id: r.id, isSample: r.isSample, place_id: r.placeId, user_name: r.userName, user_avatar: r.userAvatar,
       date: isoDay(r.date), rating: r.rating, comment: r.comment,
     })),
   };
