@@ -34,8 +34,10 @@ test("1. Đăng ký, xác minh, đăng nhập và tạo chuyến qua giao diện
   });
   await page.waitForURL("**/trips/*/itinerary");
   const tripId = new URL(page.url()).pathname.split("/")[2];
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.reload();
   await expect(page.locator("#planner")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight)).toBe(720);
   await expect(page.getByText(title, { exact: true }).first()).toBeVisible();
   expect(await db.trip.findUnique({ where: { id: tripId } })).toMatchObject({ title, destination });
   expect(await db.tripRequest.findMany({ where: { userId: user.id } })).toMatchObject([{ tripId, requestId }]);
@@ -202,19 +204,28 @@ test("7. Khám phá 10 khu vực từ danh mục thật và xem nguồn", async 
     await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
     const cards = page.locator("section[aria-labelledby=results]");
     await expect(cards.locator("h3")).toHaveCount(6);
-    await expect(cards.locator("img")).toHaveCount(0);
+    const places = await db.place.findMany({ where: { city } });
+    await expect(cards.locator("img")).toHaveCount(places.filter(p => p.images.length).length);
+    const image = cards.locator(`img[alt="${name}"]`);
+    await image.scrollIntoViewIfNeeded();
+    await expect(image).toHaveJSProperty("naturalWidth", 800);
+    await expect(image).toHaveJSProperty("complete", true);
     await expect(cards.getByText("Chưa cập nhật giá", { exact: true })).toHaveCount(6);
     await expect(cards.getByRole("img", { name, exact: true })).toBeVisible();
   }
   async function widths() {
-    for (const [width, height] of [[1280,720], [768,900], [390,844]]) {
+    for (const [width, height] of [[1280,720], [1440,900], [768,900], [390,844]]) {
       await page.setViewportSize({ width, height });
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     }
   }
   await widths();
   await page.getByRole("heading", { name: "Hồ Hoàn Kiếm" }).getByRole("link").click();
-  await expect(page.getByText("Chưa có ảnh địa điểm")).toBeVisible();
+  const lake = await db.place.findFirstOrThrow({ where: { slug: "ho-hoan-kiem" } });
+  await expect(page.getByRole("link", { name: lake.imageAttribution! })).toBeVisible();
+  const gallery = page.locator('img[alt="Hồ Hoàn Kiếm"]:visible').first();
+  await expect(gallery).toHaveJSProperty("naturalWidth", 800);
+  await expect(gallery).toHaveJSProperty("complete", true);
   await expect(page.getByText("Tham khảo", { exact: true }).filter({ visible: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Vietnam Tourism" })).toHaveAttribute("href", /^https:\/\/vietnam\.travel\//);
   await expect(page.getByText("Chưa có đánh giá", { exact: true }).filter({ visible: true })).toBeVisible();
