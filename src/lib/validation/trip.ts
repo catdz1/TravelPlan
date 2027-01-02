@@ -51,6 +51,8 @@ export const batch = z.strictObject({ requestId: z.uuid(), dayId: idSchema, plac
 export const reorder = z.strictObject({ dayId: idSchema, expectedDayVersion: expectedVersion, ids: ids(MAX_ACTIVITIES_PER_DAY) });
 export const noteSchema = z.strictObject({ content: text(MAX_NOTE_LENGTH) });
 export const checklistSchema = z.strictObject({ label: text(MAX_CHECKLIST_LENGTH), isChecked: z.boolean().optional() });
+export const createNote = noteSchema.extend({ requestId: z.uuid() });
+export const createChecklistItem = checklistSchema.extend({ requestId: z.uuid(), isChecked: z.boolean().default(false) });
 export const patchNote = noteSchema.extend({ expectedVersion });
 export const patchItem = checklistSchema.partial().extend({ expectedVersion })
   .refine(v => v.label !== undefined || v.isChecked !== undefined, "Chưa có thay đổi.");

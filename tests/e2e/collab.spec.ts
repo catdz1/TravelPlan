@@ -478,7 +478,8 @@ test("Mã yêu cầu khoản chi chỉ dùng lại khi gửi lại cùng nội d
   await send();
   expect(keys[2]).not.toBe(keys[1]);
   await dialog.getByText("Hủy", { exact: true }).click();
-  await open();
+  await page.getByRole("button", { name: "Mở lại bản nháp", exact: true }).click();
+  await dialog.getByRole("spinbutton").fill("90001");
   await send();
   expect(new Set(keys).size).toBe(3);
   expect(pending).toEqual([[], [], [keys[0]], [keys[0], keys[2]]]);
@@ -598,7 +599,7 @@ for (const outcome of ["thành công", "xung đột", "mất phản hồi PATCH"
     await save.click();
     await expect(dialog.getByRole("alert")).toContainText("phản hồi");
     await dialog.getByText("Hủy", { exact: true }).click();
-    await open.click();
+    await page.getByRole("button", { name: "Mở lại bản nháp", exact: true }).click();
     await expect(amount).toHaveValue("90001");
     await amount.fill("90002");
     await save.click();
@@ -727,16 +728,16 @@ for (const reload of [false, true]) test("Đối chiếu POST đã ghi sau " + (
   expect(posts).toHaveLength(1);
 });
 
-test("UNKNOWN sau reload, bấm Thêm khoản chi vẫn giữ lịch sử cùng và khác nội dung", async ({ page }) => {
+test("UNKNOWN sau reload, mở lại bản nháp giữ lịch sử cùng và khác nội dung", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
-  const { posts, lookups, expenses, read, restore, open, amount, save, dialog } = await lostCreate(page, false);
+  const { posts, lookups, expenses, read, restore, amount, save, dialog } = await lostCreate(page, false);
   await page.reload();
   await expect(restore).toBeVisible();
   expect(lookups).toEqual([[posts[0]]]);
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(720);
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  await open.click();
+  await restore.click();
   await expect(amount).toHaveValue("90001");
   await save.click();
   await expect(dialog.getByRole("alert")).toContainText("phản hồi");

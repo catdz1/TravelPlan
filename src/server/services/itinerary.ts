@@ -76,11 +76,15 @@ export async function activities(tx: Tx, trip: Trip, action: string, input: unkn
   const body = batch ?? single;
   const operation = batch ? "BATCH" as const : "SINGLE" as const;
   const key = body && { tripId, userId, requestId: body.requestId };
-  const payloadHash = body ? createHashKey({ ...body, tripId, operation }) : "";
+  const fields = body && { ...body, tripId, operation };
+  const payloadHash = fields ? (single ? "v2:" : "") + createHashKey(fields) : "";
   if (key) {
     const previous = await tx.activityRequest.findUnique({ where: { userId_tripId_requestId: key } });
     if (previous) {
-      if (previous.operation !== operation || previous.payloadHash !== payloadHash)
+      // Các yêu cầu đơn cũ đã lưu hash của ghi chú sau trim.
+      const expectedHash = single && !previous.payloadHash.startsWith("v2:")
+        ? createHashKey({ ...fields, note: single.note.trim() }) : payloadHash;
+      if (previous.operation !== operation || previous.payloadHash !== expectedHash)
         throw new CreateConflict("IDEMPOTENCY_CONFLICT");
       if (batch) {
         const count = await tx.activity.count({ where: { id: { in: previous.activityIds }, day: { tripId } } });
@@ -145,10 +149,26 @@ export async function packing(tx: Tx, member: TripMember, kind: string, method: 
   const noteFields = { id: true, content: true, version: true };
   const itemFields = { id: true, label: true, isChecked: true, version: true };
   if (!id) {
-    if (note) return tx.note.create({
-      data: { tripId, authorUserId: userId, ...schema.noteSchema.parse(input) }, select: noteFields,
-    });
-    return tx.checklistItem.create({ data: { tripId, ...schema.checklistSchema.parse(input) }, select: itemFields });
+    const body = note ? schema.createNote.parse(input) : schema.createChecklistItem.parse(input);
+    const { requestId, ...data } = body;
+    const key = { userId, tripId, requestId };
+    const payloadHash = createHashKey({ kind, ...data });
+    const previous = await tx.packingRequest.findUnique({ where: { userId_tripId_requestId: key } });
+    if (previous) {
+      if (previous.payloadHash !== payloadHash) throw new CreateConflict("IDEMPOTENCY_CONFLICT");
+      const row = note && previous.noteId
+        ? await tx.note.findUnique({ where: { tripId, id: previous.noteId }, select: noteFields })
+        : !note && previous.itemId
+          ? await tx.checklistItem.findUnique({ where: { tripId, id: previous.itemId }, select: itemFields })
+          : null;
+      if (!row) throw new CreateConflict("PACKING_DELETED");
+      return row;
+    }
+    const row = "content" in data
+      ? await tx.note.create({ data: { tripId, authorUserId: userId, ...data }, select: noteFields })
+      : await tx.checklistItem.create({ data: { tripId, ...data }, select: itemFields });
+    await tx.packingRequest.create({ data: { ...key, payloadHash, ...(note ? { noteId: row.id } : { itemId: row.id }) } });
+    return row;
   }
 
   const where = { id, tripId };

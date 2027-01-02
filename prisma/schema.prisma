@@ -189,6 +189,7 @@ model ActivityRequest {
 model Trip {
   requests            TripRequest[]
   activityRequests    ActivityRequest[]
+  packingRequests     PackingRequest[]
   id                  String             @id @default(cuid())
   slug                String             @unique
   title               String
@@ -295,6 +296,7 @@ model Activity {
 }
 
 model Note {
+  requests     PackingRequest[]
   version      Int      @default(1)
   id           String   @id @default(cuid())
   tripId       String
@@ -310,6 +312,7 @@ model Note {
 }
 
 model ChecklistItem {
+  requests  PackingRequest[]
   version   Int      @default(1)
   id        String   @id @default(cuid())
   tripId    String
@@ -320,6 +323,24 @@ model ChecklistItem {
 
   @@index([tripId])
   @@map("checklist_items")
+}
+
+model PackingRequest {
+  userId      String
+  tripId      String
+  trip        Trip           @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  requestId   String
+  payloadHash String
+  noteId      String?
+  note        Note?          @relation(fields: [noteId], references: [id], onDelete: SetNull)
+  itemId      String?
+  item        ChecklistItem? @relation(fields: [itemId], references: [id], onDelete: SetNull)
+
+  @@id([userId, tripId, requestId])
+  @@index([tripId])
+  @@index([noteId])
+  @@index([itemId])
+  @@map("packing_requests")
 }
 
 model Expense {

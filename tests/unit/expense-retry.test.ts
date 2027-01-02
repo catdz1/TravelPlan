@@ -1,11 +1,34 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { canonicalExpenseKey, type ExpenseInput } from "@/lib/expense-request";
 import { reconcileCreate, reconcileExpensePatch, type RequestState } from "@/lib/expense-retry";
-import type { PendingCreate } from "@/lib/pending-expense-store";
+import { readPending, replaceExpenseSession, type PendingCreate } from "@/lib/pending-expense-store";
 
 const draft: ExpenseInput = { description: "Vé tàu", amount: 90002, category: "Di chuyển", payer_id: "a",
   participant_ids: ["a", "b"], status: "paid", date: "2027-01-01" };
 const saved = { ...draft, id: "e", trip_id: "t", version: 2, description: " Vé tàu ", participant_ids: ["b", "a", "b"] };
+
+test("Hai form tạo mới không thể cùng nhận cùng bản nháp khoản chi", () => {
+  const values = new Map<string, string>();
+  vi.stubGlobal("window", { localStorage: {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => values.set(key, value),
+    removeItem: (key: string) => values.delete(key),
+  } });
+  try {
+    const first = {}, second = {};
+    const entry: PendingCreate = { version: 1, phase: "create", draft, canonicalKey: canonicalExpenseKey(draft),
+      requestId: crypto.randomUUID(), previousRequestIds: [], updatedAt: 1, outcomeUnknown: true };
+    const other = { ...entry, requestId: crypto.randomUUID(), draft: { ...draft, amount: 250000 } };
+    expect(replaceExpenseSession("key", first, entry)).toBe(true);
+    expect(replaceExpenseSession("key", second, other)).toBe(false);
+    expect(readPending("key")).toEqual(entry);
+    expect(replaceExpenseSession("key", first)).toBe(true);
+    expect(replaceExpenseSession("key", second, other)).toBe(true);
+    expect(readPending("key")).toEqual(other);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 
 test("Chỉ công nhận phiên bản mới có nội dung chuẩn hóa trùng hoàn toàn", () => {
   expect(reconcileExpensePatch(saved, draft, 1)).toBe("resolved");

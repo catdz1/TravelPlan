@@ -1,5 +1,5 @@
 import { feedback } from "@/lib/feedback";
-import { MAX_TRIP_DAYS, MAX_VND } from "@/lib/validation/limits";
+import { MAX_TRIP_DAYS } from "@/lib/validation/limits";
 import { dayCount, tripSchema, coverSchema as safeCover } from "@/lib/validation/trip";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -17,7 +17,7 @@ const schema = z.object({
   title: tripSchema.shape.title, destination: tripSchema.shape.destination,
   departure_city: tripSchema.shape.departureCity, transport_mode: tripSchema.shape.transportMode,
   start_date: date, end_date: date,
-  total_budget: z.int("Nhập số nguyên đồng.").positive("Ngân sách phải lớn hơn 0.").max(MAX_VND, "Ngân sách quá lớn."),
+  total_budget: tripSchema.shape.totalBudget,
   estimated_distance_km: z.number("Nhập quãng đường.").nonnegative("Quãng đường không được âm."),
 }).refine(v => v.start_date <= v.end_date, { path: ["end_date"], message: "Ngày về phải từ ngày đi trở đi." })
   .refine(v => dayCount(v.start_date, v.end_date) <= MAX_TRIP_DAYS,
@@ -47,11 +47,15 @@ function useSaveTrip(onClose: () => void) {
 
 export function TripDialog({ trip, onClose }: Props) {
   const { save, pending, error } = useSaveTrip(onClose);
-  const { register, handleSubmit, formState: { errors, isDirty } } = useForm<z.infer<typeof schema>>({
+  const { register, handleSubmit, formState: { errors, dirtyFields, isDirty } } = useForm<z.infer<typeof schema>>({
     resolver: zodResolver(schema), defaultValues: trip,
   });
   return <Modal open busy={pending} title="Chỉnh sửa chuyến đi" onClose={onClose}>
-    <form noValidate onSubmit={handleSubmit(save)} className="space-y-4">
+    <form noValidate onSubmit={handleSubmit(values => {
+      const patch = Object.fromEntries(fields.filter(([key]) => dirtyFields[key]).map(([key]) => [key, values[key]]));
+      if (Object.keys(patch).length) save(patch);
+      else onClose();
+    })} className="space-y-4">
       <div className="grid grid-cols-2 gap-4">
         {fields.map(([key, label, type]) => <FormField key={key} label={label} error={errors[key]?.message}>
           <Input type={type} step={key === "estimated_distance_km" ? "any" : undefined}

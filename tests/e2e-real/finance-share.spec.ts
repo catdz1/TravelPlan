@@ -89,7 +89,7 @@ test("5. Khách chỉ xem lịch trình công khai, đường dẫn cũ hết hi
   const activity = { title: "Tham quan Đại Nội", startTime: "09:00", durationMinutes: 60 };
   await api(page, path + "/activities", { ...activity, dayId: trip.days[0].id, requestId: randomUUID(),
     category: "SIGHTSEEING", note: privateNote, cost: 98765 });
-  await api(page, path + "/notes", { content: privateNote });
+  await api(page, path + "/notes", { content: privateNote, requestId: randomUUID() });
   await api(page, path + "/expenses", { description, date: "2028-03-01", category: "FOOD",
     amount: 98765, payerMemberId: payer, participantMemberIds: [debtor.id], requestId: randomUUID() });
   const receipt = await api(memberPage, path + "/settlements", {

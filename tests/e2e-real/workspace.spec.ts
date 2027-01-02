@@ -15,6 +15,121 @@ async function submit(page: Page, url: string, fields: Record<string, string>) {
   return result.request().postDataJSON().requestId;
 }
 
+async function checkDataIntegrity(page: Page) {
+  const { id } = await api(page, "trips", tripData());
+  const path = "trips/" + id;
+  const second = await page.context().newPage();
+
+  await test.step("Hai hộp sửa chuyến gửi đúng trường đã đổi", async () => {
+    for (const tab of [page, second]) {
+      await tab.goto("/" + path + "/overview");
+      await tab.getByRole("button", { name: "Chỉnh sửa", exact: true }).click();
+      await tab.getByRole("dialog").waitFor();
+    }
+    for (const [tab, field, value, body] of [
+      [page, "Ngân sách (đ)", "4500000", { totalBudget: 4500000 }],
+      [second, "Tên chuyến đi", "Chuyến đi đổi tên", { title: "Chuyến đi đổi tên" }],
+    ] as const) {
+      const dialog = tab.getByRole("dialog");
+      await dialog.getByLabel(field, { exact: true }).fill(value);
+      const response = tab.waitForResponse(r => r.url().endsWith("/api/" + path) && r.request().method() === "PATCH");
+      await dialog.getByRole("button", { name: "Lưu thay đổi" }).click();
+      const saved = await response;
+      expect(saved.status()).toBe(200);
+      expect(saved.request().postDataJSON()).toEqual(body);
+      await expect(dialog).toHaveCount(0);
+    }
+    expect(await db.trip.findUniqueOrThrow({ where: { id } }))
+      .toMatchObject({ title: "Chuyến đi đổi tên", totalBudget: 4500000 });
+  });
+
+  await test.step("Hai tab tạo khoản chi độc lập giữ từng khoản và từng mã yêu cầu", async () => {
+    const endpoint = "**/api/" + path + "/expenses";
+    const posts: { requestId: string; previousRequestIds: string[] }[] = [];
+    const patches: string[] = [];
+    for (const tab of [page, second]) {
+      tab.on("request", r => {
+        if (r.url().endsWith("/api/" + path + "/expenses") && r.method() === "POST") posts.push(r.postDataJSON());
+        if (r.url().includes("/api/" + path + "/expenses/") && r.method() === "PATCH") patches.push(r.url());
+      });
+    }
+    for (const [tab, name, amount] of [[page, "Ăn trưa", "100000"], [second, "Taxi", "250000"]] as const) {
+      await tab.goto("/" + path + "/budget");
+      await tab.getByRole("button", { name: "Thêm khoản chi", exact: true }).click();
+      const form = tab.getByRole("dialog");
+      await form.getByPlaceholder("Nhập nội dung khoản chi").fill(name);
+      await form.getByRole("spinbutton").fill(amount);
+    }
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    await page.route(endpoint, async route => {
+      const result = await route.fetch();
+      expect(result.status()).toBe(200);
+      await gate;
+      await route.fulfill({ response: result });
+    }, { times: 1 });
+    const save = (tab: typeof page) => tab.getByRole("dialog").getByRole("button", { name: "Lưu thay đổi", exact: true });
+    try {
+      await save(page).click();
+      await expect.poll(() => db.expense.count({ where: { tripId: id } })).toBe(1);
+      await save(second).click();
+      await expect(second.getByRole("dialog").getByRole("alert")).toContainText("cửa sổ khác");
+      await expect(second.getByPlaceholder("Nhập nội dung khoản chi")).toHaveValue("Taxi");
+      expect(posts).toHaveLength(1);
+    } finally {
+      release();
+    }
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await save(second).click();
+    await expect(second.getByRole("dialog")).toHaveCount(0);
+    expect(posts.map(p => p.previousRequestIds)).toEqual([[], []]);
+    expect(new Set(posts.map(p => p.requestId)).size).toBe(2);
+    expect(patches).toEqual([]);
+    const rows = await db.expense.findMany({ where: { tripId: id }, orderBy: { amount: "asc" },
+      select: { description: true, amount: true } });
+    expect(rows).toEqual([{ description: "Ăn trưa", amount: 100000 }, { description: "Taxi", amount: 250000 }]);
+  });
+
+  await test.step("Tạo ghi chú và vật dụng bị mất phản hồi trả lại đúng bản ghi", async () => {
+    await page.goto("/" + path + "/overview");
+    for (const [kind, placeholder, field] of [
+      ["notes", "Thêm ghi chú nhanh...", "content"], ["checklist", "Thêm đồ cần mang...", "label"],
+    ] as const) {
+      const count = () => kind === "notes" ? db.note.count({ where: { tripId: id } }) : db.checklistItem.count({ where: { tripId: id } });
+      const target = "/api/" + path + "/" + kind;
+      const bodies: object[] = [];
+      let original: { id: string } | undefined;
+      await page.route("**" + target, async route => {
+        bodies.push(route.request().postDataJSON());
+        const response = await route.fetch();
+        expect(response.status()).toBe(200);
+        const row = await response.json();
+        if (bodies.length === 1) {
+          original = row;
+          await route.abort("connectionreset");
+        } else {
+          expect(row).toEqual(original);
+          await route.fulfill({ response });
+        }
+      });
+      const input = page.getByPlaceholder(placeholder);
+      await input.fill("Bản gốc ");
+      await input.press("Enter");
+      await expect(page.getByRole("button", { name: "Thử lại đúng yêu cầu cũ" })).toBeVisible();
+      expect(await count()).toBe(1);
+      await input.fill("Nội dung chưa gửi");
+      await page.getByRole("button", { name: "Thử lại đúng yêu cầu cũ" }).click();
+      await expect.poll(() => bodies.length).toBe(2);
+      await expect(page.getByRole("button", { name: "Thử lại đúng yêu cầu cũ" })).toHaveCount(0);
+      expect(bodies[1]).toEqual(bodies[0]);
+      expect(bodies[0]).toMatchObject({ [field]: "Bản gốc", requestId: expect.any(String) });
+      expect(await count()).toBe(1);
+      await expect(input).toHaveValue("Nội dung chưa gửi");
+      await input.clear();
+    }
+  });
+}
+
 test("1. Đăng ký, xác minh, đăng nhập và tạo chuyến qua giao diện", async ({ page }) => {
   const { email, name, password } = credentials();
   await submit(page, "/register", { name, email, password, confirmPassword: password });
@@ -41,6 +156,7 @@ test("1. Đăng ký, xác minh, đăng nhập và tạo chuyến qua giao diện
   await expect(page.getByText(title, { exact: true }).first()).toBeVisible();
   expect(await db.trip.findUnique({ where: { id: tripId } })).toMatchObject({ title, destination });
   expect(await db.tripRequest.findMany({ where: { userId: user.id } })).toMatchObject([{ tripId, requestId }]);
+  await checkDataIntegrity(page);
 });
 
 test("2. Lời mời thật và quyền OWNER, EDITOR, VIEWER", async ({ page, newPage }) => {
@@ -49,8 +165,8 @@ test("2. Lời mời thật và quyền OWNER, EDITOR, VIEWER", async ({ page, n
   await join(editor, "EDITOR", true);
   await join(viewer, "VIEWER", true);
   expect(await db.tripMember.count({ where: { tripId: id, role: "OWNER" } })).toBe(1);
-  const note = await api(editor, path + "/notes", { content: "Ghi chú nhóm" });
-  await api(editor, path + "/checklist", { label: "Áo khoác" });
+  const note = await api(editor, path + "/notes", { content: "Ghi chú nhóm", requestId: randomUUID() });
+  await api(editor, path + "/checklist", { label: "Áo khoác", requestId: randomUUID() });
   await api(editor, path + "/share", { access: "PUBLIC" }, "PATCH", 403);
   await api(editor, path, undefined, "DELETE", 403);
   const { days } = await api(editor, path, undefined, "GET");
@@ -84,7 +200,7 @@ test("2. Lời mời thật và quyền OWNER, EDITOR, VIEWER", async ({ page, n
   await viewer.goto("/" + path + "/budget");
   await expect(viewer.getByRole("heading", { name: "Ngân sách chuyến đi" })).toBeVisible();
   await expect(viewer.getByRole("button", { name: "Thêm khoản chi" })).toHaveCount(0);
-  await api(viewer, path + "/notes", { content: "Sai" }, "POST", 403);
+  await api(viewer, path + "/notes", { content: "Sai", requestId: randomUUID() }, "POST", 403);
   await api(viewer, path + "/notes/" + note.id, { content: "Sai", expectedVersion: 1 }, "PATCH", 403);
   await api(viewer, path + "/notes/" + note.id, { expectedVersion: 1 }, "DELETE", 403);
   expect(await db.note.findMany({ where: { tripId: id } })).toMatchObject([{ content: "Ghi chú nhóm", version: 1 }]);
@@ -94,8 +210,8 @@ test("3. Hai phiên sửa cùng ghi chú và checklist", async ({ page, newPage 
   const { path, join } = await setup(page);
   const editor = await newPage();
   await join(editor, "EDITOR");
-  const note = await api(page, path + "/notes", { content: "Ban đầu" });
-  const item = await api(page, path + "/checklist", { label: "Áo" });
+  const note = await api(page, path + "/notes", { content: "Ban đầu", requestId: randomUUID() });
+  const item = await api(page, path + "/checklist", { label: "Áo", requestId: randomUUID() });
   expect([note.version, item.version]).toEqual([1, 1]);
   const field = (p: Page) => p.getByLabel("Ghi chú 1", { exact: true });
   await Promise.all([page, editor].map(async p => {
@@ -128,7 +244,7 @@ test("3. Hai phiên sửa cùng ghi chú và checklist", async ({ page, newPage 
 
 test("6. GET hết hạn, xoay phiên một lần và giữ nháp ghi chú", async ({ page, context }) => {
   const { path, owner } = await setup(page);
-  const note = await api(page, path + "/notes", { content: "Ban đầu" });
+  const note = await api(page, path + "/notes", { content: "Ban đầu", requestId: randomUUID() });
   // Để ứng dụng hydrate trước khi tạm dừng bộ hẹn giờ tự lưu 450 ms.
   const now = Date.now();
   await page.clock.install({ time: now });

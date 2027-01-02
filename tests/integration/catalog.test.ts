@@ -12,7 +12,7 @@ import { centralRegion, regions } from "@/lib/place-info";
 import { db, request, setup } from "./fixture";
 import type { Place, TravelState } from "@/types/travel";
 
-test("Nâng 8 → 9 giữ dữ liệu, khóa ngoại và seed lặp an toàn", async () => {
+test("Nâng 8 → 9 → 10 giữ dữ liệu, khóa ngoại và seed lặp an toàn", async () => {
   // Chạy lịch sử migration thật trong schema riêng của travelplan_test đã được fixture kiểm tra.
   const namespace = "poi_" + randomUUID().replaceAll("-", "");
   const dir = mkdtempSync(join(tmpdir(), "tp-migrate-"));
@@ -25,7 +25,8 @@ test("Nâng 8 → 9 giữ dữ liệu, khóa ngoại và seed lặp an toàn", a
     { env: { ...process.env, DATABASE_URL: url.href }, windowsHide: true, stdio: "inherit" });
   try {
     const ninth = "20270101090000_place_provenance";
-    cpSync("prisma/migrations", migrations, { recursive: true, filter: path => !path.includes(ninth) });
+    const tenth = "20270102090000_packing_requests";
+    cpSync("prisma/migrations", migrations, { recursive: true, filter: path => !path.includes(ninth) && !path.includes(tenth) });
     writeFileSync(config, `export default { schema: ${JSON.stringify(resolve("prisma/schema.prisma"))},
       migrations: { path: ${JSON.stringify(migrations)} }, datasource: { url: process.env.DATABASE_URL } };`);
     deploy();
@@ -65,6 +66,33 @@ test("Nâng 8 → 9 giữ dữ liệu, khóa ngoại và seed lặp an toàn", a
     expect(await client.place.count()).toBe(64);
     expect(await client.activity.findUniqueOrThrow({ where: { id: activity.id }, include: { place: true } }))
       .toMatchObject({ placeId: id, place: { id, images, imageAttribution } });
+
+    const trip = await client.trip.findFirstOrThrow();
+    const user = await client.user.create({ data: { name: "Chủ chuyến cũ" } });
+    const member = await client.tripMember.create({ data: { userId: user.id, tripId: trip.id, role: "OWNER" } });
+    await client.expense.create({ data: {
+      tripId: trip.id, payerMemberId: member.id, createdByUserId: user.id, amount: 100000,
+      date, category: "FOOD", description: "Ăn trưa",
+    } });
+    await client.note.create({ data: { tripId: trip.id, content: "Ghi chú cũ", version: 2 } });
+    await client.checklistItem.create({ data: { tripId: trip.id, label: "Vật dụng cũ", isChecked: true, version: 3 } });
+    const original = async () => ({
+      places: await client.place.findMany({ orderBy: { id: "asc" } }),
+      reviews: await client.review.findMany({ orderBy: { id: "asc" } }),
+      activity: await client.activity.findMany(),
+      expense: await client.expense.findMany(),
+      notes: await client.note.findMany(),
+      checklist: await client.checklistItem.findMany(),
+    });
+    const before = await original();
+    const migrationCount = async () => (await client.$queryRawUnsafe<{ count: number }[]>(
+      `SELECT count(*)::int FROM ${namespace}._prisma_migrations WHERE finished_at IS NOT NULL`))[0].count;
+    expect(await migrationCount()).toBe(9);
+    cpSync(join("prisma/migrations", tenth), join(migrations, tenth), { recursive: true });
+    deploy();
+    expect(await migrationCount()).toBe(10);
+    expect(await client.packingRequest.count()).toBe(0);
+    expect(await original()).toEqual(before);
   } finally {
     await client.$disconnect();
     rmSync(dir, { recursive: true, force: true });

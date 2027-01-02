@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Modal, useModalSubmission } from "@/components/ui/Modal";
-import { nextTimestamp, replacePending, type PendingExpense } from "@/lib/pending-expense-store";
+import { nextTimestamp, replaceExpenseSession, type PendingExpense } from "@/lib/pending-expense-store";
 import { useBudgetMutations } from "@/hooks/useBudgetMutations";
 import { useUiStore } from "@/store/useUiStore";
 import { activityCategories, toExpenseCategory } from "@/lib/category-theme";
@@ -35,7 +35,7 @@ export function ExpenseDialog({ draft, storageKey, expense, date, members, expen
 }) {
   const { addExpense, updateExpense } = useBudgetMutations();
   const sending = useRef(false);
-  const restoring = useRef(!!draft);
+  const session = useRef<PendingExpense | undefined>(draft);
   const toast = useUiStore(s => s.toast);
   const { control, register, getValues, handleSubmit, setError, formState: { errors, isDirty } } = useForm<z.infer<typeof schema>>({
     resolver: zodResolver(schema),
@@ -45,18 +45,19 @@ export function ExpenseDialog({ draft, storageKey, expense, date, members, expen
     },
   });
   function keepEdits() {
-    if (!draft || sending.current) return;
+    const current = session.current;
+    if (!current || sending.current) return;
     const values = schema.safeParse(getValues());
     // Giữ khóa của lần gửi gốc để phân biệt chỉnh sửa với gửi lại cùng nội dung.
-    if (values.success) replacePending(storageKey, draft, {
-      ...draft, draft: values.data, updatedAt: nextTimestamp(draft),
+    if (values.success) replaceExpenseSession(storageKey, session, {
+      ...current, draft: values.data, updatedAt: nextTimestamp(current),
     });
   }
   const deleted = draft?.phase === "create" && draft.sourceDeleted;
   function discardDraft() {
     if (!draft || (draft.phase !== "patch" && !deleted) || sending.current) return;
     if (!window.confirm("Bỏ nội dung sửa trên thiết bị này? Dữ liệu trên máy chủ sẽ không thay đổi. Không thể hoàn tác việc bỏ bản nháp.")) return;
-    if (replacePending(storageKey, draft)) onClose();
+    if (replaceExpenseSession(storageKey, session)) onClose();
     else toast("Bản nháp đã thay đổi. Vui lòng tải lại.", "error");
   }
   const onSuccess = () => {
@@ -79,7 +80,7 @@ export function ExpenseDialog({ draft, storageKey, expense, date, members, expen
       sending.current = true;
       const callbacks = { onSuccess, ...start(() => { sending.current = false; }) };
       if (expense) updateExpense.mutate({ id: expense.id, expectedVersion: expense.version, patch }, callbacks);
-      else addExpense.mutate({ input: patch, restoring: restoring.current }, callbacks);
+      else addExpense.mutate({ input: patch, session }, callbacks);
     })(event)}>
       {draft && <p className="text-sm text-amber">{draft.phase === "patch" || deleted
         ? <>{deleted ? "Khoản chi trước đã bị xóa. Bạn có thể tạo khoản mới hoặc bỏ bản nháp." : "Lần lưu tiếp theo chỉ sửa khoản chi đã tạo."}{" "}

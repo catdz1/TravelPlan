@@ -1,4 +1,3 @@
-import { feedback } from "@/lib/feedback";
 import { MAX_CHECKLIST_LENGTH, MAX_NOTE_LENGTH } from "@/lib/validation/limits";
 import { useSyncPause, useWorkspace } from "@/components/layout/Workspace";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -11,37 +10,41 @@ import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Badge } from "@/components/ui/Badge";
 import { useTripMutations } from "@/hooks/useTripMutations";
+import { useCreateRetry } from "@/hooks/useCreateRetry";
 import { checklistProgress } from "@/lib/selectors";
 import { tripKeys } from "@/lib/trip-queries";
 import { api, ApiError } from "@/services/api";
 import { dirty, packingRows, packingWarning, savedDraft, type PackingDraft, type PackingValue } from "@/lib/packing-draft";
 import type { TravelState } from "@/types/travel";
 
-function QuickAdd({ placeholder, add, maxLength }: { maxLength: number; placeholder: string; add: (value: string) => Promise<unknown> }) {
-  const [failure, setFailure] = useState("");
+function useBeforeUnload(unsaved: boolean) {
+  useEffect(() => {
+    if (!unsaved) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [unsaved]);
+}
+
+function QuickAdd({ placeholder, add, maxLength }: {
+  maxLength: number; placeholder: string; add: (body: { value: string; requestId: string }) => Promise<unknown>;
+}) {
   const [value, setValue] = useState("");
-  const [busy, setBusy] = useState(false);
-  const running = useRef(false);
-  return <form className="mt-3 flex flex-wrap gap-2" onSubmit={async e => {
+  const body = value.trim() ? { value: value.trim() } : undefined;
+  const retry = useCreateRetry(add, () => body, (_, __, unchanged) => {
+    if (unchanged) setValue("");
+  });
+  useBeforeUnload(!!value || retry.busy || retry.pending);
+  return <form className="mt-3 flex flex-wrap gap-2" onSubmit={e => {
     e.preventDefault();
-    if (!value.trim() || running.current) return;
-    running.current = true;
-    setFailure("");
-    setBusy(true);
-    try {
-      await add(value.trim());
-      setValue(current => current === value ? "" : current);
-    } catch (error) {
-      setFailure(feedback(error).message);
-    } finally {
-      running.current = false;
-      setBusy(false);
-    }
+    if (body) void retry.run(body);
   }}>
     <Input maxLength={maxLength} className="flex-1" placeholder={placeholder} aria-label={placeholder} value={value} onChange={e => setValue(e.target.value)} />
-    <Button type="submit" disabled={busy || !value.trim()}>{failure ? "Thử lại" : "Thêm"}</Button>
-    {failure && <p role="alert" className="basis-full text-xs text-danger">{failure}</p>}
-    {busy && <p role="status" className="basis-full text-xs text-muted">Đang lưu…</p>}
+    <Button type="submit" disabled={retry.busy || !body}>Thêm</Button>
+    {retry.feedback && <div className="basis-full">{retry.feedback}</div>}
   </form>;
 }
 
@@ -140,6 +143,7 @@ function EditableList({ values, note = false }: { values: PackingValue[]; note?:
   const client = useQueryClient();
   const [edits, setEdits] = useState(new Map<string, PackingDraft>());
   useSyncPause([...edits.values()].some(row => row.conflict));
+  useBeforeUnload([...edits.values()].some(row => dirty(row) || row.busy === "save" || row.retryable));
   const { updateNote, updateChecklistItem, removeNote, removeChecklistItem } = useTripMutations();
   async function reload() {
     if (!id) throw new Error();
@@ -200,7 +204,8 @@ export function PackingAndNotes({ notes, checklist }: Pick<TravelState, "notes" 
         {viewer ? notes.map(n => <p key={n.id} className="wrap-anywhere whitespace-pre-wrap">{n.content}</p>) :
           <EditableList note values={notes.map(n => ({ id: n.id, text: n.content, version: n.version }))} />}
       </div>
-      {!viewer && <QuickAdd maxLength={MAX_NOTE_LENGTH} placeholder="Thêm ghi chú nhanh..." add={addNote.mutateAsync} />}
+      {!viewer && <QuickAdd maxLength={MAX_NOTE_LENGTH} placeholder="Thêm ghi chú nhanh..."
+        add={({ value, requestId }) => addNote.mutateAsync({ content: value, requestId })} />}
     </Card>
     <Card className="p-4 sm:p-5">
       <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -216,7 +221,8 @@ export function PackingAndNotes({ notes, checklist }: Pick<TravelState, "notes" 
         <Checkbox aria-label={item.label} disabled checked={item.is_checked} /><span>{item.label}</span>
       </div>) : <>
         <EditableList values={checklist.map(i => ({ id: i.id, text: i.label, checked: i.is_checked, version: i.version }))} />
-        <QuickAdd maxLength={MAX_CHECKLIST_LENGTH} placeholder="Thêm đồ cần mang..." add={addChecklistItem.mutateAsync} />
+        <QuickAdd maxLength={MAX_CHECKLIST_LENGTH} placeholder="Thêm đồ cần mang..."
+          add={({ value, requestId }) => addChecklistItem.mutateAsync({ label: value, requestId })} />
       </>}
     </Card>
   </>;

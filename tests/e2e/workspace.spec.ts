@@ -980,6 +980,36 @@ async function packingPage(page: Page, role = "EDITOR") {
     checkbox: page.getByRole("checkbox", { name: "Áo", exact: true }), reload: page.getByRole("button", { name: "Tải lại", exact: true }) };
 }
 
+test("Ghi chú chặn đóng tab khi còn nháp hoặc đang lưu, bỏ cảnh báo sau xác nhận", async ({ page }) => {
+  await page.clock.install();
+  const { note, data } = await packingPage(page);
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route(overviewPath + "/notes/" + data.notes[0].id, async r => {
+    await gate;
+    data.notes[0] = { ...data.notes[0], content: "Đã sửa", version: 2 };
+    await r.fulfill({ json: { content: "Đã sửa", version: 2 } });
+  });
+  const hasWarning = () => page.evaluate(() => {
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+  expect(await hasWarning()).toBe(false);
+  try {
+    await note.fill("Đã sửa");
+    await expect.poll(hasWarning).toBe(true);
+    const saving = page.waitForRequest(r => r.method() === "PATCH" && r.url().includes("/notes/"));
+    await page.clock.fastForward(500);
+    await saving;
+    expect(await hasWarning()).toBe(true);
+  } finally {
+    release();
+  }
+  await expect.poll(hasWarning).toBe(false);
+  await expect(note).toHaveValue("Đã sửa");
+});
+
 test("Dừng polling chuyến khi ngoại tuyến, đồng bộ lại đúng chuyến khi có mạng", async ({ page }) => {
   await page.clock.install();
   const { data, note } = await packingPage(page);
