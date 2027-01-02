@@ -96,9 +96,14 @@ function financeDto(t: Prisma.TripGetPayload<{ select: typeof financeFields }>, 
 }
 
 export async function settlementState(member: TripMember, tx: Tx) {
-  const t = await tx.trip.findUnique({ where: visibleTrip(member), select: financeFields });
+  const t = await tx.trip.findUnique({ where: visibleTrip(member), select: tripFields });
   if (!t) throw missing();
-  return { trip: tripDto(t), ...financeDto(t, member) };
+  // Prisma có thể đọc các quan hệ song song trên cùng kết nối của transaction.
+  const where = { tripId: t.id };
+  const members = await tx.tripMember.findMany({ where, ...financeFields.members });
+  const expenses = await tx.expense.findMany({ where, ...financeFields.expenses });
+  const settlements = await tx.settlementRecord.findMany({ where, ...financeFields.settlements });
+  return { trip: tripDto(t), ...financeDto({ ...t, members, expenses, settlements }, member) };
 }
 
 export async function tripDetail(member: TripMember, summary = false) {

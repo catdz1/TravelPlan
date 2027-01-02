@@ -1,6 +1,6 @@
 export type RouteMode = "driving" | "walking";
 export type Point = { lat: number; lng: number };
-export type Coordinate = [number, number];
+type Coordinate = [number, number];
 const radians = (degrees: number) => degrees * Math.PI / 180;
 
 export function validPoint(point: Point | null | undefined): point is Point {

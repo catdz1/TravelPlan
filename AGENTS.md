@@ -6,7 +6,7 @@ Hướng dẫn bắt buộc cho Codex khi **phát triển cục bộ (developmen
 
 - **Framework:** Next.js (App Router), TypeScript (`strict: true`), React 19
 - **Styling:** Tailwind CSS v4 (khai báo token trong `src/app/globals.css` bằng `@theme`)
-- PostgreSQL là nguồn chuẩn. TanStack Query quản lý dữ liệu máy chủ qua `src/services/api.ts` → REST API (Route Handlers) → `src/server/services/` → Prisma.
+- PostgreSQL là nguồn chuẩn. TanStack Query quản lý dữ liệu máy chủ qua `src/services/api.ts` → REST API (Route Handlers) → `src/server/services/` → Prisma. Repo có 9 migration, 64 địa điểm và 5 đánh giá mẫu.
 - Zustand chỉ giữ trạng thái UI như giỏ địa điểm và ngày đang chọn. Không sao chép dữ liệu máy chủ vào store.
 - Chỉ `src/lib/pending-expense-store.ts` được dùng `localStorage` cho nháp khoản chi theo `userId` + `tripId`. Giữ nguyên giới hạn trong `tests/unit/page-access.test.ts`. Không lưu token phiên tại đây.
 - **Forms & Validation:** `React Hook Form` + `Zod`
@@ -17,7 +17,8 @@ Dùng Node.js 22. Chạy `npm ci`, `npm run db:generate` rồi thiết lập DB 
 
 - Kiểm tra như CI bằng `npm run typecheck`, `npm run lint`, `npm test` (Vitest) và `npm run build`.
 - Playwright dùng API mô phỏng. Cài Chromium bằng `npx playwright install --with-deps chromium` trên CI và chạy `npm run test:e2e` sau build.
-- Tích hợp dùng PostgreSQL tạm riêng. Kiểm tra `DATABASE_URL` trỏ đến `travelplan_test` cục bộ trước khi chạy `npx prisma generate`, `npx prisma migrate deploy` và `npm run test:integration`. Không dùng DB phát triển. CI chạy thêm `npm audit --omit=dev --audit-level=high`.
+- Kiểm thử tích hợp dùng cụm PostgreSQL tạm riêng. Kiểm tra `DATABASE_URL` trỏ đến `travelplan_test` cục bộ trước khi chạy `npx prisma generate`, `npx prisma migrate deploy` và `npm run test:integration`. Giữ `fileParallelism: false` trong `vitest.integration.config.ts` vì các file chia sẻ schema. CI chạy thêm `npm audit --omit=dev --audit-level=high`.
+- Chạy `npm run build` trước `npm run test:e2e:real`. Runner tự tạo cụm `travelplan_test`. Dừng máy chủ và dọn cụm tạm sau kiểm thử.
 
 ## 2. Design Tokens (Meridian — hiệu chỉnh từ 6 ảnh Stitch)
 
@@ -51,6 +52,7 @@ Mọi component phải dùng token bên dưới, không hardcode mã màu tùy �
 - `src/components/layout/TopNavBar.tsx` dùng `LandingHeader` ở `/` và `WorkspaceNav` cho khu vực đã đăng nhập.
   - Dùng `tabs` và `workspacePath` trong `src/lib/page-access.ts` cho Lịch trình, Khám phá, Tổng quan, Ngân sách, Chia sẻ tại `/trips/[tripId]/[tab]` hoặc `/workspace/[tab]`. Tab hiện tại có gạch chân màu primary, không tô nền. Trên mobile, các tab nằm trong menu.
   - Bên phải lần lượt là Chọn chuyến đi, Tạo chuyến đi, Thông báo và Menu tài khoản.
+- Ưu tiên desktop. Giữ Lịch trình `scrollHeight = 720px` ở `1280×720`, giữ đủ chiều ngang ở `1440×900` và bảo toàn các ca kiểm tra `768px`, `390×844`.
 
 ## 4. Quy tắc Bắt buộc & Lỗi Stitch cần tránh
 
@@ -71,12 +73,15 @@ Mọi component phải dùng token bên dưới, không hardcode mã màu tùy �
 8. Để tránh ghi trùng, giữ `requestId` và nội dung gốc khi thử lại. `trip_requests` dùng khóa `(userId, requestId)`. `activity_requests` (đơn và hàng loạt), `expense_requests` và `settlement_requests` dùng `(userId, tripId, requestId)`. Đối chiếu `payloadHash` gốc trong giao dịch. Trả 409 khi dùng lại mã với nội dung khác hoặc bản ghi đã bị xóa.
 9. Giữ lần render đầu khớp HTML máy chủ. Khi thiếu ảnh trong `public/images/`, hiển thị nền nhạt và biểu tượng dự phòng.
 10. Không tự ý cài thư viện ngoài danh sách, không refactor module đang chạy tốt, không thêm Auth/OAuth giả.
+11. Danh mục có ảnh cục bộ cho 63/64 điểm. Ảnh điểm đến bổ sung dùng Wikimedia Commons có giấy phép mở, lưu vào `public/images/places/`, khai báo trong `src/lib/place-photos.ts` và bắt buộc có `imageAttribution`. Giữ fallback Meridian cho Vườn quốc gia Phú Quốc. `ticketPrice: null` nghĩa là chưa cập nhật giá, `0` nghĩa là miễn phí.
+12. Giữ `X-Place-View: summary` cho màn cần thẻ gọn và dữ liệu đầy đủ cho client thiếu header. Giữ `unoptimized`, `useNearViewport` với `IntersectionObserver`, bản đồ Chi tiết địa điểm tải gần vùng nhìn và tắt prefetch Ngân sách ở navbar/Tổng quan.
 
 ## 5. Quy trình làm việc cho mỗi task
 
 - Kiểm tra `src/types/travel.ts` và `ARCHITECTURE.md` trước khi tạo service/component mới.
 - Viết hàm logic thuần (tính tổng, split cost, format, export) trong `src/lib/` tách khỏi JSX.
 - Sau mỗi thay đổi, chạy `npm run typecheck`, `npm run lint` và đảm bảo không lỗi console/hydration khi mở route liên quan.
+- Next.js bật `cacheComponents: true` và dùng React `Activity` để giữ DOM ẩn của tối đa 3 route. Trong Playwright, chờ màn đích hiển thị rồi giới hạn locator theo màn đó và lọc phần tử hiển thị.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

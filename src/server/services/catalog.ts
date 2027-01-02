@@ -79,7 +79,7 @@ export async function places(url: URL, userId: string, suggestions = false, summ
   let rows: Summary[];
   let total: number | undefined;
   if (term || sort === "distance") {
-    // Chỉ đọc các trường cần tìm trước khi phân trang, tải DTO đầy đủ cho một trang.
+    // Lọc trên các trường tìm kiếm trước, rồi đọc dữ liệu một trang theo dạng phản hồi yêu cầu.
     const candidates = await db.place.findMany({ where, orderBy: sort === "distance" ? { id: "asc" } : orderBy, select: {
       id: true, name: true, city: true, fullAddress: true, shortDescription: true, category: true, lat: true, lng: true,
     } });
