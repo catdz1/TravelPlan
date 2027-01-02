@@ -24,7 +24,7 @@ function Suggestion({ place, add }: { place: Place; add: (place: Place) => void 
   return <div ref={setNodeRef} className={`flex items-center gap-1.5 rounded-xl border border-border py-2 pr-2 pl-1.5 hover:border-primary ${isDragging ? "opacity-40" : ""}`}>
     <button ref={setActivatorNodeRef} {...attributes} {...listeners} aria-label={"Kéo " + place.name}
       className="touch-none cursor-grab! text-ink hover:text-primary active:cursor-grabbing!"><GripVertical size={17} /></button>
-    <PlaceImage place={place} className="size-14 shrink-0 rounded-lg" />
+    <PlaceImage place={place} load="near" className="size-14 shrink-0 rounded-lg" />
     <div className="min-w-0 flex-1 space-y-1">
       <Link href={placeUrl(place.id)} title={place.name} className="line-clamp-2 leading-[1.3] font-bold wrap-anywhere hover:text-primary">{place.name}</Link>
       <Badge className={theme.badge + " px-2! py-0.5!"}>{theme.label}</Badge>

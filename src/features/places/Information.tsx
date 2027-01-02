@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { useNearViewport } from "@/hooks/useNearViewport";
 import {
   Camera, Castle, Clock, Compass, ExternalLink, Fish, Flame, Footprints, Lamp, Landmark,
   Leaf, MapPin, Mountain, Package, Shield, ShoppingBag, Sparkles, Star, Sunrise, Ticket,
@@ -27,6 +28,7 @@ const icons = new Map<string, LucideIcon>(Object.entries({
 
 export function Information({ place, reviews }: { place: Place & PlaceDetails; reviews: Review[] }) {
   const { lat, lng } = place;
+  const { ref: mapRef, ready: showMap } = useNearViewport<HTMLDivElement>();
   const real = reviews.filter(r => !r.isSample);
   const summary = real.length
     ? reviewLabel(Math.round(real.reduce((sum, r) => sum + r.rating, 0) * 10 / real.length) / 10, real.length)
@@ -67,7 +69,9 @@ export function Information({ place, reviews }: { place: Place & PlaceDetails; r
     </Card>
     <Card className="space-y-4 p-6">
       <div className="flex items-center justify-between"><h2 className="text-lg font-semibold">Vị trí trên bản đồ</h2>{place.distance_from_center && <Badge>{place.distance_from_center}</Badge>}</div>
-      <PlaceMap lat={lat} lng={lng} color={categoryColor(place.expense_category)} />
+      <div ref={mapRef} className="h-64 rounded-xl bg-primary-soft">
+        {showMap && <PlaceMap lat={lat} lng={lng} color={categoryColor(place.expense_category)} />}
+      </div>
       <div className="flex flex-wrap items-center gap-2 text-muted">
         <MapPin className="shrink-0" size={17} /><span>{place.full_address}</span>
         <a href={`https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=16/${lat}/${lng}`} target="_blank" rel="noopener noreferrer"

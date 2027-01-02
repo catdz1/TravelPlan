@@ -8,7 +8,7 @@ export function Gallery({ place }: { place: Place }) {
   const [current, setCurrent] = useState<number | null>(null);
   const count = photos(place).length;
   return <section className={`relative grid gap-3 overflow-hidden rounded-2xl ${count > 1 ? "h-[420px] grid-cols-[7fr_5fr] lg:h-[clamp(18rem,42dvh,26.25rem)]" : "h-72"}`}>
-    <PlaceImage place={place} className="size-full" />
+    <PlaceImage place={place} load="primary" className="size-full" />
     {count > 1 && <div className={`grid gap-3 ${count > 2 ? "grid-rows-2" : ""}`}>
       <PlaceImage place={place} index={1} className="size-full" />
       {count > 2 && <div className={`grid gap-3 ${count > 3 ? "grid-cols-2" : ""}`}>

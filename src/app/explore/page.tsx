@@ -94,7 +94,8 @@ export default function Page() {
       <Button type="submit" className="h-11 px-6">Tìm kiếm</Button>
     </form>
     {meta.error && <p role="alert">{feedback(meta.error).message} <button onClick={() => void meta.refetch()}>Thử lại</button></p>}
-    {!active && places && <FeaturedPlaces places={places}/>}
+    {!active && (loading ? <div aria-hidden="true" className="h-[204px] rounded-2xl bg-surface-low md:h-[200px] lg:h-[clamp(200px,calc(22vh+40px),250px)]" />
+      : places && <FeaturedPlaces places={places}/>)}
     <div className={cart ? "grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_360px]" : ""}>
       <section aria-labelledby="results" className="min-w-0 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">

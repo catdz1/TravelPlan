@@ -30,9 +30,11 @@ const backgrounds = {
   "Giải trí": "from-blue-soft/80 to-primary-soft text-primary!",
 };
 
-export function PlaceImage({ place, index = 0, className }: { place: Place; index?: number; className: string }) {
+export function PlaceImage({ place, index = 0, className, load }: {
+  place: Place; index?: number; className: string; load?: "near" | "primary";
+}) {
   const Icon = icons[place.category];
-  return <SafeImage src={photos(place)[index]} alt={place.name}
+  return <SafeImage src={photos(place)[index]} alt={place.name} load={load}
     className={`${className} bg-linear-to-br ${backgrounds[place.category]}`}
     fallback={<span className="grid size-10 place-items-center rounded-full bg-card/80 ring-8 ring-card/25"><Icon size={20} /></span>} />;
 }
