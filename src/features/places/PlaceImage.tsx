@@ -3,7 +3,7 @@ import { Landmark, Utensils, Mountain, ShoppingBag, FerrisWheel } from "lucide-r
 import { SafeImage } from "@/components/ui/SafeImage";
 import type { Place } from "@/types/travel";
 
-// Chỉ yêu cầu những tệp đã có trong public để tránh lỗi 404.
+// Chỉ nhận đường dẫn ảnh cục bộ nằm trong danh sách này.
 const files = new Set(["hoi-an-1", "hoi-an-2", "hoi-an-3", "hoi-an-4", "rung-dua-1", "cho-dem-hoi-an-1",
   "my-khe-1", "my-khe-2", "cau-rong-1", "ba-na-1", "ba-na-2",
   "be-man-1", "mi-quang-1", "ngu-hanh-son-1", "cho-han-1"]

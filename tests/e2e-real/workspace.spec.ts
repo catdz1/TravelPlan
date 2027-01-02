@@ -221,14 +221,22 @@ test("7. Khám phá 10 khu vực từ danh mục thật và xem nguồn", async 
   }
   await widths();
   await page.getByRole("heading", { name: "Hồ Hoàn Kiếm" }).getByRole("link").click();
+  await page.waitForURL(url => url.pathname === "/places/ho-hoan-kiem");
+  const details = page.locator("section:visible").filter({
+    has: page.getByRole("heading", { name: "Hồ Hoàn Kiếm", exact: true, level: 1 }),
+  });
+  await expect(details).toBeVisible();
   const lake = await db.place.findFirstOrThrow({ where: { slug: "ho-hoan-kiem" } });
   await expect(page.getByRole("link", { name: lake.imageAttribution! })).toBeVisible();
   const gallery = page.locator('img[alt="Hồ Hoàn Kiếm"]:visible').first();
   await expect(gallery).toHaveJSProperty("naturalWidth", 800);
   await expect(gallery).toHaveJSProperty("complete", true);
-  await expect(page.getByText("Tham khảo", { exact: true }).filter({ visible: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Vietnam Tourism" })).toHaveAttribute("href", /^https:\/\/vietnam\.travel\//);
-  await expect(page.getByText("Chưa có đánh giá", { exact: true }).filter({ visible: true })).toBeVisible();
+  await expect(details.getByText("Tham khảo", { exact: true })).toBeVisible();
+  await expect(details.getByRole("link", { name: "Vietnam Tourism" })).toHaveAttribute("href", /^https:\/\/vietnam\.travel\//);
+  const reviews = page.locator("section:visible").filter({
+    has: page.getByRole("heading", { name: "Đánh giá từ du khách", exact: true }),
+  });
+  await expect(reviews.getByText("Chưa có đánh giá", { exact: true })).toBeVisible();
   await widths();
   await page.goto("/places/pho-co-hoi-an");
   await expect(page.getByText("Dữ liệu mẫu", { exact: true })).toBeVisible();

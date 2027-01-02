@@ -12,22 +12,27 @@ Sau khi đăng nhập, nếu không có đích nội bộ cụ thể, ứng dụ
 
 | Mã | Màn hình | Đường dẫn | Tính năng |
 | --- | --- | --- | --- |
-| SCR-01 | Lịch trình | `/trips/[tripId]/itinerary` | Kéo thả bằng `@dnd-kit`, sửa hoạt động, xem tuyến MapLibre với OSRM và Haversine dự phòng. |
-| SCR-02 | Khám phá | `/explore` và `/trips/[tripId]/explore` | Tìm kiếm, lọc, sắp xếp và thêm nhiều địa điểm vào một ngày. |
+| SCR-01 | Lịch trình | `/trips/[tripId]/itinerary` | Kéo thả bằng `@dnd-kit`, sắp xếp bằng bàn phím hoặc nút Đưa lên/Đưa xuống. Bản đồ MapLibre dùng OSRM cho Ô tô, Haversine × 1,25 khi cần dự phòng và đường chim bay cho Đi bộ. |
+| SCR-02 | Khám phá | `/explore` và `/trips/[tripId]/explore` | Tìm tiếng Việt có hoặc không dấu, lọc theo khu vực và 6 lựa chọn mức giá, sắp xếp theo khoảng cách từ điểm mốc và thêm nhiều địa điểm vào một ngày. |
 | SCR-03 | Chi tiết địa điểm | `/places/[id]` | Xem ảnh, bản đồ, đánh giá, địa điểm lân cận và thêm hoạt động theo giờ. |
 | SCR-04 | Tổng quan | `/trips/[tripId]/overview` | Sửa thông tin chuyến đi, xem lịch từng ngày, ghi chú và đánh dấu đồ cần mang. |
 | SCR-05 | Ngân sách | `/trips/[tripId]/budget` | Quản lý khoản chi, biểu đồ vành khuyên Recharts, tối ưu giao dịch chia tiền và xuất `.csv` có UTF-8 BOM. |
 | SCR-06 | Chia sẻ | `/trips/[tripId]/share` | Quản lý thành viên, xem trước lịch trình, xuất `.ics`, in hoặc lưu PDF với `@media print`. |
 
-Khi tab hiển thị, TanStack Query làm mới chi tiết chuyến đang mở mỗi 15 giây và kiểm tra lại dữ liệu cũ khi quay về tab. Việc làm mới tạm dừng khi đang nhập, kéo thả, ghi dữ liệu hoặc chờ xử lý lỗi lưu. Khi mất quyền truy cập hoặc chuyến đã bị xóa, ứng dụng dừng hỏi lại máy chủ. Trên màn Ngân sách, nhãn cạnh tiêu đề phản ánh trạng thái lưu khoản chi và thanh toán.
+Khi tab hiển thị, TanStack Query kiểm tra chi tiết chuyến mỗi 15 giây. Polling tạm dừng khi mất mạng, đang nhập, kéo thả, ghi dữ liệu hoặc còn xung đột lưu. Giao diện phân biệt 8 trạng thái gồm đang tải, trống, lỗi, ngoại tuyến, xung đột, bản nháp chưa lưu, đang lưu và đã lưu. Hết thời gian chờ, lỗi phiên và lỗi quyền có thông báo và hành động phù hợp.
+
+Danh mục có **64 địa điểm thuộc 10 khu vực** và **5 đánh giá mẫu**. Bộ lọc gộp Đà Nẵng (7 điểm) và Hội An (3 điểm), còn PostgreSQL giữ `city` gốc. Cả 54 điểm bổ sung dùng `ticketPrice: null` để biểu thị chưa cập nhật giá và tọa độ gần đúng. Giao diện hiển thị nhãn dữ liệu, nguồn tham khảo và ghi công ảnh.
+
+**63/64 địa điểm** có ảnh cục bộ trong `public/images/places/`. Danh mục giữ 15 ảnh cũ và bổ sung 53 JPEG từ Wikimedia Commons, mỗi ảnh rộng 800px, tổng khoảng 6,11 MiB. Vườn quốc gia Phú Quốc dùng nền và biểu tượng dự phòng Meridian.
 
 ## 3. Công nghệ sử dụng
 
 - Next.js 16.5.3 (App Router), React 19.3.1 và TypeScript 5.
-- REST API qua Route Handlers, Prisma 7 và PostgreSQL.
-- Tailwind CSS 4.3.3, Lucide React và phông Plus Jakarta Sans qua `next/font/google`.
+- REST API qua Route Handlers, Prisma 7.10.1 và PostgreSQL 16 trên CI.
+- Tailwind CSS 4.3.3, Lucide React 1.96.0 và phông Plus Jakarta Sans qua `next/font/google`.
 - TanStack Query 5 cho dữ liệu, Zustand 5 cho trạng thái giao diện, React Hook Form 7 và Zod 4 cho biểu mẫu.
-- `@dnd-kit/core`, `@dnd-kit/sortable`, `@dnd-kit/utilities`, Recharts 3 và MapLibre GL JS 6.
+- `@dnd-kit/core`, `@dnd-kit/sortable`, `@dnd-kit/utilities`, Recharts 3.11.3 và MapLibre GL JS 6.23.1.
+- Vitest 5.1.2 và Playwright 1.66.1 với Chromium.
 
 ## 4. Cài đặt và chạy cục bộ
 
@@ -41,9 +46,9 @@ npm run db:seed
 npm run dev
 ```
 
-Lệnh seed chỉ thêm hoặc cập nhật địa điểm và đánh giá. Mở `http://localhost:3000`, đăng ký rồi mở URL sau `Liên kết TravelPlan:` trong terminal chạy `npm run dev`. Khi trang `/verify-email` báo thành công, bạn có thể tạo chuyến tại `/trips/new`. Xem [kiến trúc](ARCHITECTURE.md) và [quy tắc bảo mật](SECURITY.md).
+Lệnh `npm run db:seed` thêm hoặc cập nhật địa điểm và đánh giá mẫu theo ID cố định. Chạy lại cũng cập nhật đường dẫn ảnh và ghi công. Mở `http://localhost:3000`, đăng ký rồi mở URL sau `Liên kết TravelPlan:` trong terminal chạy `npm run dev`. Khi trang `/verify-email` báo thành công, bạn có thể tạo chuyến tại `/trips/new`. Xem [kiến trúc](ARCHITECTURE.md) và [quy tắc bảo mật](SECURITY.md).
 
-Khi thiếu ảnh địa điểm, `<SafeImage/>` hiển thị nền nhạt và biểu tượng theo hạng mục. Sau khi chép ảnh vào `public/images/places/`, thêm tên tệp bỏ đuôi `.jpg` vào tập `files` trong `src/features/places/PlaceImage.tsx`. Nếu bổ sung `reviewer-3.jpg`, bỏ quy tắc thay bằng `thao-vy.jpg` trong `src/features/places/Information.tsx`.
+Ảnh danh mục bổ sung phải có giấy phép mở từ Wikimedia Commons. Lưu ảnh cục bộ và khai báo tác giả, giấy phép và nguồn trong `src/lib/place-photos.ts` để seed và giao diện dùng chung.
 
 ## 5. Kiểm thử & CI
 
@@ -61,7 +66,7 @@ Dùng `npm run test:watch` để tự kiểm tra lại khi sửa mã. Playwright
 
 ### Kiểm thử tích hợp PostgreSQL
 
-Tạo DB trống `travelplan_test` trên một cụm PostgreSQL tạm riêng ở máy cục bộ. Dùng một terminal mới và thay tài khoản, mật khẩu, cổng trong ví dụ cho khớp cụm tạm. Kiểm tra tên DB **trước khi chạy migration** vì bộ kiểm thử chỉ kiểm tra URL sau bước này. Không dùng DB phát triển `travelplan`. Thư mục [`prisma/migrations/`](prisma/migrations/) có **7 migration**, mới nhất là `20261231050000_trip_activity_requests`.
+Tạo DB trống `travelplan_test` trên một cụm PostgreSQL tạm riêng ở máy cục bộ. Dùng một terminal mới và thay tài khoản, mật khẩu, cổng trong ví dụ cho khớp cụm tạm. Kiểm tra tên DB **trước khi chạy migration** vì bộ kiểm thử chỉ kiểm tra URL sau bước này. Không dùng DB phát triển `travelplan`. Thư mục [`prisma/migrations/`](prisma/migrations/) có **9 migration**, mới nhất là `20270101090000_place_provenance`.
 
 ```powershell
 $env:DATABASE_URL = "postgresql://tester:password@localhost:5432/travelplan_test"
@@ -70,7 +75,18 @@ npx prisma migrate deploy
 npm run test:integration
 ```
 
-Trên Bash, dùng `export DATABASE_URL="postgresql://tester:password@localhost:5432/travelplan_test"` rồi chạy ba lệnh tương tự. Bộ kiểm thử chỉ nhận `localhost`, `127.0.0.1` hoặc `[::1]` với đúng tên DB, không có tham số truy vấn hoặc fragment. Các ca tự tạo và dọn dữ liệu thử, không cần chạy seed. Sau khi kiểm thử, đóng terminal đã đặt `DATABASE_URL` và dừng cụm tạm.
+Trên Bash, dùng `export DATABASE_URL="postgresql://tester:password@localhost:5432/travelplan_test"` rồi chạy ba lệnh tương tự. Bộ kiểm thử chỉ nhận `localhost`, `127.0.0.1` hoặc `[::1]` với đúng tên DB, không có tham số truy vấn hoặc fragment. Các ca tự tạo và dọn dữ liệu thử, không cần chạy seed. `vitest.integration.config.ts` đặt `fileParallelism: false` vì các file dùng chung schema. Sau khi kiểm thử, đóng terminal đã đặt `DATABASE_URL`, dừng và dọn cụm tạm.
+
+### E2E với PostgreSQL thật
+
+Chạy các lệnh sau theo thứ tự. Dùng `npx playwright test --workers=3` nếu muốn giới hạn số worker của bộ mock cục bộ.
+
+```bash
+npm run build
+npm run test:e2e:real
+```
+
+Runner `tests/e2e-real/run.mjs` cần các lệnh PostgreSQL `initdb`, `pg_ctl`, `createdb` trong PATH và Chromium đã cài. Runner tạo cụm mới trên loopback, áp dụng migration, seed, chạy Next.js trên cổng 3100 mặc định (đổi qua `E2E_REAL_PORT)), rồi dừng máy chủ và xóa cụm `travelplan_test`.
 
 ### GitHub Actions
 
@@ -79,3 +95,12 @@ Workflow [TravelPlan CI](.github/workflows/ci.yml) chạy khi đẩy mã lên `m
 - **quality** kiểm tra kiểu, lint, chạy Vitest và dựng ứng dụng.
 - **e2e** chỉ chạy sau khi `quality` đạt. Job dựng lại trên máy riêng để tránh chuyển thư mục `.next` giữa hai máy. Cả hai bước dựng đều ghi thời gian thực tế vào nhật ký. Khi có lỗi, GitHub lưu báo cáo Playwright và kết quả kiểm thử trong 7 ngày.
 - **integration** chạy song song với `quality` trên PostgreSQL `postgres:16-alpine`. Job đợi `pg_isready`, chạy `npm ci`, `npx prisma generate`, `npx prisma migrate deploy`, `npm run test:integration` và kết thúc bằng bước `npm audit --omit=dev --audit-level=high`.
+
+Kiểm chứng cục bộ cuối Phase 6 đạt 193 unit test, 55 integration test, 132 Playwright mock và 7 E2E với PostgreSQL thật. Typecheck, lint và build cũng đạt.
+
+### Phạm vi & giới hạn hiện tại
+
+- Development only. Deployment, cấu hình Facebook OAuth, email thật, HTTPS và reverse proxy thuộc giai đoạn triển khai.
+- Ưu tiên desktop `1280×720` và `1440×900`. Bộ Playwright kiểm tra bố cục ở `768px` và `390×844`. Thiết kế riêng cho tablet/mobile, WebKit và kiểm thử với NVDA/JAWS chưa nằm trong phạm vi đã xác minh.
+- 54 điểm bổ sung có tọa độ tham khảo. Vườn quốc gia Phú Quốc đang thiếu ảnh có giấy phép mở. Tuyến Đi bộ và thời gian đi bộ là ước lượng theo đường chim bay.
+- Đo lại tìm kiếm khi danh mục tiến gần 1.000 điểm trước khi cân nhắc cột `searchText` hoặc index mới.
