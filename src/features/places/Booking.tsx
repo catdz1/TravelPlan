@@ -89,7 +89,7 @@ export function Booking({ place, data, nearby }: { place: Place; data: TravelSta
     {nearby.length > 0 && <Card className="space-y-4 p-5">
       <h2 className="text-lg font-semibold">Địa điểm lân cận</h2>
       {nearby.map(p => <Link key={p.id} href={placeUrl(p.id)} className="flex items-center gap-3 hover:text-primary">
-        <PlaceImage place={p} className="size-16 shrink-0 rounded-xl" />
+        <PlaceImage place={p} load="near" className="size-16 shrink-0 rounded-xl" />
         <div><strong>{p.name}</strong>
           <p className="mt-1 text-xs text-muted">Cách {formatDistance(haversineKm(place, p))} đường chim bay</p>
         </div>

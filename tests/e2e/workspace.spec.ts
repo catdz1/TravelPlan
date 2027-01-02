@@ -60,10 +60,14 @@ test("Ảnh Commons cục bộ trên thẻ và trang chi tiết", async ({ page 
   });
   await page.goto("/workspace/explore");
   const image = page.locator('img[alt="Hồ Hoàn Kiếm"]:visible').first();
+  await expect(image).toHaveAttribute("loading", "lazy");
+  await expect(image).toHaveAttribute("decoding", "async");
   await expect(image).toHaveJSProperty("naturalWidth", 800);
   await expect(image).toHaveJSProperty("complete", true);
   await page.getByRole("heading", { name: lake.name }).getByRole("link").click();
   await expect(page.getByRole("link", { name: photo.attribution })).toHaveAttribute("href", photo.source);
+  await expect(image).toHaveAttribute("loading", "eager");
+  await expect(image).toHaveAttribute("fetchpriority", "high");
   await expect(image).toHaveJSProperty("naturalWidth", 800);
   await expect(image).toHaveJSProperty("complete", true);
   expect(errors).toEqual([]);
@@ -368,6 +372,15 @@ test("Lịch trình 1280×720 cuộn trong cột và cho phép trùng địa đi
   await page.goto("/workspace/itinerary");
   const planner = page.locator("#planner");
   const suggestions = planner.locator("section").filter({ hasText: "Địa điểm gợi ý" });
+  const handles = suggestions.getByRole("button", { name: /^Kéo / });
+  await expect(handles).toHaveCount(SEED_DATA.places.length);
+  const photos = suggestions.locator("img");
+  await expect(photos.first()).toBeVisible();
+  expect(await photos.count()).toBeLessThan(SEED_DATA.places.length);
+  for (let i = 0; i < SEED_DATA.places.length; i++) {
+    await handles.nth(i).scrollIntoViewIfNeeded();
+    await expect.poll(() => photos.nth(i).evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  }
   await expect(suggestions.locator("img")).toHaveCount(SEED_DATA.places.length);
   await expect(planner.locator("section")).toHaveCount(3);
   const height = () => page.evaluate(() => document.documentElement.scrollHeight);

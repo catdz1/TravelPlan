@@ -85,7 +85,7 @@ export default function Page() {
     <div className="grid items-start gap-4 lg:grid-cols-[7fr_5fr]">
       <Timeline days={days} />
       <div className="min-w-0 space-y-4">
-        <Link href={base + "/budget"} className="block rounded-2xl border border-border bg-card p-4 hover:border-primary sm:px-5">
+        <Link href={base + "/budget"} prefetch={false} className="block rounded-2xl border border-border bg-card p-4 hover:border-primary sm:px-5">
           <div className="flex flex-wrap items-center justify-between gap-2 font-semibold">
             <span className="flex items-center gap-2 text-base"><Wallet size={18} className="text-primary"/>Ngân sách</span>
             <span className={remaining < 0 ? "text-danger" : "text-primary"}>{remaining < 0 ? "Vượt" : "Còn lại"} {formatCurrency(Math.abs(remaining))}</span>

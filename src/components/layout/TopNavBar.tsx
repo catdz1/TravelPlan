@@ -27,7 +27,8 @@ export function TopNavBar() {
   const path = usePathname();
   const { user } = useAuth();
   if (path === "/") return <LandingHeader/>;
-  if (!hydrated || !user || !/^\/(workspace|trips|places|explore|favorites|invitations)(\/|$)/.test(path)) return null;
+  if (!/^\/(workspace|trips|places|explore|favorites|invitations)(\/|$)/.test(path)) return null;
+  if (!hydrated || !user) return <div aria-hidden="true" className="h-16 bg-header" />;
   return <>
     <WorkspaceNav path={path}/>
     {user.email && !user.emailVerifiedAt && path !== "/workspace/itinerary" && path !== "/trips/new" &&
@@ -49,7 +50,7 @@ function WorkspaceNav({ path }: { path: string }) {
   const count = data?.pendingInvitationsCount ?? 0;
   const close = () => document.getElementById("trip-picker")?.hidePopover();
   const placeholder = isPending ? "Đang tải…" : error ? "Không tải được chuyến" : "Chưa có chuyến đi";
-  const links = tabKeys.map(key => <Link key={key} href={workspacePath(id, key)}
+  const links = tabKeys.map(key => <Link key={key} href={workspacePath(id, key)} prefetch={key === "budget" ? false : null}
     onClick={() => document.getElementById("mobile-tabs")?.hidePopover()}
     aria-current={active === key ? "page" : undefined}
     className="flex items-center border-b-2 border-transparent py-3 font-semibold text-muted hover:text-primary aria-[current=page]:border-primary aria-[current=page]:text-primary">

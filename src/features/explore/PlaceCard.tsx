@@ -30,10 +30,10 @@ export function FeaturedPlaces({ places }: { places: Place[] }) {
   return <section aria-labelledby="featured" className="space-y-3">
     <h2 id="featured" className="text-lg font-bold tracking-tight">Điểm đến nổi bật</h2>
     <ul className="flex snap-x gap-4 overflow-x-auto pb-1 md:grid md:grid-cols-3 md:overflow-visible md:pb-0">
-      {featured.map(place => <li key={place.id} className="w-[85%] shrink-0 snap-start md:w-auto">
+      {featured.map((place, index) => <li key={place.id} className="w-[85%] shrink-0 snap-start md:w-auto">
         <Link href={placeUrl(place.slug ?? place.id)} aria-label={"Khám phá " + place.name}
           className="group relative block h-40 overflow-hidden rounded-2xl text-card outline-offset-[-3px] lg:h-[clamp(160px,22vh,210px)]">
-          <PlaceImage place={place} index={Math.floor(photos(place).length / 2)} className="size-full"/>
+          <PlaceImage place={place} index={Math.floor(photos(place).length / 2)} load={index === 0 ? "primary" : undefined} className="size-full"/>
           <div className="absolute inset-0 flex items-end justify-between gap-3 bg-linear-to-t from-midnight/90 via-midnight/20 to-transparent p-4 xl:p-5">
             <div>
               <p className="line-clamp-2 text-lg leading-tight font-bold tracking-tight xl:text-xl">{place.name}</p>
@@ -63,7 +63,7 @@ export function PlaceCard({ place, data, anchor, onAnchor }: {
   return <Card className="flex h-full min-w-0 flex-col overflow-hidden transition-shadow hover:shadow-md">
     <div className="relative">
       <Link href={url} className="block focus-visible:-outline-offset-4">
-        <PlaceImage place={place} className={`aspect-[16/10] w-full ${photos(place).length ? "" : "lg:aspect-video"}`}/>
+        <PlaceImage place={place} load="near" className={`aspect-[16/10] w-full ${photos(place).length ? "" : "lg:aspect-video"}`}/>
         <Badge className="absolute top-3 left-3 bg-card/95 text-primary">{place.category}</Badge>
       </Link>
       <Favorite id={place.id} placeName={place.name}/>
