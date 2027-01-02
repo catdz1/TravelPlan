@@ -5,7 +5,7 @@ import { getDb } from "../db";
 import { secureCookie } from "../env";
 import { tokenHash } from "./crypto";
 import { signToken, verifyToken } from "./jwt";
-import { AuthError } from "./guards";
+import { AuthError, checkExpectedUser } from "./guards";
 
 export type Tx = Prisma.TransactionClient;
 export type Metadata = { ipAddress: string; userAgent: string | null };
@@ -43,9 +43,10 @@ export async function setSession(pair?: Awaited<ReturnType<typeof issue>>) {
   setRefreshHint(jar, pair?.refresh.ttl ?? 0);
 }
 
-export async function rotate(meta: Metadata) {
+export async function rotate(meta: Metadata, expected?: string | null) {
   const raw = (await cookies()).get("tp_refresh_token")?.value;
   const claims = raw && await verifyToken("refresh", raw);
+  if (claims) checkExpectedUser(claims.userId, expected);
   const pair = claims && await getDb().$transaction(async tx => {
     const { userId, familyId } = claims;
     await lockUser(tx, userId);

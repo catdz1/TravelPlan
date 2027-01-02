@@ -2,9 +2,16 @@ import { cookies } from "next/headers";
 import type { MemberRole } from "@/generated/prisma/client";
 import { getDb } from "../db";
 import { verifyToken } from "./jwt";
+import { accountMismatchCode, accountMismatchMessage } from "@/lib/session-identity";
+import { idSchema } from "@/lib/validation/trip";
 
 export class AuthError extends Error {
-  constructor(public status: number, message: string) { super(message); }
+  constructor(public status: number, message: string, public code?: string) { super(message); }
+}
+
+export function checkExpectedUser(userId: string, expected?: string | null) {
+  if (expected != null && (!idSchema.safeParse(expected).success || expected !== userId))
+    throw new AuthError(409, accountMismatchMessage, accountMismatchCode);
 }
 
 export const safeUser = {
@@ -28,14 +35,15 @@ export async function userForAccessToken(token?: string) {
   });
 }
 
-export async function requireAuth() {
+export async function requireAuth(expected?: string | null) {
   const user = await getCurrentUser();
   if (!user) throw new AuthError(401, "Vui lòng đăng nhập lại.");
+  checkExpectedUser(user.id, expected);
   return user;
 }
 
-export async function requireTripRole(tripId: string, allowedRoles: readonly MemberRole[]) {
-  const user = await requireAuth();
+export async function requireTripRole(tripId: string, allowedRoles: readonly MemberRole[], expected?: string | null) {
+  const user = await requireAuth(expected);
   const member = await getDb().tripMember.findUnique({
     where: { tripId_userId: { tripId, userId: user.id } },
   });

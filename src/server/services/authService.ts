@@ -65,8 +65,8 @@ async function forgot(input: unknown) {
   return { message: "Nếu email tồn tại, liên kết đặt lại đã được tạo." };
 }
 
-async function updateProfile(input: unknown, complete: boolean) {
-  const { id } = await requireAuth();
+async function updateProfile(input: unknown, complete: boolean, expected?: string | null) {
+  const { id } = await requireAuth(expected);
   const email = complete ? completeProfileSchema.parse(input).email : null;
   const link = await getDb().$transaction(async tx => {
     await lockUser(tx, id);
@@ -109,14 +109,14 @@ async function redeem(input: unknown, type: VerificationTokenType) {
   return { message: passwordHash ? "Đã đặt lại mật khẩu." : "Đã xác minh email." };
 }
 
-type Action = (input: unknown, meta: Metadata) => Promise<object>;
+type Action = (input: unknown, meta: Metadata, expected?: string | null) => Promise<object>;
 export const actions: Record<string, Action> = {
   login, register,
-  refresh: async (_, meta) => { await rotate(meta); return { ok: true }; },
+  refresh: async (_, meta, expected) => { await rotate(meta, expected); return { ok: true }; },
   logout: async () => { await logout(); return { ok: true }; },
   "verify-email": input => redeem(input, "EMAIL_VERIFY"),
   "reset-password": input => redeem(input, "PASSWORD_RESET"),
   "forgot-password": forgot,
-  "complete-profile": input => updateProfile(input, true),
-  "resend-verification": () => updateProfile(null, false),
+  "complete-profile": (input, _, expected) => updateProfile(input, true, expected),
+  "resend-verification": (_, __, expected) => updateProfile(null, false, expected),
 };

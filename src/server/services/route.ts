@@ -12,6 +12,7 @@ import * as catalog from "./catalog";
 import * as trips from "./trips";
 import { rememberTrip } from "./workspace";
 import { activities, packing } from "./itinerary";
+import { expectedUserHeader } from "@/lib/session-identity";
 
 type Route = "placeMeta" | "suggestions" | "places" | "place" | "favorites" | "favorite" | "trips" | "trip"
   | "visit" | "activities" | "batch" | "reorder" | "notes" | "checklist"
@@ -23,19 +24,21 @@ async function execute(route: Route, request: Request, params: Params) {
   const summary = request.headers.get("X-Place-View") === "summary";
   if (method !== "GET") checkOrigin(request);
   if (route === "publicShare") return publicShare(params.shareToken);
+  const expected = request.headers.get(expectedUserHeader);
   if (route === "places" || route === "place" || route === "placeMeta") {
-    const user = await requireAuth();
+    const user = await requireAuth(expected);
     if (route === "placeMeta") return catalog.placeMeta();
     return route === "places" ? catalog.places(new URL(request.url), user.id, false, summary) : catalog.placeDetail(idSchema.parse(params.slugOrId));
   }
   for (const value of Object.values(params)) idSchema.parse(value);
   if (route === "inbox" || route === "accept" || route === "decline") {
-    return inbox(route, route === "accept" && !params.invitationId ? await readBody(request) : undefined, params.invitationId);
+    const user = await requireAuth(expected);
+    return inbox(user, route, route === "accept" && !params.invitationId ? await readBody(request) : undefined, params.invitationId);
   }
-  if (route === "favorites") return catalog.favorites((await requireAuth()).id);
-  if (route === "favorite") return catalog.toggleFavorite((await requireAuth()).id, params.placeId);
+  if (route === "favorites") return catalog.favorites((await requireAuth(expected)).id);
+  if (route === "favorite") return catalog.toggleFavorite((await requireAuth(expected)).id, params.placeId);
   if (route === "trips") {
-    const user = await requireAuth();
+    const user = await requireAuth(expected);
     if (method === "GET") return trips.listTrips(user);
     if (!user.emailVerifiedAt) throw new AuthError(403, "Vui lòng xác minh email trước khi tạo chuyến đi.");
     return trips.newTrip(user.id, await readBody(request));
@@ -43,7 +46,7 @@ async function execute(route: Route, request: Request, params: Params) {
   const ownerOnly = route === "invites" || route === "share" || (route === "members" && method === "PATCH")
     || (route === "trip" && method !== "GET");
   const { member, user } = await requireTripRole(params.tripId, ownerOnly ? ["OWNER"] :
-    method === "GET" || route === "members" || route === "visit" ? ["OWNER", "EDITOR", "VIEWER"] : ["OWNER", "EDITOR"]);
+    method === "GET" || route === "members" || route === "visit" ? ["OWNER", "EDITOR", "VIEWER"] : ["OWNER", "EDITOR"], expected);
   if (route === "expenseRequests") return expenseRequests(member, new URL(request.url).searchParams);
   if (route === "suggestions") return catalog.places(new URL(request.url), user.id, true, summary);
   if (route === "invites") return manageInvites(member, method, method === "POST" ? await readBody(request) : undefined, params.invitationId);
@@ -74,7 +77,7 @@ export function endpoint(route: Route) {
     } catch (err) {
       if (err instanceof CreateConflict) return json({ message: err.message, code: err.code }, 409);
       if (err instanceof FinanceConflict) return json({ message: err.message, code: err.code, ...err.details }, 409);
-      if (err instanceof AuthError) return json({ message: err.message }, err.status);
+      if (err instanceof AuthError) return json({ message: err.message, code: err.code }, err.status);
       if (err instanceof ZodError || err instanceof SyntaxError) {
         const issues = err instanceof ZodError ? err.issues : [];
         const large = issues.find(i => i.code === "too_big");

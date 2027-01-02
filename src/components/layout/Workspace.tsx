@@ -10,6 +10,7 @@ import { api, ApiError, type TripList } from "@/services/api";
 import type { TravelState } from "@/types/travel";
 import { Loading } from "./Screen";
 import { RequireUser, RetryNotice } from "./RequireUser";
+import { accountMismatchCode, accountMismatchMessage } from "@/lib/session-identity";
 
 type State = TravelState & { role: "OWNER" | "EDITOR" | "VIEWER" };
 const Context = createContext<State | null>(null);
@@ -96,6 +97,8 @@ function Loaded({ id, children }: { id: string; children: ReactNode }) {
   }, [client, user?.id, id, status]);
 
   if (terminalError(query.error)) {
+    if (query.error instanceof ApiError && query.error.code === accountMismatchCode)
+      return <p role="alert" className="p-6 text-center">{accountMismatchMessage}</p>;
     if (status === 401) return <p role="alert" className="p-6 text-center">Phiên đã hết hạn. Vui lòng đăng nhập lại.</p>;
     return <section className="space-y-3 p-6 text-center">
       <h1 className="text-xl font-bold">{status === 403 ? "Bạn không còn quyền xem chuyến đi này" : "Không tìm thấy chuyến đi hoặc chuyến đã bị xóa"}</h1>

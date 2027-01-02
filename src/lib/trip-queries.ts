@@ -1,5 +1,6 @@
 import type { MutationStatus, QueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/services/api";
+import { accountMismatchCode } from "./session-identity";
 
 type UserId = string | undefined;
 export type Change = "packing" | "activity" | "budget" | "settings" | "members";
@@ -27,7 +28,7 @@ export function refreshTrip(client: QueryClient, user: UserId, id: string, chang
 }
 
 export function terminalError(error: unknown) {
-  return error instanceof ApiError && [401, 403, 404].includes(error.status);
+  return error instanceof ApiError && ([401, 403, 404].includes(error.status) || error.code === accountMismatchCode);
 }
 
 export function canSync(busy: boolean, error: unknown) {

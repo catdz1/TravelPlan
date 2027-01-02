@@ -1,10 +1,14 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { changeSession, loadSession, observeSession, sessionStamp } from "@/services/session";
+import { QueryClient } from "@tanstack/react-query";
+import { changeSession, connectSessionChannel, loadSession, observeSession, sessionStamp } from "@/services/session";
+import { bindSessionCache } from "@/services/session-query";
+import { accountMismatchCode, expectedUserHeader } from "@/lib/session-identity";
 import { api } from "@/services/api";
 
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => { changeSession(null); vi.unstubAllGlobals(); });
 
 const me = { user: { id: "u", name: "An" } };
+const user = { ...me.user, email: null, emailVerifiedAt: null, avatarUrl: "" };
 const denied = () => Response.json({ message: "Hết phiên", code: "OLD", expenseVersion: 3 }, { status: 401 });
 
 function mock(read: (path: string) => Response | Promise<Response>, refresh = () => Response.json({ ok: true })) {
@@ -115,9 +119,70 @@ test("Đổi tài khoản trong lúc chờ 401 không gửi truy vấn cũ sang 
     changeSession({ ...me.user, id: "new", email: null, emailVerifiedAt: null, avatarUrl: "" });
     return denied();
   });
-  await expect(api("trips")).rejects.toMatchObject({ status: 401 });
+  await expect(api("trips")).rejects.toMatchObject({ status: 409, code: accountMismatchCode });
   expect(count("trips")).toBe(1);
   expect(count("auth/refresh")).toBe(0);
+});
+
+test("Gắn danh tính cho cả request và refresh. 409 từ refresh không gửi lại", async () => {
+  changeSession(user);
+  const fetch = vi.fn(async (url: string, init: RequestInit) => {
+    expect(new Headers(init.headers).get(expectedUserHeader)).toBe("u");
+    return url.endsWith("/refresh") ? Response.json({ code: accountMismatchCode }, { status: 409 }) : denied();
+  });
+  vi.stubGlobal("fetch", fetch);
+  await expect(api("trips/t", "PATCH", { title: "Tiêu đề cũ" })).rejects.toMatchObject({ status: 409, code: accountMismatchCode });
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual(["/api/trips/t", "/api/auth/refresh"]);
+});
+
+test("Lệch danh tính dừng ngay, các request công khai và đăng nhập không gắn header", async () => {
+  changeSession(user);
+  const fetch = vi.fn(async (url: string, init: RequestInit) => {
+    const expected = url === "/api/trips/t" ? "u" : null;
+    expect(new Headers(init.headers).get(expectedUserHeader)).toBe(expected);
+    return expected ? Response.json({ code: accountMismatchCode }, { status: 409 }) : Response.json({});
+  });
+  vi.stubGlobal("fetch", fetch);
+  await api("public/share/demo");
+  await api("auth/login", "POST", {});
+  await expect(api("trips/t", "PATCH", {})).rejects.toMatchObject({ status: 409, code: accountMismatchCode });
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual(["/api/public/share/demo", "/api/auth/login", "/api/trips/t"]);
+});
+
+test("Broadcast hủy request và mutation cũ, xóa cache rồi đọc tài khoản từ cookie", async () => {
+  const client = new QueryClient();
+  changeSession(user);
+  let receive!: (message: { data: object }) => void;
+  const postMessage = vi.fn();
+  vi.stubGlobal("window", {});
+  vi.stubGlobal("BroadcastChannel", class {
+    set onmessage(handler: typeof receive) { receive = handler; }
+    postMessage = postMessage;
+    close() {}
+  });
+  const fetch = vi.fn((path: string, init: RequestInit) => path.endsWith("/me")
+    ? Promise.resolve(Response.json({ user: { ...user, id: "b" } }))
+    : new Promise<Response>((_, reject) => init.signal?.addEventListener("abort", () => reject(init.signal?.reason))));
+  vi.stubGlobal("fetch", fetch);
+  const unbind = bindSessionCache(client);
+  const disconnect = connectSessionChannel();
+  client.setQueryData(["workspace", user.id, "trip"], { owner: user.id });
+  client.getMutationCache().build(client, { mutationKey: ["trip-write", user.id] });
+  try {
+    const old = api("notes", "POST", { content: "Nháp" });
+    const abort = expect(old).rejects.toMatchObject({ code: accountMismatchCode });
+    receive({ data: { type: "account-changed", userId: "b" } });
+    expect(client.getQueryData(["workspace", user.id, "trip"])).toBeUndefined();
+    expect(client.getMutationCache().getAll()).toEqual([]);
+    await abort;
+    await vi.waitFor(() => expect(client.getQueryData(["auth", "me"])).toMatchObject({ user: { id: "b" } }));
+    expect(fetch.mock.calls[0][1].signal?.aborted).toBe(true);
+    expect(postMessage).not.toHaveBeenCalled();
+  } finally {
+    disconnect?.();
+    unbind();
+    client.clear();
+  }
 });
 
 test("503 không đổi epoch, 403 từ refresh yêu cầu xóa cache", async () => {
