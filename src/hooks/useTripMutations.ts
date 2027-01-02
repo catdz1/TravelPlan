@@ -63,12 +63,12 @@ export function useTripMutations() {
       return result === "saved" ? { dayVersion: state.days.find(d => d.id === body.dayId)!.version } : undefined;
     }, () => send<{ dayVersion: number }>("/activities/reorder", "POST", body)),
     addPlacesBatchToDay: (body: { requestId: string; dayId: string; placeIds: string[]; startTime?: string }) => send("/activities/batch", "POST", body),
-    addNote: (content: string) => send("/notes", "POST", { content }),
+    addNote: (body: { content: string; requestId: string }) => send("/notes", "POST", body),
     updateNote: ({ id, ...body }: { id: string; content: string; expectedVersion: number }) =>
       send<{ content: string; version: number }>("/notes/" + id, "PATCH", body),
     removeNote: ({ id, expectedVersion }: { id: string; expectedVersion: number }) =>
       send("/notes/" + id, "DELETE", { expectedVersion }),
-    addChecklistItem: (label: string) => send("/checklist", "POST", { label }),
+    addChecklistItem: (body: { label: string; requestId: string }) => send("/checklist", "POST", body),
     updateChecklistItem: ({ id, ...body }: { id: string; expectedVersion: number } & ({ label: string } | { isChecked: boolean })) =>
       send<{ label: string; isChecked: boolean; version: number }>("/checklist/" + id, "PATCH", body),
     removeChecklistItem: ({ id, expectedVersion }: { id: string; expectedVersion: number }) =>

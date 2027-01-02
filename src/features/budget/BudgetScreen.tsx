@@ -19,6 +19,7 @@ import { useTripState } from "@/hooks/useTripState";
 import { acceptedMembers, budgetKpi, isPaid } from "@/lib/selectors";
 import { formatDate } from "@/lib/format";
 import { downloadExpenses } from "@/lib/export-csv";
+import type { PendingExpense } from "@/lib/pending-expense-store";
 import type { Expense } from "@/types/travel";
 
 export default function Page() {
@@ -27,7 +28,7 @@ export default function Page() {
   const status = useBudgetStatus();
   const [editTrip, setEditTrip] = useState(false);
   const { draft, checking, storageKey } = usePendingExpense();
-  const [editing, setEditing] = useState<Expense | "new" | null>(null);
+  const [editing, setEditing] = useState<Expense | { draft?: PendingExpense } | null>(null);
   useSyncPause(draft?.phase === "patch");
   if (!data) return <Loading />;
   const { trip, expenses } = data;
@@ -50,13 +51,13 @@ export default function Page() {
         <p className="text-[13px] text-muted">{members.length} thành viên đã tham gia · {formatDate(trip.start_date)} – {formatDate(trip.end_date)}</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        {draft && !checking && !editing && <button type="button" className="secondary-link h-10" onClick={() => setEditing("new")}>
+        {draft && !checking && !editing && <button type="button" className="secondary-link h-10" onClick={() => setEditing({ draft })}>
           Mở lại bản nháp
         </button>}
         <button onClick={() => downloadExpenses(data)} className="secondary-link h-10">
           <Download size={17} />Xuất báo cáo
         </button>
-        {!viewer && <Button className="h-10" disabled={checking} onClick={() => setEditing("new")}><Plus size={17}/>Thêm khoản chi</Button>}
+        {!viewer && <Button className="h-10" disabled={checking} onClick={() => setEditing({})}><Plus size={17}/>Thêm khoản chi</Button>}
       </div>
     </div>
     <Summary budget={trip.total_budget} kpi={kpi} count={members.length} edit={owner ? () => setEditTrip(true) : undefined} />
@@ -66,7 +67,7 @@ export default function Page() {
     </div>
     <Journal data={data} edit={viewer ? undefined : setEditing} />
     {!viewer && editing && <ExpenseDialog key={storageKey} storageKey={storageKey}
-      draft={editing === "new" ? draft : undefined} expenses={expenses} expense={editing === "new" ? undefined : editing} members={members}
+      draft={"draft" in editing ? editing.draft : undefined} expenses={expenses} expense={"id" in editing ? editing : undefined} members={members}
       date={trip.start_date} onClose={() => setEditing(null)} />}
     {owner && editTrip && <TripDialog trip={trip} onClose={() => setEditTrip(false)} />}
   </div>;

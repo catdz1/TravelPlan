@@ -74,7 +74,8 @@ export function readPending(key?: string) {
 export function replacePending(key: string | undefined, expected: PendingExpense | undefined, next?: PendingExpense) {
   if (!key || typeof window === "undefined") return false;
   const current = readPending(key);
-  if (current?.updatedAt !== expected?.updatedAt || current?.canonicalKey !== expected?.canonicalKey) return false;
+  const snapshot = expected && parsePending(JSON.stringify(expected));
+  if (JSON.stringify(current) !== JSON.stringify(snapshot)) return false;
   const raw = next ? JSON.stringify(next) : null;
   try {
     if (raw === null) window.localStorage.removeItem(key);
@@ -84,6 +85,12 @@ export function replacePending(key: string | undefined, expected: PendingExpense
     fallback.set(key, raw);
   }
   listeners.forEach(listener => listener());
+  return true;
+}
+
+export function replaceExpenseSession(key: string | undefined, session: { current?: PendingExpense }, next?: PendingExpense) {
+  if (!replacePending(key, session.current, next)) return false;
+  session.current = next;
   return true;
 }
 

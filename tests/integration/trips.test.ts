@@ -4,6 +4,8 @@ import { expect, test, vi } from "vitest";
 import { exportIcs } from "@/lib/export-ics";
 import { splitCost } from "@/lib/split-cost";
 import { budgetKpi } from "@/lib/selectors";
+import { addActivity } from "@/lib/validation/trip";
+import { createHashKey } from "@/server/services/create-request";
 import { account, createCatalog, createPlace, createTrip, db, request, setup } from "./fixture";
 
 test("P0 1. Tạo chuyến, ngày, chủ chuyến và chuyến truy cập gần nhất", async () => {
@@ -15,6 +17,56 @@ test("P0 1. Tạo chuyến, ngày, chủ chuyến và chuyến truy cập gần 
     [1, "2027-01-01"], [2, "2027-01-02"], [3, "2027-01-03"],
   ]);
   expect((await db.user.findUniqueOrThrow({ where: { id: owner.id } })).lastTripId).toBe(tripId);
+});
+
+test("PATCH từng trường giữ ngân sách đã đổi và từ chối cặp ngày ngược sau hợp nhất", async () => {
+  const { owner, tripId, detail } = await setup();
+  const params = { tripId };
+  await request(owner, "trip", "PATCH", params, { totalBudget: 4500000 });
+  await request(owner, "trip", "PATCH", params, { title: "Tên từ form mở trước" });
+  await request(owner, "trip", "PATCH", params, { startDate: "2027-01-02" });
+  const before = await detail();
+  expect(before.trip).toMatchObject({ total_budget: 4500000, title: "Tên từ form mở trước" });
+  await request(owner, "trip", "PATCH", params, { endDate: "2027-01-01" }, 400);
+  expect(await detail()).toEqual(before);
+});
+
+test("Ghi chú và checklist giữ idempotency theo người, chuyến và nội dung đã chuẩn hóa", async () => {
+  const { owner, tripId, detail, join } = await setup();
+  const { actor } = await join("Biên tập");
+  for (const [kind, field, param] of [["notes", "content", "noteId"], ["checklist", "label", "itemId"]] as const) {
+    const requestId = randomUUID();
+    const send = (value: string, status = 200) =>
+      request<{ id: string; code?: string }>(owner, kind, "POST", { tripId }, { requestId, [field]: value }, status);
+    const [a, b] = await Promise.all([send("A "), send("A")]);
+    expect(a).toEqual(b);
+    expect(a).toMatchObject({ [field]: "A", version: 1 });
+    expect(await send("B", 409)).toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
+    const other = await request(actor, kind, "POST", { tripId }, { requestId, [field]: "B" });
+    expect(other.id).not.toBe(a.id);
+    expect((await detail())[kind]).toHaveLength(2);
+    await request(owner, kind, "DELETE", { tripId, [param]: a.id }, { expectedVersion: 1 });
+    expect(await send("A", 409)).toMatchObject({ code: "PACKING_DELETED" });
+    expect((await detail())[kind]).toHaveLength(1);
+  }
+});
+
+test("Hash Activity mới giữ khoảng trắng và vẫn đọc sổ hash cũ", async () => {
+  const { owner, tripId, days } = await setup();
+  const requestId = randomUUID();
+  const body = { title: "Đi biển", note: "A ", requestId, dayId: days[0].id,
+    startTime: "09:00", durationMinutes: 45, category: "SIGHTSEEING" };
+  const add = (note: string, status = 200) =>
+    request(owner, "activities", "POST", { tripId }, { ...body, note }, status);
+  const first = await add("A ");
+  expect(await add("A ")).toEqual(first);
+  expect(await add("A", 409)).toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
+  const legacy = addActivity.parse({ ...body, note: body.note.trim() });
+  await db.activityRequest.update({
+    where: { userId_tripId_requestId: { userId: owner.id, tripId, requestId } },
+    data: { payloadHash: createHashKey({ ...legacy, tripId, operation: "SINGLE" }) },
+  });
+  expect(await add("A ")).toEqual(first);
 });
 
 test("P0 2. Người ứng ngoài nhóm không chịu phần dư", async () => {
@@ -630,7 +682,8 @@ for (const kind of ["notes", "checklist"] as const) {
     const { tripId, owner, join } = await setup();
     const { actor } = await join("B");
     const note = kind === "notes";
-    const { id } = await request(owner, kind, "POST", { tripId }, note ? { content: "A" } : { label: "Áo" });
+    const { id } = await request(owner, kind, "POST", { tripId },
+      { requestId: randomUUID(), ...(note ? { content: "A" } : { label: "Áo" }) });
     const params = { tripId, [note ? "noteId" : "itemId"]: id };
     if (note) await db.note.update({ where: { id }, data: { content: "Mới" } });
     else await db.checklistItem.update({ where: { id }, data: { isChecked: true } });
@@ -645,7 +698,7 @@ test("PRD hai biên tập viên sửa ghi chú, tải lại và xóa theo phiên
   const { tripId, owner, join } = await setup();
   const a = (await join("A")).actor;
   const b = (await join("B")).actor;
-  const { id: noteId } = await request(owner, "notes", "POST", { tripId }, { content: "Cũ" });
+  const { id: noteId } = await request(owner, "notes", "POST", { tripId }, { content: "Cũ", requestId: randomUUID() });
   const params = { tripId, noteId };
   const read = async (actor: typeof a) =>
     (await request<{ notes: { version: number; content: string }[] }>(actor, "trip", "GET", { tripId })).notes[0];
@@ -669,7 +722,7 @@ test("PRD trạng thái đích, sửa đồng thời và xóa vật dụng", asy
   const { tripId, owner, join, detail } = await setup();
   const a = (await join("A")).actor;
   const b = (await join("B")).actor;
-  const { id: itemId } = await request(owner, "checklist", "POST", { tripId }, { label: "Áo" });
+  const { id: itemId } = await request(owner, "checklist", "POST", { tripId }, { label: "Áo", requestId: randomUUID() });
   const params = { tripId, itemId };
   const target = { expectedVersion: 1, isChecked: true };
   expect(await request(a, "checklist", "PATCH", params, target)).toMatchObject({ isChecked: true, version: 2 });
@@ -691,7 +744,7 @@ test("PRD VIEWER không thể ghi chú hay thay đổi đồ cần mang", async 
   const { actor, member } = await join("C");
   await db.tripMember.update({ where: { id: member.id }, data: { role: "VIEWER" } });
   for (const kind of ["notes", "checklist"] as const) {
-    const body = kind === "notes" ? { content: "A" } : { label: "Áo" };
+    const body = { ...(kind === "notes" ? { content: "A" } : { label: "Áo" }), requestId: randomUUID() };
     const { id } = await request(owner, kind, "POST", { tripId }, body);
     const params = { tripId, [kind === "notes" ? "noteId" : "itemId"]: id };
     await request(actor, kind, "POST", { tripId }, body, 403);

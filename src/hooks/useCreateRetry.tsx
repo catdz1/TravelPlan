@@ -5,7 +5,7 @@ import { ApiError } from "@/services/api";
 
 export function rejectedCreate(error: unknown): error is ApiError {
   return error instanceof ApiError && ([400, 403, 404, 422].includes(error.status) ||
-    (error.status === 409 && ["IDEMPOTENCY_CONFLICT", "TRIP_DELETED", "ACTIVITY_DELETED"].includes(error.code ?? "")));
+    (error.status === 409 && ["IDEMPOTENCY_CONFLICT", "TRIP_DELETED", "ACTIVITY_DELETED", "PACKING_DELETED"].includes(error.code ?? "")));
 }
 
 export function confirmNewRequest() {
