@@ -294,6 +294,27 @@ test("Sắp xếp 30 hoạt động giữ chỉ số liên tục và tăng phiê
   }
 });
 
+test("Dịch ngày và mở rộng đồng thời giữ hoạt động, phiên bản và đếm địa điểm duy nhất", async () => {
+  const { owner, tripId, days, add, detail } = await setup();
+  const placeId = await createPlace();
+  await add("Sáng", { placeId });
+  await add("Chiều", { dayId: days[1].id, placeId });
+  await add("Tự tạo");
+  const before = await detail();
+  await request(owner, "trip", "PATCH", { tripId }, { startDate: "2027-02-05", endDate: "2027-03-04" });
+  const after = await detail();
+  expect(after.days).toHaveLength(28);
+  expect(after.days.at(-1)?.date).toBe("2027-03-04");
+  expect(after.days.slice(0, 3)).toEqual(before.days.map((d, i) => ({ ...d, date: "2027-02-0" + (5 + i) })));
+  expect(after.activities).toEqual(before.activities);
+  const empty = await createTrip(owner);
+  const list = await request<{ trips: object[] }>(owner, "trips", "GET", {});
+  expect(list.trips).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: tripId, dayCount: 28, destinationCount: 1, memberCount: 1 }),
+    expect.objectContaining({ id: empty, destinationCount: 0 }),
+  ]));
+});
+
 test("Giữ ngày cũ khi kéo dài, dịch ngày đi và cắt ngày trống", async () => {
   const { owner, days, tripId, detail } = await setup();
   await request(owner, "trip", "PATCH", { tripId }, { endDate: "2027-01-05" });

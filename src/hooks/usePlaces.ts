@@ -4,7 +4,7 @@ import { tripKeys } from "@/lib/trip-queries";
 import { useEffect, useState } from "react";
 import { type InfiniteData, useQueryClient, infiniteQueryOptions, useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { api } from "@/services/api";
-import type { Place, Review, PlaceCategory } from "@/types/travel";
+import type { Place, PlaceDetails, Review, PlaceCategory } from "@/types/travel";
 
 export interface PlaceFilters {
   slug?: string;
@@ -36,7 +36,7 @@ export function placePageOptions(filters: PlaceFilters, tripId?: string) {
   return infiniteQueryOptions({
     queryKey: [...tripKeys.places(url), savedIds], staleTime, retry: false,
     initialPageParam: 1,
-    queryFn: ({ signal, pageParam }) => api<Page>(url + "&page=" + pageParam, "GET", undefined, signal),
+    queryFn: ({ signal, pageParam }) => api<Page>(url + "&page=" + pageParam, "GET", undefined, signal, "summary"),
     getNextPageParam: (last, pages) => last.hasMore ? pages.length + 1 : undefined,
   });
 }
@@ -80,7 +80,7 @@ export function useCartPlaces(ids: string[]) {
     const path = "places?ids=" + ids.slice(i * 50, i * 50 + 50).map(encodeURIComponent).join(",");
     return {
       queryKey: tripKeys.places(path), staleTime,
-      queryFn: ({ signal }: { signal: AbortSignal }) => api<Place[]>(path, "GET", undefined, signal),
+      queryFn: ({ signal }: { signal: AbortSignal }) => api<Place[]>(path, "GET", undefined, signal, "summary"),
     };
   });
   const results = useQueries({ queries });
@@ -95,6 +95,6 @@ export function useCartPlaces(ids: string[]) {
 export function usePlace(id: string) {
   return useQuery({
     queryKey: ["catalog", "detail", id], retry: false,
-    queryFn: () => api<{ place: Place; reviews: Review[]; nearby_places: Place[] }>("places/" + encodeURIComponent(id)),
+    queryFn: () => api<{ place: Place & PlaceDetails; reviews: Review[]; nearby_places: Place[] }>("places/" + encodeURIComponent(id)),
   });
 }

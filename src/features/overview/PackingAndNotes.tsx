@@ -1,6 +1,6 @@
 import { feedback } from "@/lib/feedback";
 import { MAX_CHECKLIST_LENGTH, MAX_NOTE_LENGTH } from "@/lib/validation/limits";
-import { useWorkspace } from "@/components/layout/Workspace";
+import { useSyncPause, useWorkspace } from "@/components/layout/Workspace";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -80,7 +80,7 @@ function EditableRow({ row, server, index, change, write, reload }: {
         : status === 404 ? "Đã bị thành viên khác xóa."
         : e instanceof ApiError && status < 500 ? e.message
         : "Mất kết nối hoặc máy chủ chưa phản hồi. Chưa xác nhận được kết quả.";
-      change(current => ({ ...current, busy: undefined, error, retryable: action === "save" && (!status || status === 401 || status >= 500) }));
+      change(current => ({ ...current, busy: undefined, error, conflict: status === 409 || current.conflict, retryable: action === "save" && (!status || status === 401 || status >= 500) }));
     } finally {
       running.current = false;
     }
@@ -139,13 +139,14 @@ function EditableList({ values, note = false }: { values: PackingValue[]; note?:
   const { user } = useAuth();
   const client = useQueryClient();
   const [edits, setEdits] = useState(new Map<string, PackingDraft>());
+  useSyncPause([...edits.values()].some(row => row.conflict));
   const { updateNote, updateChecklistItem, removeNote, removeChecklistItem } = useTripMutations();
   async function reload() {
     if (!id) throw new Error();
     const queryKey = tripKeys.trip(user?.id, id);
     await client.cancelQueries({ queryKey, exact: true });
     await client.fetchQuery({ queryKey, staleTime: 0, networkMode: "always", retry: false,
-      queryFn: () => api("trips/" + encodeURIComponent(id), "GET", undefined, AbortSignal.timeout(30000)) });
+      queryFn: () => api("trips/" + encodeURIComponent(id), "GET", undefined, AbortSignal.timeout(30000), "summary") });
   }
   const server = new Map(values.map(v => [v.id, v]));
   return packingRows(values, edits).map((row, index) => {
@@ -174,7 +175,7 @@ function EditableList({ values, note = false }: { values: PackingValue[]; note?:
             ...(typeof action === "boolean" ? { isChecked: action } : { label: row.draft }) });
           return { id: key, text: saved.label, checked: saved.isChecked, version: saved.version };
         } catch (error) {
-          // Lỗi đã lưu theo dòng, không để lỗi này chặn đồng bộ toàn chuyến.
+          // Từng dòng giữ xung đột kể cả sau khi reset mutation.
           if (action === "delete") (note ? removeNote : removeChecklistItem).reset();
           else (note ? updateNote : updateChecklistItem).reset();
           throw error;

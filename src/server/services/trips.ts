@@ -1,6 +1,6 @@
 import { CreateConflict, createHashKey } from "./create-request";
 import { randomUUID } from "node:crypto";
-import type { Trip, TripMember, Activity } from "@/generated/prisma/client";
+import type { Prisma, Trip, TripMember, Activity } from "@/generated/prisma/client";
 import type { TravelState, ActivityCategory, MemberRole } from "@/types/travel";
 import { createTrip, patchTrip, tripSchema, covers, dayCount, dbDate, isoDay, shiftDay } from "@/lib/validation/trip";
 import { toExpenseCategory } from "@/lib/category-theme";
@@ -11,9 +11,14 @@ import { appOrigin } from "../env";
 import { getDb } from "../db";
 import { AuthError } from "../auth/guards";
 import type { Tx } from "../auth/session";
-import { tripPlaceDto, missing } from "./catalog";
+import { placeDto, placeSummary, tripPlaceDto, missing } from "./catalog";
 
-const tripDto = (t: Trip): TravelState["trip"] => ({
+const tripFields = {
+  id: true, slug: true, title: true, destination: true, coverImageUrl: true, startDate: true,
+  endDate: true, departureCity: true, totalBudget: true, transportMode: true, estimatedDistanceKm: true, shareAccess: true,
+} satisfies Prisma.TripSelect;
+
+const tripDto = (t: Prisma.TripGetPayload<{ select: typeof tripFields }>): TravelState["trip"] => ({
   id: t.id, slug: t.slug, title: t.title, destination: t.destination, cover_image_url: t.coverImageUrl,
   start_date: isoDay(t.startDate), end_date: isoDay(t.endDate), departure_city: t.departureCity,
   total_budget: t.totalBudget, transport_mode: t.transportMode, estimated_distance_km: t.estimatedDistanceKm,
@@ -27,57 +32,57 @@ export const activityDto = (a: Activity): TravelState["activities"][number] => (
 
 export async function listTrips(user: { id: string; email: string | null; emailVerifiedAt: Date | null; lastTripId: string | null }) {
   const db = getDb();
-  const [rows, pendingInvitationsCount] = await Promise.all([
+  const [rows, pendingInvitationsCount, destinations] = await Promise.all([
     db.tripMember.findMany({
       where: { userId: user.id, trip: { isTemplate: false } },
       orderBy: recentFirst.map(trip => ({ trip })),
-      include: { trip: { include: { _count: { select: { members: true } },
-        days: { select: { activities: { select: { placeId: true } } } },
-      } } },
+      select: { role: true, trip: { select: { ...tripFields, _count: { select: { members: true, days: true } } } } },
     }),
     user.email && user.emailVerifiedAt ? db.tripInvitation.count({ where: {
       email: { equals: user.email, mode: "insensitive" }, status: "PENDING", expiresAt: { gt: new Date() },
     } }) : 0,
+    db.$queryRaw<{ tripId: string; count: number }[]>`
+      SELECT d."tripId", count(DISTINCT a."placeId")::int AS count
+      FROM trip_members m JOIN trips t ON t.id = m."tripId"
+      JOIN trip_days d ON d."tripId" = t.id JOIN activities a ON a."dayId" = d.id
+      WHERE m."userId" = ${user.id} AND NOT t."isTemplate"
+      GROUP BY d."tripId"`,
   ]);
+  const counts = new Map(destinations.map(d => [d.tripId, d.count]));
   const trips = rows.map(({ trip, role }) => ({
-    ...tripDto(trip), role, dayCount: trip.days.length, memberCount: trip._count.members,
-    destinationCount: new Set(trip.days.flatMap(d => d.activities.map(a => a.placeId)).filter(Boolean)).size,
+    ...tripDto(trip), role, dayCount: trip._count.days, memberCount: trip._count.members,
+    destinationCount: counts.get(trip.id) ?? 0,
     status: tripTiming(tripDto(trip)).status,
   }));
   const lastTripId = trips.find(t => t.id === user.lastTripId)?.id ?? null;
   return { trips, lastTripId, pendingInvitationsCount };
 }
 
-export async function tripDetail(member: TripMember, tx?: Tx) {
-  const db = tx ?? getDb();
-  const { tripId, role, userId } = member;
-  const t = await db.trip.findUnique({
-    where: { id: tripId, isTemplate: false, members: { some: { userId, role } } },
-    include: {
-      days: { orderBy: { dayNumber: "asc" }, include: { activities: { orderBy: { orderIndex: "asc" } } } },
-      members: { orderBy: [{ joinedAt: "asc" }, { id: "asc" }], include: { user: { select: { name: true, avatarUrl: true, email: true } } } },
-      checklist: { orderBy: { createdAt: "asc" } }, notes: { orderBy: { createdAt: "asc" } },
-      expenses: { orderBy: [{ createdAt: "asc" }, { id: "asc" }], include: { participants: true } },
-      settlements: { orderBy: [{ settledAt: "desc" }, { id: "asc" }] },
-    },
-  });
-  if (!t) throw missing();
-  const placeIds = new Set(t.days.flatMap(d => d.activities.flatMap(a => a.placeId ? [a.placeId] : [])));
-  const places = !tx && placeIds.size ? await db.place.findMany({ where: { id: { in: [...placeIds] } } }) : [];
+const financeFields = {
+  ...tripFields,
+  members: { orderBy: [{ joinedAt: "asc" }, { id: "asc" }], select: {
+    id: true, role: true, userId: true, user: { select: { name: true, avatarUrl: true, email: true } },
+  } },
+  expenses: { orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: {
+    id: true, version: true, date: true, category: true, amount: true, description: true,
+    payerMemberId: true, status: true, participants: { select: { memberId: true } },
+  } },
+  settlements: { orderBy: [{ settledAt: "desc" }, { id: "asc" }], select: {
+    id: true, fromMemberId: true, toMemberId: true, amount: true, settledAt: true,
+  } },
+} satisfies Prisma.TripSelect;
+
+function visibleTrip({ tripId, userId, role }: TripMember) {
+  return { id: tripId, isTemplate: false, members: { some: { userId, role } } };
+}
+
+function financeDto(t: Prisma.TripGetPayload<{ select: typeof financeFields }>, { tripId, userId, role }: TripMember) {
   return {
-    version: 2, role, trip: {
-      ...tripDto(t), share_url: role === "OWNER" && t.shareAccess === "PUBLIC" && t.shareToken
-        ? appOrigin() + "/s/" + t.shareToken : "",
-    }, reviews: [], places: places.map(tripPlaceDto),
-    days: t.days.map(d => ({ id: d.id, version: d.version, trip_id: tripId, day_number: d.dayNumber, title: d.title, date: isoDay(d.date) })),
-    activities: t.days.flatMap(d => d.activities.map(activityDto)),
     members: t.members.map(m => ({
       id: m.id, trip_id: tripId, name: m.user.name, avatar_url: m.user.avatarUrl,
       email: role === "OWNER" || m.userId === userId ? m.user.email ?? "" : "",
       role: m.role.toLowerCase() as MemberRole, invite_status: "accepted", is_current_user: m.userId === userId,
     })),
-    notes: t.notes.map(n => ({ id: n.id, version: n.version, trip_id: tripId, content: n.content, created_at: n.createdAt.toISOString() })),
-    checklist: t.checklist.map(i => ({ id: i.id, version: i.version, trip_id: tripId, label: i.label, is_checked: i.isChecked })),
     expenses: t.expenses.map(e => ({
       id: e.id, version: e.version, trip_id: tripId, date: isoDay(e.date), category: toExpenseCategory(e.category.toLowerCase() as ActivityCategory),
       amount: e.amount, description: e.description, payer_id: e.payerMemberId, participant_ids: e.participants.map(p => p.memberId),
@@ -87,6 +92,42 @@ export async function tripDetail(member: TripMember, tx?: Tx) {
       id: s.id, trip_id: tripId, from_member_id: s.fromMemberId, to_member_id: s.toMemberId,
       amount: s.amount, settled_at: s.settledAt.toISOString(),
     })),
+  } satisfies Pick<TravelState, "members" | "expenses" | "settlements">;
+}
+
+export async function settlementState(member: TripMember, tx: Tx) {
+  const t = await tx.trip.findUnique({ where: visibleTrip(member), select: financeFields });
+  if (!t) throw missing();
+  return { trip: tripDto(t), ...financeDto(t, member) };
+}
+
+export async function tripDetail(member: TripMember, summary = false) {
+  const db = getDb();
+  const { tripId, role } = member;
+  const t = await db.trip.findUnique({
+    where: visibleTrip(member),
+    select: {
+      ...financeFields, shareToken: true,
+      days: { orderBy: { dayNumber: "asc" }, include: { activities: { orderBy: { orderIndex: "asc" } } } },
+      checklist: { orderBy: { createdAt: "asc" }, select: { id: true, version: true, label: true, isChecked: true } },
+      notes: { orderBy: { createdAt: "asc" }, select: { id: true, version: true, content: true, createdAt: true } },
+    },
+  });
+  if (!t) throw missing();
+  const placeIds = new Set(t.days.flatMap(d => d.activities.flatMap(a => a.placeId ? [a.placeId] : [])));
+  const places = placeIds.size ? await db.place.findMany({
+    where: { id: { in: [...placeIds] } }, select: summary ? placeSummary : undefined,
+  }) : [];
+  return {
+    version: 2, role, trip: {
+      ...tripDto(t), share_url: role === "OWNER" && t.shareAccess === "PUBLIC" && t.shareToken
+        ? appOrigin() + "/s/" + t.shareToken : "",
+    }, reviews: [], places: places.map(summary ? placeDto : tripPlaceDto),
+    days: t.days.map(d => ({ id: d.id, version: d.version, trip_id: tripId, day_number: d.dayNumber, title: d.title, date: isoDay(d.date) })),
+    activities: t.days.flatMap(d => d.activities.map(activityDto)),
+    notes: t.notes.map(n => ({ id: n.id, version: n.version, trip_id: tripId, content: n.content, created_at: n.createdAt.toISOString() })),
+    checklist: t.checklist.map(i => ({ id: i.id, version: i.version, trip_id: tripId, label: i.label, is_checked: i.isChecked })),
+    ...financeDto(t, member),
   } satisfies TravelState & { role: TripMember["role"] };
 }
 
@@ -160,14 +201,15 @@ export async function editTrip(tx: Tx, t: Trip, input: unknown) {
       }
       await tx.tripDay.deleteMany({ where: excess });
     }
-    // Khi ngày đi giữ nguyên, chỉ cần tạo thêm các ngày ở cuối.
-    const first = startDate === isoDay(t.startDate) ? previousCount + 1 : 1;
-    for (let dayNumber = first; dayNumber <= count; dayNumber++) {
-      const date = dbDate(shiftDay(startDate, dayNumber - 1));
-      await tx.tripDay.upsert({
-        where: { tripId_dayNumber: { tripId, dayNumber } }, update: { date },
-        create: { tripId, dayNumber, date, title: "Ngày " + dayNumber },
-      });
+    // Dịch các ngày hiện có trong một câu lệnh, giữ ID, phiên bản và hoạt động.
+    if (startDate !== isoDay(t.startDate)) {
+      await tx.$executeRaw`UPDATE trip_days SET date = ${startDate}::date + ("dayNumber" - 1) WHERE "tripId" = ${tripId}`;
+    }
+    if (count > previousCount) {
+      await tx.tripDay.createMany({ data: Array.from({ length: count - previousCount }, (_, index) => {
+        const dayNumber = previousCount + index + 1;
+        return { tripId, dayNumber, date: dbDate(shiftDay(startDate, dayNumber - 1)), title: "Ngày " + dayNumber };
+      }) });
     }
   }
   return tripDto(await tx.trip.update({ where: { id: tripId }, data: {

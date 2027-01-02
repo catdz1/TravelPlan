@@ -1,5 +1,6 @@
 "use client";
 
+import { useOffline } from "@/hooks/useOffline";
 import { feedback } from "@/lib/feedback";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { blocksSyncAfterWrite, budgetStatus, canSync, terminalError, tripKeys } from "@/lib/trip-queries";
@@ -13,16 +14,18 @@ import { RequireUser, RetryNotice } from "./RequireUser";
 type State = TravelState & { role: "OWNER" | "EDITOR" | "VIEWER" };
 const Context = createContext<State | null>(null);
 
-const PlannerPause = createContext<(paused: boolean) => void>(() => {});
+const SyncPauses = createContext<React.Dispatch<React.SetStateAction<number>>>(() => {});
 const BudgetStatus = createContext<ReturnType<typeof budgetStatus>>("saved");
 export const useBudgetStatus = () => useContext(BudgetStatus);
 
-export function usePlannerPause(paused: boolean) {
-  const setPaused = useContext(PlannerPause);
+// Nhiều danh sách có thể giữ xung đột cùng lúc. Chỉ tiếp tục khi tất cả đã được xử lý.
+export function useSyncPause(paused: boolean) {
+  const setCount = useContext(SyncPauses);
   useEffect(() => {
-    setPaused(paused);
-    return () => setPaused(false);
-  }, [paused, setPaused]);
+    if (!paused) return;
+    setCount(n => n + 1);
+    return () => setCount(n => n - 1);
+  }, [paused, setCount]);
 }
 
 // Chỉ đọc lại chuyến hiện tại, giữ nguyên form và phiên bản lúc mở.
@@ -44,7 +47,9 @@ export function useWorkspace() {
 function Loaded({ id, children }: { id: string; children: ReactNode }) {
   const { user, sessionError } = useAuth();
   const client = useQueryClient();
-  const [plannerBusy, setPlannerBusy] = useState(false);
+  const offline = useOffline();
+  const [pauses, setPauses] = useState(0);
+  const paused = pauses > 0;
   const [typing, setTyping] = useState(false);
   const pending = useIsMutating();
   const writes = useMutationState({
@@ -52,7 +57,7 @@ function Loaded({ id, children }: { id: string; children: ReactNode }) {
     select: m => ({ group: m.options.mutationKey?.at(-1), status: m.state.status, error: m.state.error }),
   });
   const budget = budgetStatus(writes.filter(w => w.group === "budget").map(w => w.status));
-  const busy = !!pending || plannerBusy || typing || budget === "failed" ||
+  const busy = !!pending || paused || typing || budget === "failed" ||
     writes.some(w => blocksSyncAfterWrite(w.error));
 
   useEffect(() => {
@@ -69,18 +74,18 @@ function Loaded({ id, children }: { id: string; children: ReactNode }) {
 
   useEffect(() => {
     // Ngăn phản hồi nền đã khởi chạy thay thế ô đang nhập hoặc danh sách đang kéo.
-    if ((typing || plannerBusy) && !client.isMutating()) {
+    if ((typing || paused) && !client.isMutating()) {
       void client.cancelQueries({ queryKey: tripKeys.trip(user?.id, id), exact: true });
     }
-  }, [client, user?.id, id, typing, plannerBusy]);
+  }, [client, user?.id, id, typing, paused]);
 
   const query = useQuery<State>({
     queryKey: tripKeys.trip(user?.id, id),
-    queryFn: ({ signal }) => api<State>("trips/" + encodeURIComponent(id), "GET", undefined, AbortSignal.any([signal, AbortSignal.timeout(30000)])),
+    queryFn: ({ signal }) => api<State>("trips/" + encodeURIComponent(id), "GET", undefined, AbortSignal.any([signal, AbortSignal.timeout(30000)]), "summary"),
     retry: false, networkMode: "always", staleTime: 15_000, refetchIntervalInBackground: false,
-    refetchOnWindowFocus: q => canSync(busy, q.state.error),
+    refetchOnWindowFocus: q => !offline && canSync(busy, q.state.error),
     refetchOnReconnect: q => canSync(busy, q.state.error),
-    refetchInterval: q => canSync(busy, q.state.error) ? 15_000 : false,
+    refetchInterval: q => !offline && q.state.fetchStatus === "idle" && canSync(busy, q.state.error) ? 15_000 : false,
   });
   const status = query.error instanceof ApiError ? query.error.status : undefined;
   useEffect(() => {
@@ -103,9 +108,9 @@ function Loaded({ id, children }: { id: string; children: ReactNode }) {
   if (!query.data) return notice || <Loading />;
   return <Context.Provider value={query.data}>
     {notice && <div className="fixed inset-x-3 bottom-4 z-40">{notice}</div>}
-    <PlannerPause.Provider value={setPlannerBusy}>
+    <SyncPauses.Provider value={setPauses}>
       <BudgetStatus.Provider value={budget}>{children}</BudgetStatus.Provider>
-    </PlannerPause.Provider>
+    </SyncPauses.Provider>
   </Context.Provider>;
 }
 

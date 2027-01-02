@@ -13,7 +13,7 @@ import { categoryColor } from "@/lib/category-theme";
 import { Provenance } from "./Provenance";
 import { ticketLabel, reviewLabel } from "@/lib/place-info";
 import { formatDate } from "@/lib/format";
-import type { Place, Review } from "@/types/travel";
+import type { Place, PlaceDetails, Review } from "@/types/travel";
 
 const PlaceMap = dynamic(() => import("./PlaceMap"), {
   ssr: false, loading: () => <div className="grid h-64 place-items-center bg-primary-soft">Đang tải bản đồ…</div>,
@@ -25,7 +25,7 @@ const icons = new Map<string, LucideIcon>(Object.entries({
   landmark: Landmark, compass: Compass, leaf: Leaf, lamp: Lamp, "shopping-bag": ShoppingBag, package: Package,
 }));
 
-export function Information({ place, reviews }: { place: Place; reviews: Review[] }) {
+export function Information({ place, reviews }: { place: Place & PlaceDetails; reviews: Review[] }) {
   const { lat, lng } = place;
   const real = reviews.filter(r => !r.isSample);
   const summary = real.length

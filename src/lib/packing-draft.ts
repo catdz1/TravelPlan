@@ -5,6 +5,7 @@ export type PackingDraft = {
   busy?: "save" | "delete" | "reload";
   error?: string;
   retryable?: boolean;
+  conflict?: boolean;
 };
 
 export function dirty(row: PackingDraft) {

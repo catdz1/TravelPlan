@@ -11,12 +11,12 @@ export class ApiError extends Error {
   get code() { return this.details.code; }
 }
 
-export async function api<T>(path: string, method = "GET", data?: unknown, signal?: AbortSignal): Promise<T> {
+export async function api<T>(path: string, method = "GET", data?: unknown, signal?: AbortSignal, placeView?: "summary"): Promise<T> {
   const stamp = sessionStamp();
   const protectedPath = !path.startsWith("auth/") && !path.startsWith("public/");
   const read = method === "GET" || method === "HEAD";
   const request = () => fetch("/api/" + path, {
-    method, signal, cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
+    method, signal, cache: "no-store", headers: { "Content-Type": "application/json", ...(placeView && { "X-Place-View": placeView }) }, body: JSON.stringify(data),
   });
   let response = await request();
   if (protectedPath && response.status === 401) {

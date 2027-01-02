@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/Input";
 import { Card } from "@/components/ui/Card";
 import { Modal, ModalCancel } from "@/components/ui/Modal";
 import { useDay } from "@/features/places/DaySelect";
-import { usePlannerPause, useWorkspace } from "@/components/layout/Workspace";
+import { useSyncPause, useWorkspace } from "@/components/layout/Workspace";
 import { useUiStore } from "@/store/useUiStore";
 import { useTripMutations } from "@/hooks/useTripMutations";
 import { acceptedMembers, daySummary, duplicateActivityIds } from "@/lib/selectors";
@@ -63,7 +63,7 @@ export function Planner({ data }: { data: TravelState }) {
   const list = useRef<HTMLDivElement>(null);
   const { addActivityToDay, updateActivity, reorderDayActivities, removeActivity } = useTripMutations();
   const { save, status, message, retry, creating, rejected, dismissed, discardCreate } = usePlannerSave();
-  usePlannerPause(!!dragging || status !== "saved" || !!editing || custom);
+  useSyncPause(!!dragging || status !== "saved" || !!editing || custom);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
