@@ -8,9 +8,11 @@ import { deleteTrip } from "@/server/services/trips";
 import type { TravelState } from "@/types/travel";
 
 // Chỉ thay ngữ cảnh request của Next. JWT, kiểm tra phiên, vai trò và truy vấn đều chạy thật.
-const access = new AsyncLocalStorage<string>();
+const sessionContext = new AsyncLocalStorage<Record<string, string>>();
 vi.mock("next/headers", () => ({
-  cookies: async () => ({ get: (key: string) => key === "tp_access_token" ? { value: access.getStore() } : undefined }),
+  cookies: async () => ({
+    get: (key: string) => ({ value: sessionContext.getStore()?.[key] }), set: () => {},
+  }),
 }));
 vi.mock("next/server", async importOriginal => ({
   ...await importOriginal<typeof import("next/server")>(), connection: async () => {},
@@ -53,16 +55,20 @@ export async function account(name: string) {
   const { id } = await db.user.create({ data: { email, name, emailVerifiedAt: new Date() } });
   users.push(id);
   const session = await db.$transaction(tx => issue(tx, id, { ipAddress: "127.0.0.1", userAgent: "integration" }));
-  return { id, email, token: session.access.token };
+  return { id, email, token: session.access.token, refresh: session.refresh.token };
 }
 type Actor = Awaited<ReturnType<typeof account>>;
+
+export function asActor<T>(actor: Actor, send: () => T) {
+  return sessionContext.run({ tp_access_token: actor.token, tp_refresh_token: actor.refresh }, send);
+}
 
 export async function request<T = { id: string }>(
   actor: Actor, route: Parameters<typeof endpoint>[0], method: string, params: Record<string, string>,
   data?: object, status: number | number[] = 200, query?: URLSearchParams, headers?: HeadersInit,
 ): Promise<T> {
   const req = new Request("http://localhost/api/" + route + (query ? "?" + query : ""), { method, headers, body: JSON.stringify(data) });
-  const response = await access.run(actor.token, () => endpoint(route)(req, { params: Promise.resolve(params) }));
+  const response = await asActor(actor, () => endpoint(route)(req, { params: Promise.resolve(params) }));
   const result = await response.json();
   if (Array.isArray(status)) expect(status).toContain(response.status);
   else expect(response.status, method + " " + route + " " + (result.message ?? "")).toBe(status);

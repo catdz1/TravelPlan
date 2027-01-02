@@ -64,3 +64,29 @@ test.each([{}, { "Content-Length": "1" }])("Dừng ngay ở byte dư đầu tiê
   await expect(readBody(req)).rejects.toMatchObject({ status: 413 });
   expect(cancel).toHaveBeenCalledOnce();
 });
+
+test.each([{}, { "Content-Length": "1" }, { "Content-Length": "8193" }])
+("Giới hạn Auth dừng stream UTF-8 vượt 8.192 byte, header %j", async headers => {
+  const cancel = vi.fn();
+  const raw = JSON.stringify({ text: "ế😀".repeat(1200) });
+  const bytes = new TextEncoder().encode(raw);
+  expect(raw.length).toBeLessThan(8192);
+  expect(bytes.byteLength).toBeGreaterThan(8192);
+  const body = new ReadableStream({
+    start(controller) { controller.enqueue(bytes); },
+    cancel,
+  });
+  const request = new Request("http://localhost", { method: "POST", headers, body, duplex: "half" } as RequestInit);
+  await expect(readBody(request, 8192, {})).rejects.toMatchObject({ status: 413 });
+  expect(cancel).toHaveBeenCalledOnce();
+});
+
+test("Giới hạn Auth nhận body rỗng và JSON đúng 8.192 byte", async () => {
+  const text = "ế" + "a".repeat(8187);
+  const body = JSON.stringify(text);
+  expect(new TextEncoder().encode(body).byteLength).toBe(8192);
+  await expect(readBody(new Request("http://localhost", { method: "POST", body }), 8192, {})).resolves.toBe(text);
+  for (const body of [undefined, ""]) {
+    await expect(readBody(new Request("http://localhost", { method: "POST", body }), 8192, {})).resolves.toEqual({});
+  }
+});

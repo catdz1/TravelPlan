@@ -59,8 +59,7 @@ export async function manageInvites(actor: TripMember, method: string, input: un
   return result;
 }
 
-export async function inbox(action: "inbox" | "accept" | "decline", input: unknown, invitationId?: string) {
-  const user = await requireAuth();
+export async function inbox(user: Awaited<ReturnType<typeof requireAuth>>, action: "inbox" | "accept" | "decline", input: unknown, invitationId?: string) {
   if (!user.email || !user.emailVerifiedAt) throw new AuthError(403, "Vui lòng xác minh email trước khi xử lý lời mời.");
   const email = user.email.toLowerCase();
   const db = getDb();

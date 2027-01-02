@@ -157,6 +157,21 @@ test("1. Đăng ký, xác minh, đăng nhập và tạo chuyến qua giao diện
   expect(await db.trip.findUnique({ where: { id: tripId } })).toMatchObject({ title, destination });
   expect(await db.tripRequest.findMany({ where: { userId: user.id } })).toMatchObject([{ tripId, requestId }]);
   await checkDataIntegrity(page);
+  await test.step("Đăng xuất ở tab thứ hai dọn dữ liệu ở tab đang mở chuyến", async () => {
+    const tab = await page.context().newPage();
+    await tab.goto("/trips/" + tripId + "/overview");
+    await page.goto("/trips/" + tripId + "/overview");
+    const heading = page.getByRole("heading", { name: title, exact: true, level: 1 });
+    await expect(heading).toBeVisible();
+    const firstRead = page.waitForResponse(r => r.url().endsWith("/api/auth/me"));
+    await tab.getByRole("button", { name: "Menu tài khoản" }).click();
+    await tab.getByRole("button", { name: "Đăng xuất" }).click();
+    expect(await (await firstRead).json()).toMatchObject({ user: null });
+    await expect(page).toHaveURL(/\/login\?next=/);
+    await expect(heading).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Menu tài khoản" })).toHaveCount(0);
+    expect(await db.trip.findUniqueOrThrow({ where: { id: tripId } })).toMatchObject({ title, destination });
+  });
 });
 
 test("2. Lời mời thật và quyền OWNER, EDITOR, VIEWER", async ({ page, newPage }) => {

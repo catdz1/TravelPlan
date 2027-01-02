@@ -1,12 +1,16 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { createContext, useContext, useLayoutEffect, type ReactNode } from "react";
+import { createContext, useContext, useLayoutEffect, useSyncExternalStore, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { changeSession, loadSession, observeSession, recoverSession, sessionStamp, type User } from "@/services/session";
-import { ApiError } from "@/services/api";
-const key = ["auth", "me"];
+import { changeSession, connectSessionChannel, currentSession, observeSession, recoverSession, serverSession,
+  sessionStamp, withSessionLock, type User } from "@/services/session";
+import { api, ApiError } from "@/services/api";
+import { bindSessionCache, sessionQuery } from "@/services/session-query";
+import { accountMismatchCode, accountMismatchMessage } from "@/lib/session-identity";
+import { useUiStore } from "@/store/useUiStore";
+const key = sessionQuery.queryKey;
 
 class AuthRequestError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -26,15 +30,22 @@ function failure(route: string, status: number) {
 }
 
 export async function authPost(route: string, body: object = {}) {
-  const response = await fetch("/api/auth/" + route, {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store",
-  });
-  if (!response.ok) throw new AuthRequestError(response.status, failure(route, response.status));
-  const data = await response.json();
-  return data as { message?: string; user?: User };
+  const identify = route === "login" || route === "register";
+  const clear = route === "logout" || route === "reset-password";
+  async function send() {
+    try {
+      const data = await api<{ message?: string; user?: User }>("auth/" + route, "POST", body);
+      if (identify && !data.user?.id) throw new Error();
+      if (identify || clear) changeSession(identify ? data.user! : null);
+      return data;
+    } catch (error) {
+      if (error instanceof ApiError) throw new AuthRequestError(error.status,
+        error.code === accountMismatchCode ? error.message : failure(route, error.status));
+      throw error;
+    }
+  }
+  return identify || clear ? withSessionLock(send) : send();
 }
-
-const sessionQuery = { queryKey: key, networkMode: "always" as const, queryFn: ({ signal }: { signal: AbortSignal }) => loadSession(signal), retry: false };
 
 // Chỉ kiểm tra khi mở hộp thoại hoặc máy chủ nhận được dấu hiệu phiên.
 export function useHomeSession() {
@@ -44,30 +55,25 @@ export function useHomeSession() {
 function useSession() {
   const client = useQueryClient();
   const path = usePathname();
-  useLayoutEffect(() => observeSession((session, clear) => {
-    if (clear) {
-      client.removeQueries({ predicate: q => q.queryKey[0] !== "auth" && q.queryKey[0] !== "public-itinerary" });
-    } else {
-      void client.invalidateQueries({ predicate: q => q.queryKey[0] === "workspace" &&
-        q.state.fetchStatus === "idle" && q.state.error instanceof ApiError && q.state.error.status === 401 });
-    }
-    client.setQueryData(key, session);
-  }), [client]);
-  const { data, isPending, isError, refetch } = useQuery({
+  useLayoutEffect(() => {
+    const unbind = bindSessionCache(client);
+    const disconnect = connectSessionChannel();
+    const unnotice = observeSession(value => {
+      if (value.syncing) useUiStore.getState().toast(accountMismatchMessage, "error");
+    });
+    return () => { unnotice(); unbind(); disconnect?.(); };
+  }, [client]);
+  const data = useSyncExternalStore(observeSession, currentSession, serverSession);
+  const { isPending, isError, refetch } = useQuery({
     ...sessionQuery, enabled: path !== "/" && path !== "/s" && !path.startsWith("/s/"),
     staleTime: 60000, refetchOnWindowFocus: true, refetchInterval: 60000,
   });
   async function update(route: string, body?: object) {
     await client.cancelQueries({ queryKey: key });
-    const result = await authPost(route, body);
-    if (route === "logout" || route === "login" || route === "register") {
-      if (route !== "logout" && !result.user?.id) throw new Error();
-      changeSession(result.user ?? null);
-    }
-    else await client.invalidateQueries({ queryKey: key });
+    await authPost(route, body);
   }
   return {
-    user: data?.user ?? null, providers: data?.providers, isPending, sessionError: isError, retrySession: refetch,
+    user: data.user, providers: data.providers, isPending: isPending || !!data.syncing, sessionError: isError, retrySession: refetch,
     login: (body: object) => update("login", body), register: (body: object) => update("register", body),
     logout: () => update("logout"), refresh: () => recoverSession(sessionStamp()),
     reload: () => client.invalidateQueries({ queryKey: key }),
